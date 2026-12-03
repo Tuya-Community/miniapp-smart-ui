@@ -83,7 +83,6 @@
     bottom: 0;
     left: 0;
     width: 100%;
-    overflow-y: auto;
 
     // The Duo's folded canvas is wider than the contained inner-screen canvas.
     @media (min-width: 420px) and (max-width: 599px) and (orientation: portrait) {
@@ -146,7 +145,7 @@
     }
 
     &.smart-popup--round {
-      overflow-x: hidden;
+      overflow: hidden;
       border-radius: var(
           --popup-round-border-radius,
           var(--popup-round-border-radius, @popup-round-border-radius)
@@ -162,6 +161,10 @@
           border-radius: var(--popup-round-border-radius, @popup-round-border-radius);
         }
       }
+    }
+
+    &.smart-popup--duoBottomPopup {
+      overflow-y: auto;
     }
   }
 
