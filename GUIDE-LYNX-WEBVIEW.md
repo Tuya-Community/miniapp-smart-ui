@@ -7,7 +7,7 @@ React/Ray 业务优先安装配套的 `@ray-js/smart-ui`，由包装层精确依
 ## 三步接入
 
 1. 安装新包装层版本；本地候选使用构建打出的 tgz，并随业务仓库保存以供 CI 重装。底层包自动安装，业务不再额外锁底层版本。
-2. `ray.config.ts` 用 `withSmartUI(existingConfig)` 合并配置。纯 WebView 对照构建传 `{ renderer: 'webview' }`；默认 mixed 保留双端实现，不承诺组件资产已逐页面裁剪。
+2. `ray.config.ts` 用 `withSmartUI(existingConfig)` 合并配置。纯 WebView 对照构建传 `{ renderer: 'webview' }`；默认 mixed 在每个页面同时注册双端组件；混合构建传 `{ registration: 'page' }` 后每个页面只注册与其 renderer 对应的一套（需包装层提供该选项的版本，约束见包装层 README-LYNX）。
 3. 每个页面静态包一层 `SmartUIPage`，renderer 复用该页面的 native/webview 配置。组件和 ToastInstance/DialogInstance 导入及用法保持原样。
 
 ```tsx
