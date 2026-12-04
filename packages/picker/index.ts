@@ -58,12 +58,12 @@ SmartComponent({
     columns: {
       type: Array,
       value: [],
-      observer(columns = []) {
+      observer(columns = [], previousColumns?: any[]) {
         this.simple = columns.length && !columns[0].values;
         this.buildRenderColumns();
 
         if (Array.isArray(this.children) && this.children.length) {
-          this.setColumns().catch(() => {});
+          this.setColumns(previousColumns).catch(() => {});
         }
       },
     },
@@ -217,8 +217,12 @@ SmartComponent({
       return win && win.windowed ? win.start + localIndex : localIndex;
     },
 
-    setColumns() {
+    setColumns(previousColumns?: any[]) {
       const columns = this.normalizedColumns();
+      const previous =
+        previousColumns?.length && !previousColumns[0].values
+          ? [{ values: previousColumns }]
+          : previousColumns;
       const stack = columns.map((column: Column, index: number) => {
         // 窗口化列由 renderColumns（wxml）响应式驱动，不走命令式全量下发
         if (this._windows[index] && this._windows[index].windowed) {
@@ -228,7 +232,26 @@ SmartComponent({
         const activeIndex = column.activeIndex ?? this.data.activeIndex;
         const needReset =
           this.data.autoReset && (activeIndex === null || activeIndex === undefined);
-        return this.setColumnValues(index, column.values, needReset);
+        const child = this.getColumn(index);
+        const previousOptions = previous
+          ? previous[index]?.values || []
+          : child?.data.options || [];
+        const optionsChanged =
+          this.data.autoReset &&
+          (previousOptions.length !== column.values.length ||
+            JSON.stringify(previousOptions) !== JSON.stringify(column.values));
+        return this.setColumnValues(index, column.values, needReset).then(() => {
+          if (!optionsChanged || !this.data.autoReset) return;
+          // Read the latest index after the async options update, rather than
+          // overwriting an index delivered later in the same render batch.
+          const current = this.normalizedColumns()[index];
+          const currentIndex = current?.activeIndex ?? this.data.activeIndex;
+          const currentChild = this.getColumn(index);
+          if (currentIndex === null || currentIndex === undefined || !currentChild) return;
+          // Match the activeIndex observer's clamping, disabled-item and loop handling.
+          currentChild.updateCurrentIndex(currentIndex);
+          currentChild.updateVisibleOptions();
+        });
       });
       return Promise.all(stack);
     },

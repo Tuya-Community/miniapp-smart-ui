@@ -1192,6 +1192,8 @@ describe('picker', () => {
         const mockChild = {
           set: jest.fn(() => Promise.resolve()),
           setIndex: jest.fn(),
+          updateCurrentIndex: jest.fn(),
+          updateVisibleOptions: jest.fn(),
           data: { options: [1, 2, 3] },
         };
         instance.selectAllComponents = jest.fn(() => [mockChild]);
@@ -1204,6 +1206,8 @@ describe('picker', () => {
         expect(instance.data.autoReset).toBe(true);
         expect(mockChild.set).toHaveBeenCalled();
         expect(mockChild.setIndex).not.toHaveBeenCalled();
+        expect(mockChild.updateCurrentIndex).toHaveBeenCalledWith(extraAttrs ? 1 : 0);
+        expect(mockChild.updateVisibleOptions).toHaveBeenCalled();
       }
     );
 
