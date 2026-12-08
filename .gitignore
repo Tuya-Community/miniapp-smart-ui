@@ -33,3 +33,7 @@ lynx/dist/
 lynx/lib/
 lynx/ray/
 lynx/build-receipt.json
+
+.clix/tmp/
+.clix/event-evidence/
+/.clix/run-logs/
