@@ -689,8 +689,8 @@ async function prepare() {
     s
       .replace('zIndex, currentDuration', 'zIndex: zIndex + 1, currentDuration')
       .replace(
-        'safeAreaInsetBottomMin })',
-        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset })'
+        /\bsafeAreaInsetBottomMin\b(?=\s*[,}])/,
+        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset'
       )
   );
   change('image/index.wxml', s =>

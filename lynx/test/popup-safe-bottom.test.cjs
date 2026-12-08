@@ -133,7 +133,8 @@ test('built Popup actually activates the adapter and passes its inset to native 
   const code = fs.readFileSync(path.join(__dirname, '../lib/popup/index.js'), 'utf8');
   const template = fs.readFileSync(path.join(__dirname, '../lib/popup/popup.wxml'), 'utf8');
   assert.match(code, /, ['"]popup['"]\);/);
-  assert.match(template, /safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset/);
+  assert.match(template, /safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset, duoBottomPopup/);
+  assert.equal((template.match(/lynxSafeBottomOffset/g) || []).length, 1);
 });
 
 test('Popup leaves Behavior-owned show untouched so controlled reopening still runs transition', () => {
