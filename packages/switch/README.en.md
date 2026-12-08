@@ -22,9 +22,11 @@ Import the component in `app.json` or `index.json`, see [Quick Start](/material/
 
 ### Basic Usage
 
+Switch is a controlled component. Clicking only reports the new value through `bind:change`; call `setData` to update `checked`, otherwise the switch state will not change. The synchronous examples below reuse the `checked` data and `onChange` method from this section; include the corresponding page logic when using them separately. Switches do not respond to clicks when `disabled` or `loading` is set.
+
 ```html
 <smart-switch checked="{{ checked }}" bind:change="onChange" />
-<smart-switch checked="{{ !checked }}" bind:change="onChange" />
+<smart-switch checked="{{ !checked }}" bind:change="onInverseChange" />
 ```
 
 ```javascript
@@ -37,6 +39,10 @@ Page({
     // Must manually update the checked state
     this.setData({ checked: detail });
   },
+
+  onInverseChange({ detail }) {
+    this.setData({ checked: !detail });
+  },
 });
 ```
 
@@ -44,11 +50,15 @@ Page({
 
 ```html
 <smart-switch
+  checked="{{ checked }}"
+  bind:change="onChange"
   active-text="ON"
   inactive-text="OFF"
 />
 <view style="--switch-label-font-size: 10px;">
   <smart-switch
+    checked="{{ checked }}"
+    bind:change="onChange"
     active-text="show"
     inactive-text="hide"
   />
@@ -72,7 +82,7 @@ Page({
 The `size` attribute can set the size of the component.
 
 ```html
-<smart-switch checked="{{ checked }}" size="24px" />
+<smart-switch checked="{{ checked }}" size="24px" bind:change="onChange" />
 ```
 
 ### Custom Colors
@@ -84,6 +94,7 @@ Setting `active-color` can set the color after selection, and `inactive-color` c
   checked="{{ checked }}"
   active-color="#07c160"
   inactive-color="#ee0a24"
+  bind:change="onChange"
 />
 ```
 
@@ -96,6 +107,7 @@ All attributes that CSS background can achieve can also be achieved by `active-c
   checked="{{ checked }}"
   active-color="linear-gradient(to right, #ff7e5f, #987AFF)"
   inactive-color="linear-gradient(to right, #407e5f, #841AFF)"
+  bind:change="onChange"
 />
 ```
 
@@ -117,7 +129,7 @@ Page({
       content: 'Switch the toggle?',
       success: (res) => {
         if (res.confirm) {
-          this.setData({ checked2: detail });
+          this.setData({ checked: detail });
         }
       },
     });
