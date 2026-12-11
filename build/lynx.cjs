@@ -9,11 +9,12 @@ const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
+const { collectEmptyClasses } = require('./lynx-empty.cjs');
 const { SourcePatch } = require('./lynx-source-patch.cjs');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
 const fontWeight = fontWeightRules(RegExp);
 const { hostTags, sides, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
-const { classFacts, externalClassNames, classBindings, possibleRootClasses } = require('./lynx-root-classes.cjs');
+const { classFacts, templateClassFacts, externalClassNames, classBindings, possibleRootClasses } = require('./lynx-root-classes.cjs');
 
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
@@ -109,7 +110,7 @@ function inventory() {
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses, audit = () => {}) {
+function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses, audit = () => {}, emptyClasses = new Set(), queryClasses = classFacts) {
   const possibleClasses = rootClasses || (expression => [{facts: classFacts(expression), source: 'root class'}]);
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
@@ -222,11 +223,9 @@ function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses,
         node.attribs['scroll-y'] = mask('{{true}}');
       if (node.name === 'scroll-view' && /tabs__scroll/.test(cls))
         node.attribs['show-scrollbar'] = mask('{{false}}');
-      if (
-        /smart-(cell|button|calendar|empty|checkbox|radio|field|bottom-sheet|loading)/.test(cls) ||
-        /bem\('(cell|button|checkbox|radio)/.test(cls) ||
-        (node.name === 'view' && /bem\('field__/.test(cls))
-      )
+      const nativeFieldControl =
+        ['input', 'textarea'].includes(node.name) && /bem\('field__control'/.test(cls);
+      if (!nativeFieldControl && emptyClasses.size && [...queryClasses(cls).classes].some(name => emptyClasses.has(name)))
         joinClass(node, `{{(${childrenPresent(original)}) ? '' : 'smart-lynx-empty'}}`);
       if (
         node.name.startsWith('smart-') ||
@@ -907,9 +906,14 @@ async function prepare() {
   for (const file of files(staged).filter(f => f.endsWith('.rjs'))) fs.unlinkSync(file);
   const pseudoClasses = new Set();
   const rootRules = [];
+  const emptyClasses = new Set();
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
     const css = (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css;
     postcss.parse(css).walkRules(rule => {
+      if (/:empty\b/.test(rule.selector)) {
+        const selector = nativeSelector(rule.selector);
+        if (selector) collectEmptyClasses(selector, emptyClasses);
+      }
       if (!/::?(before|after)\b/.test(rule.selector)) return;
       for (const token of rule.selector.match(/\.[\w-]+/g) || [])
         pseudoClasses.add(token.slice(1));
@@ -944,7 +948,14 @@ async function prepare() {
     write(path.join(staged, file), template(
       markup, pseudoClasses, rootRules,
       attr => possibleRootClasses(component, attr, components, bindings),
-      decision => audit.push({component, file, ...decision})
+      decision => audit.push({component, file, ...decision}),
+      emptyClasses,
+      templateClassFacts(markup, request => {
+        const module = path.resolve(staged, path.dirname(file), request);
+        return module.startsWith(staged + path.sep) && fs.existsSync(module)
+          ? fs.readFileSync(module, 'utf8')
+          : null;
+      })
     ));
   }
   write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));

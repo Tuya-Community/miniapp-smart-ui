@@ -5,7 +5,7 @@ const { parseDocument } = require('htmlparser2');
 const classValuePattern = /\{\{([\s\S]*?)\}\}/g;
 const transparent = new Set(['block', 'template']);
 
-function classFacts(value) {
+function classFacts(value, classCalls = new Map()) {
   const classes = new Set();
   const uncertain = new Set();
   const add = text => text.split(/\s+/).filter(Boolean).forEach(token => classes.add(token));
@@ -44,6 +44,9 @@ function classFacts(value) {
       const base = 'smart-' + node.arguments[0].text;
       classes.add(base);
       readModifiers(node.arguments[1], base, expression);
+    } else if (ts.isCallExpression(node) && classCalls.has(node.expression.getText())) {
+      classes.add(classCalls.get(node.expression.getText()));
+      uncertain.add(expression.trim());
     } else if (node.kind !== ts.SyntaxKind.FalseKeyword && node.kind !== ts.SyntaxKind.NullKeyword)
       uncertain.add(expression.trim());
   }
@@ -66,22 +69,63 @@ function classFacts(value) {
   return { classes, uncertain };
 }
 
-function templateNodes(markup) {
+function templateNodes(markup, includeModules = false) {
   // Mask class expressions because WXML permits comparison operators and quotes in them.
   const expressions = [];
   const protectedMarkup = markup.replace(classValuePattern, full => 'SMART_UI_CLASS_' + (expressions.push(full) - 1) + '_END');
   const doc = parseDocument(protectedMarkup, { xmlMode: true, decodeEntities: false });
   function* visit(nodes, root) {
     for (const node of nodes) {
-      if (!node.name || ['wxs', 'import', 'include'].includes(node.name)) continue;
+      if (!node.name || ['import', 'include'].includes(node.name) || (node.name === 'wxs' && !includeModules)) continue;
       const attrs = Object.fromEntries(Object.entries(node.attribs).map(([name,value]) =>
         [name, value.replace(/SMART_UI_CLASS_(\d+)_END/g, (_, index) => expressions[index])]
       ));
       yield { tag: node.name, attrs, root };
-      yield* visit(node.children || [], root && transparent.has(node.name));
+      if (node.name !== 'wxs') yield* visit(node.children || [], root && transparent.has(node.name));
     }
   }
   return visit(doc.children, true);
+}
+
+function templateClassFacts(markup, readModule) {
+  const classCalls = new Map();
+  for (const { tag, attrs } of templateNodes(markup, true)) {
+    if (tag !== 'wxs' || !attrs.src || !attrs.module) continue;
+    const script = readModule(attrs.src);
+    if (!script) continue;
+    const source = ts.createSourceFile(attrs.src, script, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    const functions = new Map();
+    let exports;
+    for (const statement of source.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
+        const returns = [];
+        const scan = node => {
+          if (ts.isReturnStatement(node)) returns.push(node.expression);
+          else ts.forEachChild(node, scan);
+        };
+        scan(statement.body);
+        const [value] = returns;
+        if (returns.length === 1 && value && ts.isCallExpression(value) &&
+          /^\w+\.bem$/.test(value.expression.getText()) &&
+          value.arguments[0] && ts.isStringLiteralLike(value.arguments[0])) {
+          functions.set(statement.name.text, 'smart-' + value.arguments[0].text);
+        }
+      } else if (ts.isExpressionStatement(statement)) {
+        const expression = statement.expression;
+        if (ts.isBinaryExpression(expression) &&
+          expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          expression.left.getText() === 'module.exports' && ts.isObjectLiteralExpression(expression.right)) {
+          exports = expression.right;
+        }
+      }
+    }
+    for (const property of exports?.properties || []) {
+      if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.initializer)) continue;
+      const base = functions.get(property.initializer.text);
+      if (base) classCalls.set(attrs.module + '.' + property.name.getText(), base);
+    }
+  }
+  return value => classFacts(value, classCalls);
 }
 
 function externalClassNames(script, config) {
@@ -149,4 +193,4 @@ function possibleRootClasses(component, expression, components, bindings) {
   return evidence;
 }
 
-module.exports = { classFacts, externalClassNames, classBindings, possibleRootClasses };
+module.exports = { classFacts, templateClassFacts, externalClassNames, classBindings, possibleRootClasses };

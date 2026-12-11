@@ -75,7 +75,8 @@ module.exports = function applyLayout(change) {
       const extraClass = androidLeftTitle
         ? ` {{ ${condition} ? 'smart-nav-bar__label--android-left-title' : '' }}`
         : '';
-      return `>${before}<text text-maxline="${lineLimit}" class="smart-nav-bar__label${extraClass}">${value}</text>${after}<`;
+      const present = value === '{{ title }}' ? ' wx:if="{{ smartLynxStyle.content(title) }}"' : '';
+      return `>${before}<text${present} text-maxline="${lineLimit}" class="smart-nav-bar__label${extraClass}">${value}</text>${after}<`;
     }, 4);
   });
   change('index-bar/index.wxml', source =>
