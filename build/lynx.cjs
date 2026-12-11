@@ -825,10 +825,7 @@ async function prepare() {
     )
   );
   change('battery/index.ts', s =>
-    s.replace(
-      'chargingSvg: this.toSvgCssBackground(chargingSvg),',
-      'chargingSvg: this.toSvgCssBackground(chargingSvg),\n        lynxChargingSvg: chargingSvg,'
-    )
+    s.replace("    chargingSvg: '',", "    chargingSvg: '',\n    lynxChargingSvg: chargingSvg,")
   );
   change('cell/index.wxml', s =>
     s.replace(

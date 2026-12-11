@@ -65,6 +65,23 @@ test('Image emits native bitmap tint and reserves its full-size layer for SVG', 
   assert.equal(declarations('.smart-image')['z-index'], '0');
 });
 
+test('Charging Battery supplies the native SVG before any lifecycle callback', () => {
+  const vm = require('node:vm');
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  const dir = path.join(root, 'lynx/lib/battery');
+  const markup = parseDocument(fs.readFileSync(path.join(dir, 'index.wxml'), 'utf8'), {
+    xmlMode: true,
+  });
+  const bolt = DomUtils.findOne(node => node.name === 'svg-render', markup.children);
+  const binding = bolt.attribs.source.slice(2, -2).trim();
+  let initialData;
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), {
+    exports: {},
+    require: () => ({ SmartComponent: options => { initialData = options.data; } }),
+  });
+  assert.match(initialData[binding], /^<svg[\s\S]*fill="#FFFFFF"[\s\S]*<\/svg>$/);
+});
+
 function props(file) {
   const syntax = ts.createSourceFile(
     file,
