@@ -436,6 +436,7 @@ function styles(input) {
         d.value.includes('constant(safe-area')
       )
         d.remove();
+      // Strip Picker's own WebView gradient from the Lynx stylesheet.
       if (rule.selector.includes('smart-picker__columns') && /^(?:-webkit-)?mask-/.test(d.prop))
         d.remove();
       if (/^overflow(-[xy])?$/.test(d.prop) && /^(auto|scroll)$/.test(d.value)) d.remove();
@@ -669,7 +670,7 @@ async function prepare() {
         'style="{{ computed.frameStyle({ itemHeight }) }};border-top-width:0;border-bottom-width:0;"'
       )
   );
-  // Consumers can keep WebView-only mask resets out of the native renderer.
+  // Keep this public class so consumers can exclude Lynx from their own WebView mask resets.
   // Android hosts can paint an explicit mask-image:none as an empty mask.
   change('picker/index.wxml', s =>
     s.replace(

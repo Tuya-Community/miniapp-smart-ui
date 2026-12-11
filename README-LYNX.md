@@ -24,6 +24,17 @@ Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内
 
 iPhone Duo 的部分底部 Popup 宽度与留白适配依赖 `:has()` 排除业务键盘弹层，这些规则在 Lynx 页面不生效，对应场景沿用未套用这些规则时的手机布局。
 
+## Picker 的 WebView 遮罩重置
+
+`smart-lynx-picker-columns` 是 Picker 和 DatetimePicker 在 Lynx 列容器上的公开稳定类名，可用于把业务的全局遮罩重置限制在 WebView。Android Lynx 宿主可能将 `mask-image: none` 绘制为空遮罩，导致时间列不可见。已有全局重置的项目可以用以下选择器隔离两端。
+
+```css
+.smart-picker__columns:not(.smart-lynx-picker-columns) {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+```
+
 ## 字重
 
 Smart UI 的 Lynx 构建会按 CSS 字重匹配顺序，将数值映射到原生的 100–900 整百档位，例如 `399 → 300`、`450 → 500`、`550 → 600`。组件样式和 `var()` 中的数字回退值适用同一规则。WebView 沿用原样式。

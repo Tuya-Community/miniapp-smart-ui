@@ -167,11 +167,18 @@ test('Picker drawing viewport contains columns but leaves both toolbars in norma
     'native columns must be distinguishable from WebView mask resets'
   );
   const css = fs.readFileSync(path.join(root, 'lynx/lib/picker/index.css'), 'utf8');
-  assert.match(
-    css,
-    /\.smart-picker__viewport\s*\{[^}]*z-index:\s*0/,
-    'absolute drawing layer requires an explicit parent stacking context'
-  );
+  const postcss = require('postcss');
+  const stylesheet = postcss.parse(css);
+  const stacking = [];
+  stylesheet.walkRules('.smart-picker__viewport', rule => {
+    rule.walkDecls('z-index', decl => stacking.push(decl.value));
+  });
+  assert.deepEqual(stacking, ['0'], 'absolute drawing layer requires a parent stacking context');
+  stylesheet.walkRules('.smart-picker__columns', rule => {
+    rule.walkDecls(/^(?:-webkit-)?mask-/, decl => {
+      assert.fail(`Picker columns must not receive the WebView mask: ${decl.prop}`);
+    });
+  });
   assert.equal(
     viewport.parent,
     nodes.find(node => has(node, 'smart-picker'))
