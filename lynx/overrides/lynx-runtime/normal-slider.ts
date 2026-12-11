@@ -1,3 +1,4 @@
+import { extend, Options } from './extend';
 import { point, endsTouch, snap, clamp, thumbPattern } from './model';
 import { getRect } from '../common/utils';
 
@@ -38,112 +39,134 @@ function normalDisplay(data: Record<string, any>) {
   };
 }
 
-export function normalSlider(options: any) {
-  const oldCreated = options.created;
-  options.created = function (this: any) {
-    oldCreated?.call(this);
-    this.refreshNormal();
-  };
-  options.destroyed = function (this: any) {
-    this._normalDisposed = true;
-    this._normalPress = null;
-  };
+export function normalSlider(options: Options) {
+  extend(options, {
+    lifetimes: {
+      created() {
+        this.refreshNormal();
+      },
+      destroyed() {
+        this._normalDisposed = true;
+        this._normalPress = null;
+      },
+    },
+  });
   function updateValue(owner: any, value: number, touch?: boolean) {
     const next = { value, ...(touch ? { normalTouched: true } : {}) };
     owner._normalRenderedValue = value;
     owner.setData({ ...next, ...normalDisplay({ ...owner.data, ...next }) });
   }
-  options.methods.refreshNormal = function (this: any) {
-    this._normalRenderedValue = this.data.value;
-    this.setData(normalDisplay(this.data));
-  };
-  for (const key of [
-    'value', 'min', 'max', 'step', 'reverse', 'direction', 'showSteps', 'textTemplate',
-    'thumbStyleCalc', 'thumbStyleRenderFormatter', 'thumbStyleRenderValueReverse',
-    'thumbStyleRenderValueScale', 'thumbStyleRenderValueStart',
-  ]) {
-    const prop = options.props[key];
-    options.props[key] = {
-      ...(typeof prop === 'object' && prop !== null ? prop : { type: prop }),
-      observer(this: any) {
-        if (key !== 'value' || !Object.is(this._normalRenderedValue, this.data.value)) {
-          this.refreshNormal();
-        }
+  extend(options, {
+    methods: {
+      add: {
+        refreshNormal() {
+          this._normalRenderedValue = this.data.value;
+          this.setData(normalDisplay(this.data));
+        },
+        applyNormal() {
+          const g = this._normalPress;
+          if (!g?.rect || this.data.disable) return;
+          const total = this.data.direction === 'vertical' ? g.rect.height : g.rect.width;
+          if (!(total > 0)) return;
+          const start = this.data.direction === 'vertical' ? g.rect.top : g.rect.left;
+          const useAbsolute = this.data.enableTouch && !g.onThumb;
+          let ratio = useAbsolute
+            ? (g.latest - start) / total
+            : g.ratio + (g.latest - g.value) / total;
+          ratio = clamp(ratio, 0, 1);
+          if (this.data.reverse) ratio = 1 - ratio;
+          const value = snap(
+            +this.data.min + ratio * (this.data.max - this.data.min),
+            +this.data.min,
+            +this.data.max,
+            +this.data.step
+          );
+          if (g.started !== true) {
+            g.started = true;
+            this.$emit('start', { value: g.original });
+          }
+          if (value !== this.data.normalValue) {
+            updateValue(this, value, true);
+            this.$emit('change', { value });
+          }
+          if (g.ended) {
+            this._normalPress = null;
+            this.$emit('end', { value });
+          }
+        },
+        onNormalStart(event: any) {
+          if (this.data.disable || this.data.hidden) return;
+          const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x');
+          if (!p || p.space !== 'client') return;
+          const onThumb = !!event.currentTarget.dataset.thumb;
+          if (!onThumb && !this.data.enableTouch && !this.data.enableTouchBar) return;
+          const press = {
+            ...p,
+            onThumb,
+            ratio: this.data.normalRatio / 100,
+            latest: p.value,
+            original: this.data.normalValue,
+            started: false,
+          };
+          this._normalPress = press;
+          getRect(this, '.smart-normal-slider__track').then(rect => {
+            if (!rect || this._normalDisposed || this._normalPress !== press) return;
+            this._normalPress.rect = rect;
+            this.applyNormal();
+          });
+        },
+        onNormalMove(event: any) {
+          const g = this._normalPress;
+          if (!g) return;
+          const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x', g.identifier);
+          if (!p || p.space !== g.space) return;
+          g.latest = p.value;
+          this.applyNormal();
+        },
+        onNormalEnd(event: any) {
+          const g = this._normalPress;
+          if (!g || !endsTouch(event, g.identifier)) return;
+          const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x', g.identifier);
+          if (p) g.latest = p.value;
+          g.ended = true;
+          this.applyNormal();
+        },
+        onNormalCancel() {
+          const g = this._normalPress;
+          this._normalPress = null;
+          if (!g) return;
+          updateValue(this, g.original);
+          this.$emit('change', { value: g.original });
+          this.$emit('cancel', { value: g.original });
+        },
       },
-    };
-  }
-  options.methods.applyNormal = function (this: any) {
-    const g = this._normalPress;
-    if (!g?.rect || this.data.disable) return;
-    const total = this.data.direction === 'vertical' ? g.rect.height : g.rect.width;
-    if (!(total > 0)) return;
-    const start = this.data.direction === 'vertical' ? g.rect.top : g.rect.left;
-    const useAbsolute = this.data.enableTouch && !g.onThumb;
-    let ratio = useAbsolute ? (g.latest - start) / total : g.ratio + (g.latest - g.value) / total;
-    ratio = clamp(ratio, 0, 1);
-    if (this.data.reverse) ratio = 1 - ratio;
-    const value = snap(
-      +this.data.min + ratio * (this.data.max - this.data.min),
-      +this.data.min,
-      +this.data.max,
-      +this.data.step
-    );
-    if (g.started !== true) {
-      g.started = true;
-      this.$emit('start', { value: g.original });
-    }
-    if (value !== this.data.normalValue) {
-      updateValue(this, value, true);
-      this.$emit('change', { value });
-    }
-    if (g.ended) {
-      this._normalPress = null;
-      this.$emit('end', { value });
-    }
-  };
-  options.methods.onNormalStart = function (this: any, event: any) {
-    if (this.data.disable || this.data.hidden) return;
-    const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x');
-    if (!p || p.space !== 'client') return;
-    const onThumb = !!event.currentTarget.dataset.thumb;
-    if (!onThumb && !this.data.enableTouch && !this.data.enableTouchBar) return;
-    const press = {
-      ...p,
-      onThumb,
-      ratio: this.data.normalRatio / 100,
-      latest: p.value,
-      original: this.data.normalValue,
-      started: false,
-    };
-    this._normalPress = press;
-    getRect(this, '.smart-normal-slider__track').then(rect => {
-      if (!rect || this._normalDisposed || this._normalPress !== press) return;
-      this._normalPress.rect = rect;
-      this.applyNormal();
-    });
-  };
-  options.methods.onNormalMove = function (this: any, event: any) {
-    const g = this._normalPress;
-    if (!g) return;
-    const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x', g.identifier);
-    if (!p || p.space !== g.space) return;
-    g.latest = p.value;
-    this.applyNormal();
-  };
-  options.methods.onNormalEnd = function (this: any, event: any) {
-    const g = this._normalPress;
-    if (!g || !endsTouch(event, g.identifier)) return;
-    const p = point(event, this.data.direction === 'vertical' ? 'y' : 'x', g.identifier);
-    if (p) g.latest = p.value;
-    g.ended = true;
-    this.applyNormal();
-  };
-  options.methods.onNormalCancel = function (this: any) {
-    const g = this._normalPress;
-    this._normalPress = null;
-    if (!g) return;
-    updateValue(this, g.original);
-    this.$emit('change', { value: g.original });
-    this.$emit('cancel', { value: g.original });
-  };
+    },
+  });
+  const observedProps = [
+    'value',
+    'min',
+    'max',
+    'step',
+    'reverse',
+    'direction',
+    'showSteps',
+    'textTemplate',
+    'thumbStyleCalc',
+    'thumbStyleRenderFormatter',
+    'thumbStyleRenderValueReverse',
+    'thumbStyleRenderValueScale',
+    'thumbStyleRenderValueStart',
+  ];
+  extend(options, {
+    observers: Object.fromEntries(
+      observedProps.map(key => [
+        key,
+        function (this: any) {
+          if (key !== 'value' || !Object.is(this._normalRenderedValue, this.data.value)) {
+            this.refreshNormal();
+          }
+        },
+      ])
+    ),
+  });
 }

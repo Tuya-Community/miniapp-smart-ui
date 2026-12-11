@@ -1,3 +1,4 @@
+import { extend, Options } from './extend';
 import { palettes } from './palettes';
 import { hostThemeVersion } from './refresh';
 
@@ -34,7 +35,8 @@ function providerPalette(parent: Palette, provider: any): Palette {
   const { theme, themeVars } = provider.data;
   const vars = { ...parent.vars };
   Object.entries(themeVars || {}).forEach(([key, value]) => {
-    vars['--' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()).replace(/^-/, '')] = String(value);
+    vars['--' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()).replace(/^-/, '')] =
+      String(value);
   });
   Object.assign(vars, palettes[theme] || {});
   const palette: Palette = { vars, children: new WeakMap() };
@@ -56,21 +58,31 @@ export function themeVars(owner: any): Vars {
 }
 
 const detached = new WeakSet<object>();
-const relationLifecycle = () => Behavior({
-  attached(this: any) { detached.delete(this); },
-  detached(this: any) { detached.add(this); },
-});
+const relationLifecycle = () =>
+  Behavior({
+    attached(this: any) {
+      detached.delete(this);
+    },
+    detached(this: any) {
+      detached.add(this);
+    },
+  });
 
-export function paletteConsumer(options: any, method: string) {
+export function paletteConsumer(options: Options, method: string) {
   const refresh = function (this: any) {
     if (!detached.has(this)) this[method]?.();
   };
-  options.relation = {
+  extend(options, {
     relations: {
-      [providerPath]: { type: 'ancestor', linked: refresh, linkChanged: refresh, unlinked: refresh },
+      [providerPath]: {
+        type: 'ancestor',
+        linked: refresh,
+        linkChanged: refresh,
+        unlinked: refresh,
+      },
     },
-    mixin: relationLifecycle(),
-  };
+    relationMixin: relationLifecycle(),
+  });
 }
 
 const consumers = {
@@ -103,31 +115,32 @@ function refreshBranch(provider: any) {
   }
 }
 
-export function configProvider(options: any) {
+export function configProvider(options: Options) {
   const refreshLinks = function (this: any) {
     refreshBranch(this);
   };
-  options.watch = {
-    ...(options.watch || {}),
-    'theme,themeVars'(this: any) {
-      providerRevisions.set(this, (providerRevisions.get(this) || 0) + 1);
-      refreshBranch(this);
+  extend(options, {
+    watch: {
+      'theme,themeVars'() {
+        providerRevisions.set(this, (providerRevisions.get(this) || 0) + 1);
+        refreshBranch(this);
+      },
     },
-  };
-  options.relation = {
     relations: {
-      ...Object.fromEntries(Object.entries(consumers).map(([relation, method]) => [
-        relation,
-        {
-          type: 'descendant',
-          linked(child: any) {
-            if (!detached.has(child)) child[method]?.();
+      ...Object.fromEntries(
+        Object.entries(consumers).map(([relation, method]) => [
+          relation,
+          {
+            type: 'descendant',
+            linked(child: any) {
+              if (!detached.has(child)) child[method]?.();
+            },
+            linkChanged(this: any) {
+              refreshConsumers(this);
+            },
           },
-          linkChanged(this: any) {
-            refreshConsumers(this);
-          },
-        },
-      ])),
+        ])
+      ),
       [outerRelation]: {
         type: 'ancestor',
         linked: refreshLinks,
@@ -136,6 +149,6 @@ export function configProvider(options: any) {
       },
       [innerRelation]: { type: 'descendant' },
     },
-    mixin: relationLifecycle(),
-  };
+    relationMixin: relationLifecycle(),
+  });
 }

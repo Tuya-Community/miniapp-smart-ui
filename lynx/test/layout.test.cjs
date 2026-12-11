@@ -133,8 +133,8 @@ test('Row reuses initial geometry at the same viewport width and only changes ch
     '../common/utils': { getRect: async () => { queries++; return { width }; } },
   });
   const relation = { linked() {} };
-  const options = { relation: { relations: { col: relation } } };
-  measureTracks(options, '.smart-row');
+  const options = { relation: { relations: { '../col/index': relation } } };
+  measureTracks(options, '.smart-row', '../col/index');
   const widths = [];
   const child = {
     data: {},
@@ -145,14 +145,14 @@ test('Row reuses initial geometry at the same viewport width and only changes ch
   };
   const row = { children: [child], ...options.methods };
   await Promise.all([row.measureLynxTracks(393, false), row.measureLynxTracks(393, true)]);
-  relation.linked.call(row, child);
+  options.relation.relations['../col/index'].linked.call(row, child);
   assert.equal(queries, 1);
   assert.deepEqual(widths, [345]);
   await row.measureLynxTracks(400, false);
   assert.deepEqual(widths, [345]);
   width = 215;
   await row.measureLynxTracks(250, false);
-  relation.linked.call(row, { ...child, data: {} });
+  options.relation.relations['../col/index'].linked.call(row, { ...child, data: {} });
   assert.deepEqual(widths, [345, 215, 215]);
 });
 
@@ -162,8 +162,8 @@ test('Grid retries after a zero width on initial resize', async () => {
   const { measureTracks } = sourceModule('lynx-runtime/tracks.ts', {
     '../common/utils': { getRect: async () => rects.shift() },
   });
-  const options = { relation: { relations: { 'grid-item': {} } } };
-  measureTracks(options, '.smart-grid');
+  const options = { relation: { relations: { '../grid-item/index': {} } } };
+  measureTracks(options, '.smart-grid', '../grid-item/index');
   const grid = { children: [], ...options.methods };
   await Promise.all([grid.measureLynxTracks(393, false), grid.measureLynxTracks(393, true)]);
   assert.equal(grid.lynxTrackWidth, 250);

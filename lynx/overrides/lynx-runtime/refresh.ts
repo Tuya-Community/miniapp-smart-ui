@@ -1,3 +1,5 @@
+import { extend, Options } from './extend';
+
 declare const ty: any;
 
 export function setChangedData(owner: any, next: Record<string, unknown>) {
@@ -8,25 +10,31 @@ export function setChangedData(owner: any, next: Record<string, unknown>) {
 }
 
 export function batchRefresh(
-  options: Record<string, any>,
+  options: Options,
   method: string,
   derive: (owner: any) => Record<string, unknown> | void
 ) {
   const pending = new WeakSet<object>();
-  const destroyed = options.destroyed;
-  options.methods[method] = function (this: any) {
-    if (pending.has(this)) return;
-    pending.add(this);
-    Promise.resolve().then(() => {
-      if (!pending.delete(this)) return;
-      const next = derive(this);
-      if (next) setChangedData(this, next);
-    });
-  };
-  options.destroyed = function (this: any, ...args: any[]) {
-    pending.delete(this);
-    destroyed?.apply(this, args);
-  };
+  extend(options, {
+    methods: {
+      add: {
+        [method]() {
+          if (pending.has(this)) return;
+          pending.add(this);
+          Promise.resolve().then(() => {
+            if (!pending.delete(this)) return;
+            const next = derive(this);
+            if (next) setChangedData(this, next);
+          });
+        },
+      },
+    },
+    lifetimes: {
+      destroyed() {
+        pending.delete(this);
+      },
+    },
+  });
 }
 
 const subscribers = new Set<() => void>();

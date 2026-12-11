@@ -21,8 +21,9 @@ const event = (x, y = 0, id = 1) => ({
   touches: [{ identifier: id, clientX: x, clientY: y }],
   currentTarget: { dataset: {} },
 });
-function slider(getRect) {
+function slider(getRect, pageLifetimes) {
   const options = adapterRuntime({ getRect }).adapt('slider', {
+    pageLifetimes,
     props: {},
     methods: {
       calcOffset() {
@@ -243,12 +244,28 @@ test('normal slider preserves change/end contracts, reverse and fractional steps
   assert.equal(comp.data.normalValue, 17);
 });
 test('page hide cancels active gestures and invalidates pending measurements', () => {
-  const { comp, options } = slider();
+  const { comp, options } = slider(undefined, { hide() { this.$emit('hidden'); } });
   comp.onTouchStart(event(0));
   options.pageLifetimes.hide.call(comp);
+  assert.equal(comp.events.filter(([name]) => name === 'hidden').length, 1);
   assert.equal(comp._lynxDrag, null);
   assert.ok(comp._lynxGeneration > 1);
 });
+test('NormalSlider preserves the original property observer and detach hook', () => {
+  const calls = [];
+  const options = adapterRuntime().adapt('normal-slider', {
+    props: { value: { type: Number, observer: 'originalObserver' } },
+    methods: { originalObserver(value) { calls.push(value); } },
+    destroyed() { calls.push('original detach'); },
+  });
+  const comp = component(options, { value: 10, min: 0, max: 20, step: 1 });
+  options.props.value.observer.call(comp, 10);
+  assert.equal(comp.data.normalValue, 10);
+  options.destroyed.call(comp);
+  assert.deepEqual(calls, [10, 'original detach']);
+  assert.equal(comp._normalDisposed, true);
+});
+
 function fakeTimers() {
   let id = 0;
   const jobs = new Map();

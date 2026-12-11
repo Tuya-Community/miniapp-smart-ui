@@ -93,6 +93,12 @@ function adapterFields(text) {
       }
       if (!ts.isCallExpression(node)) return;
       if (node.expression.getText() === 'this.setData') addKeys(fields, node.arguments[0]);
+      if (node.expression.getText() === 'extend' && ts.isObjectLiteralExpression(node.arguments[1])) {
+        const methods = node.arguments[1].properties.find(property => key(property.name) === 'methods');
+        if (methods && ts.isObjectLiteralExpression(methods.initializer)) {
+          for (const group of methods.initializer.properties) addKeys(fields, group.initializer);
+        }
+      }
       if (node.expression.getText() !== 'batchRefresh') return;
       const callback = node.arguments[2];
       if (!callback || !ts.isArrowFunction(callback)) return;
