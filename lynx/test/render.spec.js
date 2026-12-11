@@ -22,6 +22,7 @@ const variants = {
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}"',
   toast: 'show="{{props.show}}" message="{{props.message}}"',
+  'collapse-item': 'title="{{props.title}}" disabled="{{props.disabled}}"',
   battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
 };
 const holderDir = path.join(root, '__lynx-test-holder');
@@ -326,6 +327,21 @@ test('Charging Battery draws its bolt on a native SVG surface', async () => {
   expect(bolt.dom.tagName.toLowerCase()).toBe('svg-render');
   expect(bolt.instance.data.source).toMatch(/^<svg[\s\S]*fill="#FFFFFF"[\s\S]*<\/svg>$/);
   expect(bolt.dom.getAttribute('style') || '').not.toContain('background-image');
+});
+
+test('Cell arrow keeps the WebView color and Collapse rotates it when expanded', async () => {
+  const comp = mount('collapse-item', { title: 'Title', disabled: false });
+  await simulate.sleep(10);
+  const arrow = () =>
+    comp.querySelector('.smart-collapse-item__title').querySelector('.smart-cell__right-icon-wrap');
+  expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('rgba(0, 0, 0, 0.2)');
+  expect(arrow().data.customStyle).toContain('rotate(90deg)');
+  comp.setData({ expanded: true });
+  await simulate.sleep(10);
+  expect(arrow().data.customStyle).toContain('rotate(-90deg)');
+  comp.setData({ disabled: true });
+  await simulate.sleep(10);
+  expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('#c8c9cc');
 });
 
 test('Circle resizes its SVG viewport with the component', async () => {
