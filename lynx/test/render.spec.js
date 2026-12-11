@@ -288,6 +288,36 @@ test('IndexBar uses the tapped row index when the event starts on its text', asy
   expect(scroll).toHaveBeenCalledWith('B');
 });
 
+test('IndexBar skips an anchor that is not laid out yet and measures it again', async () => {
+  const comp = mount('index-bar', { indexList: ['A'] });
+  await simulate.sleep(10);
+  const anchor = { data: { index: 'A' }, setData: jest.fn() };
+  jest.spyOn(comp.instance, 'getRelationNodes').mockReturnValue([anchor]);
+  const anchorRects = [null, { height: 30, top: 100 }];
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    let selector = '';
+    const chain = {
+      in: () => chain,
+      select: value => ((selector = value), chain),
+      selectViewport: () => chain,
+      boundingClientRect: () => chain,
+      scrollOffset: () => chain,
+      exec: callback =>
+        callback([
+          selector === '.smart-index-anchor-wrapper'
+            ? anchorRects.shift()
+            : { height: 500, top: 0, scrollHeight: 1000 },
+        ]),
+    };
+    return chain;
+  });
+  await comp.instance.setAnchorsRect();
+  expect(anchor.height).toBeUndefined();
+  await simulate.sleep(100);
+  query.mockRestore();
+  expect(anchor).toMatchObject({ height: 30, top: 100 });
+});
+
 test('Circle resizes its SVG viewport with the component', async () => {
   const comp = mount('circle', { percent: 25, size: '80px' });
   await simulate.sleep(10);
