@@ -1,38 +1,50 @@
 declare const ty: any;
 
-const host = () => (typeof ty !== 'undefined' ? ty : wx);
-const subscribers = new Set<() => void>();
-let listening = false;
-let inset: number | undefined;
-
-const resize = () => {
-  inset = undefined;
-  subscribers.forEach(refresh => refresh());
+type Subscriber = {
+  measure: () => Promise<number | undefined>;
+  update: (inset: number) => void;
 };
 
-export function popupBottomInset() {
-  if (inset !== undefined) return inset;
-  const info = host().getSystemInfoSync?.() || {};
-  // The safe-area bottom is screen-relative, including when the page starts below the navigation bar.
-  const height = Number(info.screenHeight ?? info.windowHeight);
-  const bottom = Number(info.safeArea?.bottom ?? NaN);
-  const next = Number.isFinite(height) && Number.isFinite(bottom) ? Math.max(0, height - bottom) : 0;
-  if (listening && subscribers.size) inset = next;
-  return next;
+const host = () => (typeof ty !== 'undefined' ? ty : wx);
+const subscribers = new Set<Subscriber>();
+let listening = false;
+let inset: number | undefined;
+let pending: { subscriber: Subscriber } | undefined;
+
+function measureInset() {
+  const subscriber = subscribers.values().next().value as Subscriber | undefined;
+  if (pending || !subscriber) return;
+  const request = { subscriber };
+  pending = request;
+  subscriber.measure().catch(() => undefined).then(height => {
+    if (pending !== request) return;
+    pending = undefined;
+    const measured = typeof height === 'number' && Number.isFinite(height) ? Math.max(0, height) : 0;
+    inset = measured;
+    subscribers.forEach(({ update }) => update(measured));
+  });
 }
 
-export function subscribePopupResize(refresh: () => void) {
+function resize() {
+  inset = undefined;
+  pending = undefined;
+  measureInset();
+}
+
+export function subscribePopupInset(subscriber: Subscriber) {
   const platform = host();
-  subscribers.add(refresh);
+  subscribers.add(subscriber);
   if (!listening && platform.onWindowResize) {
     listening = true;
     platform.onWindowResize(resize);
   }
+  if (inset === undefined) measureInset();
+  else subscriber.update(inset);
+
   return () => {
-    subscribers.delete(refresh);
-    if (subscribers.size) return;
-    inset = undefined;
-    if (listening && platform.offWindowResize) {
+    subscribers.delete(subscriber);
+    if (pending?.subscriber === subscriber || !subscribers.size) resize();
+    if (!subscribers.size && listening && platform.offWindowResize) {
       platform.offWindowResize(resize);
       listening = false;
     }

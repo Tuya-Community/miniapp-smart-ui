@@ -1,5 +1,10 @@
 <wxs src="../wxs/utils.wxs" module="utils" />
 <wxs src="./index.wxs" module="computed" />
+<view
+  wx:if="{{ lynxProbeBottomInset }}"
+  class="smart-popup__inset-probe"
+  style="position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none;"
+/>
 <block wx:if="{{ isShowed }}">
   <!-- A native child component can leave its fixed view registered after Popup is removed. -->
   <view

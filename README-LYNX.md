@@ -56,7 +56,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 
 - NavBar 的内容高度优先取业务设置的 `--nav-bar-height`，其次取宿主的 `--app-device-navbar-height`，缺失时使用组件默认的 `46px`。启用顶部安全区时，外框和固定占位额外计入宿主的 `--app-device-status-height`，缺失时使用 `20px`。
 - GoodsAction、Tabbar 在启用底部安全区时，从 `env(safe-area-inset-bottom)` 取得 padding 和外框补偿。底栏保持原有内容高度，宿主没有底部安全区时不增加高度。
-- 底部 Popup 使用屏幕高度减去系统上报的安全区底边，再加 `16px`，并满足调用方指定的最小间距。屏幕高度缺失时使用窗口高度，缺少可用的高度或安全区底边时只使用基础间距。当前 Lynx 真机无法解析 Popup 使用的嵌套 `max()` 和 `env()`，因此由适配层在窗口变化时更新具体像素值。
+- 底部 Popup 默认用 `calc(env(safe-area-inset-bottom) + 16px)` 从 Lynx 视口取得底部留白。调用方指定的最小间距大于 16 px 时，适配层用隐藏节点测量 `env()`，取「测量值加 16 px」和「最小间距」两者中较大的值。符合测量条件的 Popup 共享结果，窗口变化时重新测量。
 
 ## 包和仓库的关系
 

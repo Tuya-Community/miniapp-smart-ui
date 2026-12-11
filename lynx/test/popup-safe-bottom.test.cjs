@@ -35,17 +35,26 @@ function popupCss(data) {
     ...data,
   });
 }
-function create(info, props = {}, { canUnsubscribe = true } = {}) {
-  let system = info;
+function create(height, { canUnsubscribe = true } = {}) {
+  let measuredHeight = height;
   const resize = new Set();
+  const pending = [];
   let reads = 0;
   let registrations = 0;
   const host = {
-    getSystemInfoSync() { reads++; return system; },
     onWindowResize(fn) { registrations++; resize.add(fn); },
   };
   if (canUnsubscribe) host.offWindowResize = fn => resize.delete(fn);
-  const adapters = adapterRuntime({ globals: { ty: host, wx: host } });
+  const adapters = adapterRuntime({
+    globals: { ty: host, wx: host },
+    getRect(owner, selector) {
+      assert.equal(selector, '.smart-popup__inset-probe');
+      assert.equal(owner.data.lynxProbeBottomInset, true);
+      reads++;
+      const height = measuredHeight;
+      return new Promise(resolve => pending.push(() => resolve(height === undefined ? null : { height })));
+    },
+  });
   const options = adapters.adapt('popup', {
     props: { safeAreaInsetBottom: Boolean, safeAreaInsetBottomMin: Number },
     data: {},
@@ -61,105 +70,115 @@ function create(info, props = {}, { canUnsubscribe = true } = {}) {
         ...properties,
       },
       writes: [],
-      setData(value) {
+      setData(value, done) {
         this.writes.push(value);
         Object.assign(this.data, value);
+        done?.();
       },
     };
     for (const [key, fn] of Object.entries(options.methods)) comp[key] = fn.bind(comp);
-    options.created?.call(comp);
+    options.mounted?.call(comp);
     return comp;
   }
-  const comp = mount(props);
   return {
-    comp,
     options,
     resize,
     mount,
     reads: () => reads,
     registrations: () => registrations,
-    setInfo(value) {
-      system = value;
+    set(owner, prop, value) {
+      owner.data[prop] = value;
+      options.props[prop].observer.call(owner, value);
     },
-    update(value) {
-      system = value;
+    update(height) {
+      measuredHeight = height;
       resize.forEach(fn => fn());
+    },
+    async finish() {
+      pending.shift()();
+      await new Promise(resolve => setImmediate(resolve));
     },
   };
 }
-test('bottom Popup adds the screen-relative safe area and base gap on either platform', () => {
-  for (const platform of ['ios', 'android']) {
-    const { comp } = create({
-      platform,
-      screenHeight: 812,
-      windowHeight: 724,
-      useableWindowHeight: 724,
-      safeArea: { bottom: 778 },
-    });
-    assert.match(popupCss(comp.data), /margin-bottom:50px(?:;|$)/);
-    assert.doesNotMatch(popupCss(comp.data), /max\(|env\(/);
-    assert.match(
-      popupCss({ ...comp.data, status: 'leave' }),
-      /translate3d\(0, calc\(100% \+ 50px\), 0\)/
-    );
+
+test('Popup delegates default and small minimums to CSS without a probe or resize subscription', () => {
+  const popup = create(34);
+  for (const minimum of [0, 8, 16]) {
+    const comp = popup.mount({ safeAreaInsetBottomMin: minimum });
+    assert.match(popupCss(comp.data), /margin-bottom:calc\(env\(safe-area-inset-bottom\) \+ 16px\)/);
+    assert.match(popupCss({ ...comp.data, status: 'leave' }),
+      /translate3d\(0, calc\(100% \+ env\(safe-area-inset-bottom\) \+ 16px\), 0\)/);
+    assert.equal(comp.data.lynxProbeBottomInset, false);
   }
-});
-test('bottom Popup uses window height when screen height is missing, then the base gap', () => {
-  const { comp } = create({ windowHeight: 400, safeArea: { bottom: 380 } });
-  assert.match(popupCss(comp.data), /margin-bottom:36px(?:;|$)/);
-  for (const info of [
-    { useableWindowHeight: 380, safeArea: { bottom: 350 } },
-    { screenHeight: 812, safeArea: { bottom: null } },
-  ]) {
-    assert.match(popupCss(create(info).comp.data), /margin-bottom:16px(?:;|$)/);
-  }
-});
-test('bottom Popup respects an explicit minimum and the safety switch', () => {
-  const { comp } = create({ screenHeight: 852, safeArea: { bottom: 818 } }, {
-    safeAreaInsetBottomMin: 80,
-  });
-  assert.match(popupCss(comp.data), /margin-bottom:80px(?:;|$)/);
-  assert.doesNotMatch(popupCss({ ...comp.data, safeAreaInsetBottom: false }), /margin-bottom/);
-});
-test('Popup resize reads once and writes only when each instance needs an updated inset', () => {
-  const portrait = { screenHeight: 852, safeArea: { bottom: 818 } };
-  const landscape = { screenHeight: 393, useableWindowHeight: 393, safeArea: { bottom: 372 } };
-  const x = create(portrait);
-  const hidden = x.mount({ show: false, safeAreaInsetBottomMin: 80 });
-  assert.equal(x.reads(), 1);
-  assert.equal(x.resize.size, 1);
-  x.update(landscape);
-  assert.match(popupCss(x.comp.data), /margin-bottom:37px(?:;|$)/);
-  assert.equal(hidden.writes.length, 1);
-  assert.equal(x.reads(), 2);
-
-  x.update(landscape);
-  assert.equal(x.comp.writes.length, 2);
-  assert.equal(hidden.writes.length, 1);
-  assert.equal(x.reads(), 3);
-  hidden.data.show = true;
-  hidden.data.safeAreaInsetBottomMin = 0;
-  x.options.props.safeAreaInsetBottomMin.observer.call(hidden, 0);
-  assert.match(popupCss(hidden.data), /margin-bottom:37px(?:;|$)/);
-  assert.equal(x.reads(), 3);
-
-  x.options.destroyed.call(x.comp);
-  assert.equal(x.resize.size, 1);
-  x.options.destroyed.call(hidden);
-  assert.equal(x.resize.size, 0);
+  const disabled = popup.mount({ safeAreaInsetBottom: false, safeAreaInsetBottomMin: 80 });
+  assert.doesNotMatch(popupCss(disabled.data), /margin-bottom/);
+  assert.equal(popup.reads(), 0);
+  assert.equal(popup.registrations(), 0);
 });
 
-test('Popup reuses the listener on hosts that cannot unsubscribe and discards inactive measurements', () => {
-  const portrait = { screenHeight: 852, safeArea: { bottom: 818 } };
-  const landscape = { screenHeight: 393, safeArea: { bottom: 372 } };
-  const x = create(portrait, {}, { canUnsubscribe: false });
-  x.options.destroyed.call(x.comp);
-  assert.equal(x.resize.size, 1);
-  x.setInfo(landscape);
-  const another = x.mount();
-  assert.match(popupCss(another.data), /margin-bottom:37px(?:;|$)/);
-  assert.equal(x.registrations(), 1);
-  assert.equal(x.reads(), 2);
+test('Popup uses the greater of its custom minimum and measured inset plus the base gap', async () => {
+  const popup = create(34);
+  const large = popup.mount({ safeAreaInsetBottomMin: 80 });
+  const small = popup.mount({ safeAreaInsetBottomMin: 32 });
+  assert.match(popupCss(large.data), /margin-bottom:80px/);
+  await popup.finish();
+  assert.match(popupCss(large.data), /margin-bottom:80px/);
+  assert.match(popupCss(small.data), /margin-bottom:50px/);
+  popup.set(small, 'safeAreaInsetBottomMin', 60);
+  assert.match(popupCss(small.data), /margin-bottom:60px/);
+  assert.equal(popup.reads(), 1);
+  popup.set(large, 'safeAreaInsetBottom', false);
+  assert.doesNotMatch(popupCss(large.data), /margin-bottom/);
+  assert.equal(large.data.lynxProbeBottomInset, false);
+  popup.set(small, 'safeAreaInsetBottomMin', 16);
+  assert.match(popupCss(small.data), /margin-bottom:calc/);
+  assert.equal(popup.resize.size, 0);
+});
+
+test('Popup uses zero inset when the engine does not return a measurement', async () => {
+  const popup = create(undefined);
+  const comp = popup.mount({ safeAreaInsetBottomMin: 24 });
+  await popup.finish();
+  assert.equal(comp.data.lynxSafeBottomOffset, 24);
+  assert.match(popupCss(comp.data), /margin-bottom:24px/);
+});
+
+test('Popup shares each resize measurement and ignores results invalidated while in flight', async () => {
+  const popup = create(34);
+  const small = popup.mount({ safeAreaInsetBottomMin: 20 });
+  const large = popup.mount({ safeAreaInsetBottomMin: 80 });
+  assert.equal(popup.reads(), 1);
+  assert.equal(popup.resize.size, 1);
+  popup.update(21);
+  await popup.finish();
+  assert.match(popupCss(small.data), /margin-bottom:20px/);
+  await popup.finish();
+  assert.match(popupCss(small.data), /margin-bottom:37px/);
+  assert.match(popupCss(large.data), /margin-bottom:80px/);
+  const writes = [small.writes.length, large.writes.length];
+  popup.update(21);
+  await popup.finish();
+  assert.equal(popup.reads(), 3);
+  assert.deepEqual([small.writes.length, large.writes.length], writes);
+});
+
+test('Popup reassigns a pending probe if its owner unmounts and discards inactive measurements', async () => {
+  const popup = create(34, { canUnsubscribe: false });
+  const first = popup.mount({ safeAreaInsetBottomMin: 20 });
+  const second = popup.mount({ safeAreaInsetBottomMin: 20 });
+  popup.options.destroyed.call(first);
+  assert.equal(popup.reads(), 2);
+  await popup.finish();
+  assert.equal(first.data.lynxSafeBottomOffset, null);
+  await popup.finish();
+  assert.match(popupCss(second.data), /margin-bottom:50px/);
+  popup.options.destroyed.call(second);
+  popup.update(21);
+  const another = popup.mount({ safeAreaInsetBottomMin: 20 });
+  await popup.finish();
+  assert.match(popupCss(another.data), /margin-bottom:37px/);
+  assert.equal(popup.registrations(), 1);
+  assert.equal(popup.reads(), 3);
 });
 
 test('built Popup actually activates the adapter and passes its inset to native style', () => {
@@ -168,17 +187,19 @@ test('built Popup actually activates the adapter and passes its inset to native 
   assert.match(code, /, ['"]popup['"]\);/);
   assert.match(template, /safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset, duoBottomPopup/);
   assert.equal((template.match(/lynxSafeBottomOffset/g) || []).length, 1);
+  const root = fs.readFileSync(path.join(__dirname, '../lib/popup/index.wxml'), 'utf8');
+  assert.match(root, /wx:if="{{ lynxProbeBottomInset }}" class="smart-popup__inset-probe\b[^"]*"[\s\S]*?height:env\(safe-area-inset-bottom\)/);
 });
 
 test('Popup leaves Behavior-owned show untouched so controlled reopening still runs transition', () => {
-  const { options } = create({ screenHeight: 852, safeArea: { bottom: 818 } });
+  const { options } = create(34);
   assert.equal(Object.hasOwn(options.props, 'show'), false);
 });
 
 test('caller style keeps the final override and bottom anchor remains independent', () => {
-  const { comp } = create({ screenHeight: 852, safeArea: { bottom: 818 } });
+  const comp = create(34).mount();
   const css = popupCss({ ...comp.data, customStyle: 'bottom:16px;margin-bottom:0px' });
-  assert.match(css, /margin-bottom:50px/);
+  assert.match(css, /margin-bottom:calc\(env\(safe-area-inset-bottom\) \+ 16px\)/);
   assert.match(css, /bottom:16px;margin-bottom:0px$/);
 });
 

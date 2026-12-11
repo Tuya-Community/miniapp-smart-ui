@@ -1,7 +1,8 @@
 import { components } from './component-registry';
 import { extend, Options } from './extend';
 import { setChangedData } from './refresh';
-import { popupBottomInset, subscribePopupResize } from './popup-insets';
+import { subscribePopupInset } from './popup-insets';
+import { getRect } from '../common/utils';
 
 type ComponentAdapter = {
   apply(options: Options, consumers: Record<string, string>): void;
@@ -39,20 +40,47 @@ function observe(options: Options, keys: string[], refresh: string) {
 }
 
 function popup(options: Options) {
-  options.data = { ...options.data, lynxSafeBottomOffset: 16 };
+  options.data = { ...options.data, lynxProbeBottomInset: false, lynxSafeBottomOffset: null };
   options.methods.refreshLynxPopupInsets = function (this: any) {
-    const minimum = Number(this.data.safeAreaInsetBottomMin) || 0;
-    setChangedData(this, { lynxSafeBottomOffset: Math.max(popupBottomInset() + 16, minimum) });
+    if (!this._lynxPopupMounted) return;
+    const minimum = Number(this.data.safeAreaInsetBottomMin);
+    if (!this.data.safeAreaInsetBottom || !(minimum > 16)) {
+      this._unsubscribeLynxPopupInset?.();
+      this._unsubscribeLynxPopupInset = null;
+      this._lynxPopupInset = undefined;
+      setChangedData(this, { lynxProbeBottomInset: false, lynxSafeBottomOffset: null });
+      return;
+    }
+    if (this._unsubscribeLynxPopupInset) {
+      if (this._lynxPopupInset !== undefined) {
+        setChangedData(this, { lynxSafeBottomOffset: Math.max(this._lynxPopupInset + 16, minimum) });
+      }
+      return;
+    }
+    if (this.data.lynxProbeBottomInset) return;
+    this.setData({ lynxProbeBottomInset: true }, () => {
+      if (!this._lynxPopupMounted || !this.data.lynxProbeBottomInset || this._unsubscribeLynxPopupInset) return;
+      this._unsubscribeLynxPopupInset = subscribePopupInset({
+        measure: async () => (await getRect(this, '.smart-popup__inset-probe'))?.height,
+        update: inset => {
+          this._lynxPopupInset = inset;
+          setChangedData(this, {
+            lynxSafeBottomOffset: Math.max(inset + 16, Number(this.data.safeAreaInsetBottomMin)),
+          });
+        },
+      });
+    });
   };
   // `show` belongs to the transition Behavior. Do not shadow its observer.
   observe(options, ['safeAreaInsetBottom', 'safeAreaInsetBottomMin'], 'refreshLynxPopupInsets');
-  hook(options, 'created', function (this: any) {
-    this._unsubscribeLynxPopupResize = subscribePopupResize(() => this.refreshLynxPopupInsets());
+  hook(options, 'mounted', function (this: any) {
+    this._lynxPopupMounted = true;
     this.refreshLynxPopupInsets();
   });
   hook(options, 'destroyed', function (this: any) {
-    this._unsubscribeLynxPopupResize?.();
-    this._unsubscribeLynxPopupResize = null;
+    this._lynxPopupMounted = false;
+    this._unsubscribeLynxPopupInset?.();
+    this._unsubscribeLynxPopupInset = null;
   });
 }
 
