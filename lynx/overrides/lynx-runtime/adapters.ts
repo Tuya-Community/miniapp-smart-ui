@@ -76,13 +76,20 @@ function icon(options: Options) {
 
 function image(options: Options) {
   options.data = { ...options.data, lynxBitmapSrc: '', lynxImageTint: '', lynxImageSvg: '' };
-  batchRefresh(options, 'refreshLynxImage', owner => {
+  const visualData = (owner: any) => {
     const { src, tintColor } = owner.data;
     const tint = tintColor ? color(owner, tintColor) : '';
     const visual = imageVisual(src, tint);
     return { lynxBitmapSrc: visual.svg ? '' : src || '', lynxImageTint: visual.tint, lynxImageSvg: visual.svg };
-  });
-  observe(options, ['src', 'tintColor'], 'refreshLynxImage');
+  };
+  batchRefresh(options, 'refreshLynxImage', visualData);
+  options.props.src = {
+    ...options.props.src,
+    observer(this: any) {
+      this.setData({ error: false, loading: true, ...visualData(this) });
+    },
+  };
+  observe(options, ['tintColor'], 'refreshLynxImage');
   theme(options, 'refreshLynxImage');
 }
 
@@ -227,7 +234,6 @@ function pickerColumn(options: Options) {
   });
   [
     'updateCurrentIndex',
-    'updateVisibleOptions',
     'setIndex',
     'animationIndexChange',
     'activeIndexChange',
@@ -239,6 +245,9 @@ function pickerColumn(options: Options) {
       return result;
     };
   });
+  methods.updateVisibleOptions = function (this: any) {
+    this.refreshLynxRows();
+  };
   // Empty data and negative/out-of-bounds updates must not produce NaN.
   methods.setIndex = function (this: any, virtual: number) {
     const index = selectIndex(this.data.options, virtual, this.data.loop);

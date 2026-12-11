@@ -1,6 +1,43 @@
 import { point, endsTouch, snap, clamp, thumbPattern } from './model';
 import { getRect } from '../common/utils';
 
+function normalDisplay(data: Record<string, any>) {
+  const value = snap(+data.value, +data.min, +data.max, +data.step);
+  const progress = data.max > data.min ? (value - data.min) / (data.max - data.min) : 0;
+  const ratio = data.reverse ? 1 - progress : progress;
+  const vertical = data.direction === 'vertical';
+  const styles: string[] = [];
+  const replace = (s: unknown, v: number) =>
+    String(s).replace(/\{\{\s*text\s*\}\}|\$value/g, String(v));
+  const cssKey = (key: string) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  Object.entries(data.thumbStyleCalc || {}).forEach(([key, value]) =>
+    styles.push(cssKey(key) + ':' + replace(value, +data.value))
+  );
+  Object.entries(data.thumbStyleRenderFormatter || {}).forEach(([key, pattern]) =>
+    styles.push(cssKey(key) + ':' + thumbPattern(String(pattern), value, data))
+  );
+  const count =
+    data.showSteps && data.step > 0
+      ? Math.min(1000, Math.floor((data.max - data.min) / data.step))
+      : 0;
+  return {
+    normalValue: value,
+    normalRatio: ratio * 100,
+    normalProgress: progress * 100,
+    normalVertical: vertical,
+    normalStart: data.reverse ? ratio * 100 : 0,
+    normalThumbExtra: styles.join(';'),
+    normalLabel: data.textTemplate ? replace(data.textTemplate, value) : String(value),
+    normalSteps:
+      count > 0
+        ? Array.from({ length: count + 1 }, (_, i) => ({
+            position: (100 * i) / count,
+            active: data.reverse ? i / count >= ratio : i / count <= ratio,
+          }))
+        : [],
+  };
+}
+
 export function normalSlider(options: any) {
   const oldCreated = options.created;
   options.created = function (this: any) {
@@ -11,51 +48,30 @@ export function normalSlider(options: any) {
     this._normalDisposed = true;
     this._normalPress = null;
   };
-  const refresh = function (this: any) {
-    const { data } = this;
-    const value = snap(+data.value, +data.min, +data.max, +data.step);
-    const progress = data.max > data.min ? (value - data.min) / (data.max - data.min) : 0;
-    const ratio = data.reverse ? 1 - progress : progress;
-    const vertical = data.direction === 'vertical';
-    const styles: string[] = [];
-    const replace = (s: unknown, v: number) =>
-      String(s).replace(/\{\{\s*text\s*\}\}|\$value/g, String(v));
-    const cssKey = (key: string) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
-    Object.entries(data.thumbStyleCalc || {}).forEach(([key, value]) =>
-      styles.push(cssKey(key) + ':' + replace(value, +data.value))
-    );
-    Object.entries(data.thumbStyleRenderFormatter || {}).forEach(([key, pattern]) =>
-      styles.push(cssKey(key) + ':' + thumbPattern(String(pattern), value, data))
-    );
-    const count =
-      data.showSteps && data.step > 0
-        ? Math.min(1000, Math.floor((data.max - data.min) / data.step))
-        : 0;
-    this.setData({
-      normalValue: value,
-      normalRatio: ratio * 100,
-      normalProgress: progress * 100,
-      normalVertical: vertical,
-      normalStart: data.reverse ? ratio * 100 : 0,
-      normalThumbExtra: styles.join(';'),
-      normalLabel: data.textTemplate ? replace(data.textTemplate, value) : String(value),
-      normalSteps:
-        count > 0
-          ? Array.from({ length: count + 1 }, (_, i) => ({
-              position: (100 * i) / count,
-              active: data.reverse ? i / count >= ratio : i / count <= ratio,
-            }))
-          : [],
-    });
+  function updateValue(owner: any, value: number, touch?: boolean) {
+    const next = { value, ...(touch ? { normalTouched: true } : {}) };
+    owner._normalRenderedValue = value;
+    owner.setData({ ...next, ...normalDisplay({ ...owner.data, ...next }) });
+  }
+  options.methods.refreshNormal = function (this: any) {
+    this._normalRenderedValue = this.data.value;
+    this.setData(normalDisplay(this.data));
   };
-  options.methods.refreshNormal = refresh;
-  Object.keys(options.props).forEach(key => {
-    const p = options.props[key];
-    options.props[key] =
-      typeof p === 'object' && p !== null
-        ? { ...p, observer: refresh }
-        : { type: p, observer: refresh };
-  });
+  for (const key of [
+    'value', 'min', 'max', 'step', 'reverse', 'direction', 'showSteps', 'textTemplate',
+    'thumbStyleCalc', 'thumbStyleRenderFormatter', 'thumbStyleRenderValueReverse',
+    'thumbStyleRenderValueScale', 'thumbStyleRenderValueStart',
+  ]) {
+    const prop = options.props[key];
+    options.props[key] = {
+      ...(typeof prop === 'object' && prop !== null ? prop : { type: prop }),
+      observer(this: any) {
+        if (key !== 'value' || !Object.is(this._normalRenderedValue, this.data.value)) {
+          this.refreshNormal();
+        }
+      },
+    };
+  }
   options.methods.applyNormal = function (this: any) {
     const g = this._normalPress;
     if (!g?.rect || this.data.disable) return;
@@ -77,8 +93,7 @@ export function normalSlider(options: any) {
       this.$emit('start', { value: g.original });
     }
     if (value !== this.data.normalValue) {
-      this.setData({ value, normalTouched: true });
-      this.refreshNormal();
+      updateValue(this, value, true);
       this.$emit('change', { value });
     }
     if (g.ended) {
@@ -127,8 +142,7 @@ export function normalSlider(options: any) {
     const g = this._normalPress;
     this._normalPress = null;
     if (!g) return;
-    this.setData({ value: g.original });
-    this.refreshNormal();
+    updateValue(this, g.original);
     this.$emit('change', { value: g.original });
     this.$emit('cancel', { value: g.original });
   };

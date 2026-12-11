@@ -37,7 +37,7 @@ SmartComponent({
           ])
         );
       const uri = circleSvg(data);
-      return { lynxCircleSrc: uri, lynxCircleSvg: svgSource(uri) };
+      return { lynxCircleSvg: svgSource(uri) };
     },
   },
 });

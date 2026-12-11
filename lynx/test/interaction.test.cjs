@@ -222,8 +222,9 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
   assert.equal(comp.data.lynxOffset, 0);
 });
 test('normal slider preserves change/end contracts, reverse and fractional steps', async () => {
-  const options = { props: {}, methods: {} };
+  const options = { props: { value: Number, disable: Boolean }, methods: {} };
   normal.normalSlider(options);
+  assert.equal(options.props.disable, Boolean);
   const comp = component(options, {
     min: 10,
     max: 20,
@@ -232,7 +233,15 @@ test('normal slider preserves change/end contracts, reverse and fractional steps
     reverse: true,
     enableTouch: true,
   });
+  const patches = [];
+  const setData = comp.setData;
+  comp.setData = function (patch) {
+    patches.push(patch);
+    setData.call(this, patch);
+    if ('value' in patch) options.props.value.observer.call(this);
+  };
   comp.refreshNormal();
+  patches.length = 0;
   comp.onNormalStart(event(50));
   await Promise.resolve();
   assert.equal(comp.data.normalValue, 15);
@@ -243,6 +252,13 @@ test('normal slider preserves change/end contracts, reverse and fractional steps
   comp.onNormalCancel();
   assert.equal(comp.events.at(-1)[0], 'cancel');
   assert.equal(comp.data.normalValue, 18);
+  assert.deepEqual(patches.map(({ value, normalValue }) => [value, normalValue]),
+    [[15, 15], [18, 18], [15, 15], [18, 18]]);
+  assert.deepEqual(Array.from(comp.events, ([event]) => event),
+    ['start', 'change', 'change', 'end', 'start', 'change', 'change', 'cancel']);
+  comp.data.value = 17;
+  options.props.value.observer.call(comp);
+  assert.equal(comp.data.normalValue, 17);
 });
 test('page hide cancels active gestures and invalidates pending measurements', () => {
   const { comp, options } = slider();

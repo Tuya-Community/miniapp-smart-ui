@@ -163,12 +163,17 @@ function tabStyle(data) {`)
   change('tabs/index.ts', source =>
     source
       .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
+      .replace('    resize() {', `    resize() {
+      this.measureLynxTabs();
+    },
+
+    measureLynxTabs(viewportApplied = false) {`)
       .replace('const { currentIndex, ellipsis, skipTransition, type } = this.data;',
         'const { currentIndex, ellipsis, skipTransition, type, scrollable } = this.data;')
-      .replace(']).then(([rects = [], lineRect]) => {', `  scrollable && ellipsis ? getRect(this, '.smart-tabs__scroll') : Promise.resolve(null),
+      .replace(']).then(([rects = [], lineRect]) => {', `  !viewportApplied && scrollable && ellipsis ? getRect(this, '.smart-tabs__scroll') : Promise.resolve(null),
       ]).then(([rects = [], lineRect, viewport]) => {
         if (viewport?.width && viewport.width !== this.data.lynxViewportWidth) {
-          this.setData({ lynxViewportWidth: viewport.width }, () => this.resize());
+          this.setData({ lynxViewportWidth: viewport.width }, () => this.measureLynxTabs(true));
           return;
         }
 `)

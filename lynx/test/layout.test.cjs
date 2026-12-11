@@ -125,23 +125,48 @@ test('Circle scales the SVG to the final container including custom dimensions',
   assert.doesNotMatch(svg.attribs.style || '', /width|height/);
 });
 
-test('Row publishes the measured track width to current and newly linked children', async () => {
+test('Row reuses initial geometry at the same viewport width and only changes child widths', async () => {
   const { sourceModule } = require('./helpers.cjs');
   let width = 345;
+  let queries = 0;
   const { measureTracks } = sourceModule('lynx-runtime/tracks.ts', {
-    '../common/utils': { getRect: async () => ({ width }) },
+    '../common/utils': { getRect: async () => { queries++; return { width }; } },
   });
   const relation = { linked() {} };
   const options = { relation: { relations: { col: relation } } };
   measureTracks(options, '.smart-row');
   const widths = [];
-  const child = { setData: patch => widths.push(patch.lynxTrackWidth) };
+  const child = {
+    data: {},
+    setData(patch) {
+      Object.assign(this.data, patch);
+      widths.push(patch.lynxTrackWidth);
+    },
+  };
   const row = { children: [child], ...options.methods };
-  await row.measureLynxTracks();
+  await Promise.all([row.measureLynxTracks(393, false), row.measureLynxTracks(393, true)]);
   relation.linked.call(row, child);
+  assert.equal(queries, 1);
+  assert.deepEqual(widths, [345]);
+  await row.measureLynxTracks(400, false);
+  assert.deepEqual(widths, [345]);
   width = 215;
-  await row.measureLynxTracks();
-  assert.deepEqual(widths, [345, 345, 215]);
+  await row.measureLynxTracks(250, false);
+  relation.linked.call(row, { ...child, data: {} });
+  assert.deepEqual(widths, [345, 215, 215]);
+});
+
+test('Grid retries after a zero width on initial resize', async () => {
+  const { sourceModule } = require('./helpers.cjs');
+  const rects = [null, { width: 250 }];
+  const { measureTracks } = sourceModule('lynx-runtime/tracks.ts', {
+    '../common/utils': { getRect: async () => rects.shift() },
+  });
+  const options = { relation: { relations: { 'grid-item': {} } } };
+  measureTracks(options, '.smart-grid');
+  const grid = { children: [], ...options.methods };
+  await Promise.all([grid.measureLynxTracks(393, false), grid.measureLynxTracks(393, true)]);
+  assert.equal(grid.lynxTrackWidth, 250);
 });
 
 test('Duo layout selectors are rewritten to class selectors the native compiler keeps', () => {

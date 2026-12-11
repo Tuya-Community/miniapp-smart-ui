@@ -36,11 +36,7 @@ function image(tintColor, providers = []) {
   );
   const options = adapt('image', {
     props: {
-      src: {
-        observer() {
-          this.data.loading = true;
-        },
-      },
+      src: { type: String },
       tintColor: String,
     },
     methods: {},
@@ -106,6 +102,8 @@ test('Image coalesces source and tint and cancels queued work on detach', async 
   options.props.tintColor.observer.call(instance);
   await Promise.resolve();
   assert.equal(writes.length, 1);
+  assert.equal(writes[0].loading, true);
+  assert.equal(writes[0].error, false);
   assert.equal(writes[0].lynxBitmapSrc, '/assets/local.png');
   assert.equal(writes[0].lynxImageTint, '#203040');
 
@@ -113,8 +111,8 @@ test('Image coalesces source and tint and cancels queued work on detach', async 
   options.props.tintColor.observer.call(instance);
   await Promise.resolve();
   assert.equal(writes.length, 1);
-  instance.data.src = '/assets/other.png';
-  options.props.src.observer.call(instance);
+  instance.data.tintColor = '#404040';
+  options.props.tintColor.observer.call(instance);
   options.destroyed.call(instance);
   await Promise.resolve();
   assert.equal(writes.length, 1);

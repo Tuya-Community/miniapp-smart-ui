@@ -497,10 +497,10 @@ test('Circle resizes its SVG viewport with the component', async () => {
 test('Circle changes are reflected by SVG without creating an RJS canvas', async () => {
   const comp = mount('circle', { percent: 25, size: '100px' });
   await simulate.sleep(10);
-  const original = comp.data.lynxCircleSrc;
+  const original = comp.data.lynxCircleSvg;
   comp.setData({ percent: 75 });
   await simulate.sleep(10);
-  expect(comp.data.lynxCircleSrc).not.toBe(original);
+  expect(comp.data.lynxCircleSvg).not.toBe(original);
   expect(comp.querySelectorAll('canvas').length).toBe(0);
 });
 test('poppable Calendar exposes its title and confirms from the visible header', async () => {
