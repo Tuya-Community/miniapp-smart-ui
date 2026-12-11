@@ -30,11 +30,20 @@ export function batchRefresh(
 }
 
 const subscribers = new Set<() => void>();
-const notify = () => subscribers.forEach(callback => callback());
 let listening = false;
+let version = 0;
+const notify = () => {
+  version++;
+  subscribers.forEach(callback => callback());
+};
+
+export function hostThemeVersion() {
+  return listening && subscribers.size ? version : undefined;
+}
 
 export function subscribeHostTheme(callback: () => void) {
   const host = typeof ty !== 'undefined' ? ty : typeof wx !== 'undefined' ? wx : undefined;
+  if (!subscribers.size) version++;
   subscribers.add(callback);
   if (!listening && host?.onThemeChange) {
     listening = true;

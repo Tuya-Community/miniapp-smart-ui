@@ -1,58 +1,133 @@
 import { palettes } from './palettes';
+import { hostThemeVersion } from './refresh';
+
 declare const ty: any;
-export function themeVars(owner: any): Record<string, string> {
+
+type Vars = Record<string, string>;
+type Palette = {
+  vars: Vars;
+  children: WeakMap<object, { revision: number; palette: Palette }>;
+};
+
+const providerPath = '../config-provider/index';
+// The host resolves both keys to ConfigProvider and stores them separately.
+const outerRelation = providerPath;
+const innerRelation = './index';
+
+const providerRevisions = new WeakMap<object, number>();
+let hostCache: { version: number; palette: Palette } | undefined;
+
+function hostPalette() {
+  const version = hostThemeVersion();
+  if (version !== undefined && hostCache?.version === version) return hostCache.palette;
   const vars = { ...(typeof ty !== 'undefined' ? ty.getThemeInfo?.() || {} : {}) };
-  const providers = owner?.getRelationNodes?.('../config-provider/index') || [];
-  [...providers].reverse().forEach(provider => {
-    const custom: Record<string, string> = {};
-    Object.entries(provider.data.themeVars || {}).forEach(([key, value]) => {
-      custom['--' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()).replace(/^-/, '')] =
-        String(value);
-    });
-    // Match the existing ConfigProvider: palette takes precedence over custom
-    // variables for the same key. Do not change the WebView theme contract.
-    Object.assign(vars, custom, palettes[provider.data.theme] || {});
-  });
-  return vars;
+  const palette: Palette = { vars, children: new WeakMap() };
+  if (version !== undefined) hostCache = { version, palette };
+  return palette;
 }
+
+function providerPalette(parent: Palette, provider: any): Palette {
+  const revision = providerRevisions.get(provider) || 0;
+  const cached = parent.children.get(provider);
+  if (cached?.revision === revision) return cached.palette;
+
+  const { theme, themeVars } = provider.data;
+  const vars = { ...parent.vars };
+  Object.entries(themeVars || {}).forEach(([key, value]) => {
+    vars['--' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()).replace(/^-/, '')] = String(value);
+  });
+  Object.assign(vars, palettes[theme] || {});
+  const palette: Palette = { vars, children: new WeakMap() };
+  parent.children.set(provider, { revision, palette });
+  return palette;
+}
+
+function nearest(owner: any, relation: string) {
+  return owner?.getRelationNodes?.(relation)?.[0];
+}
+
+function inheritedPalette(provider: any): Palette {
+  if (!provider) return hostPalette();
+  return providerPalette(inheritedPalette(nearest(provider, outerRelation)), provider);
+}
+
+export function themeVars(owner: any): Vars {
+  return inheritedPalette(nearest(owner, providerPath)).vars;
+}
+
+const detached = new WeakSet<object>();
+const relationLifecycle = () => Behavior({
+  attached(this: any) { detached.delete(this); },
+  detached(this: any) { detached.add(this); },
+});
+
 export function paletteConsumer(options: any, method: string) {
+  const refresh = function (this: any) {
+    if (!detached.has(this)) this[method]?.();
+  };
   options.relation = {
     relations: {
-      '../config-provider/index': {
-        type: 'ancestor',
-        linked(this: any) {
-          this[method]?.();
-        },
-        linkChanged(this: any) {
-          this[method]?.();
-        },
-      },
+      [providerPath]: { type: 'ancestor', linked: refresh, linkChanged: refresh, unlinked: refresh },
     },
-    mixin: Behavior({}),
+    mixin: relationLifecycle(),
   };
 }
-export function configProvider(options: any) {
-  const refresh = function (this: any) {
-    const methods: Record<string, string> = {
-      icon: 'refreshLynxIcon',
-      image: 'refreshLynxImage',
-      loading: 'refreshLynxLoading',
-      circle: 'refresh',
-      'picker-column': 'refreshLynxPickerTheme',
-      picker: 'refreshLynxPicker',
-    };
-    Object.entries(methods).forEach(([name, method]) => {
-      (this.getRelationNodes('../' + name + '/index') || []).forEach(child => child[method]?.());
+
+const consumers = {
+  '../icon/index': 'refreshLynxIcon',
+  '../image/index': 'refreshLynxImage',
+  '../loading/index': 'refreshLynxLoading',
+  '../circle/index': 'refresh',
+  '../picker-column/index': 'refreshLynxPickerTheme',
+  '../picker/index': 'refreshLynxPicker',
+};
+
+function refreshConsumers(provider: any, refreshed = new Set<object>()) {
+  Object.entries(consumers).forEach(([relation, method]) => {
+    (provider.getRelationNodes(relation) || []).forEach(child => {
+      if (!refreshed.has(child) && !detached.has(child)) {
+        refreshed.add(child);
+        child[method]?.();
+      }
     });
+  });
+}
+
+function refreshBranch(provider: any) {
+  const providers = new Set([provider]);
+  const refreshed = new Set<object>();
+  for (const current of providers) {
+    if (detached.has(current)) continue;
+    refreshConsumers(current, refreshed);
+    (current.getRelationNodes(innerRelation) || []).forEach(child => providers.add(child));
+  }
+}
+
+export function configProvider(options: any) {
+  const refreshLinks = function (this: any) {
+    refreshBranch(this);
   };
-  options.watch = { ...(options.watch || {}), 'theme,themeVars': refresh };
+  options.watch = {
+    ...(options.watch || {}),
+    'theme,themeVars'(this: any) {
+      providerRevisions.set(this, (providerRevisions.get(this) || 0) + 1);
+      refreshBranch(this);
+    },
+  };
   options.relation = {
-    relations: Object.fromEntries(
-      ['icon', 'image', 'loading', 'circle', 'picker-column', 'picker'].map(name => [
-        '../' + name + '/index',
-        { type: 'descendant', linked: refresh, linkChanged: refresh },
-      ])
-    ),
-    mixin: Behavior({}),
+    relations: {
+      ...Object.fromEntries(Object.keys(consumers).map(relation => {
+        const refresh = function (this: any) { refreshConsumers(this); };
+        return [relation, { type: 'descendant', linked: refresh, linkChanged: refresh }];
+      })),
+      [outerRelation]: {
+        type: 'ancestor',
+        linked: refreshLinks,
+        linkChanged: refreshLinks,
+        unlinked: refreshLinks,
+      },
+      [innerRelation]: { type: 'descendant' },
+    },
+    mixin: relationLifecycle(),
   };
 }
