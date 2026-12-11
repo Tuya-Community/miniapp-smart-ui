@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { classBindings, classFacts, possibleRootClasses } = require('../../build/lynx-root-classes.cjs');
+const { classBindings, classFacts, possibleRootClasses, templateClassFacts } = require('../../build/lynx-root-classes.cjs');
 const { rootPseudoRules, rootPseudoDecision } = require('../../build/lynx-pseudo.cjs');
 
 const components = new Map([
@@ -36,6 +36,19 @@ test('an unresolved class handed down by a wrapper preserves both slots', () => 
   const result = rootPseudoDecision(root, facts, rootPseudoRules('.edge::after'));
   assert.deepEqual(result.sides, ['before', 'after']);
   assert.deepEqual(result.uncertain, [{ source: 'outer/index.wxml class="{{ callerClass }}"', expression: 'callerClass' }]);
+});
+
+test('a public class prop does not reserve a pseudo view through a wrapper', () => {
+  const markup = '<middle class="{{ direct ? callerClass : \'edge\' }}" />';
+  const queryClasses = templateClassFacts(markup, () => null, new Set(['callerClass']));
+  const binding = classBindings([
+    { component: 'outer', file: 'outer/index.wxml', markup, queryClasses },
+    { component: 'middle', file: 'middle/index.wxml', markup: '<leaf />' },
+  ], components);
+  const facts = possibleRootClasses('leaf', classFacts('leaf'), components, binding);
+  const result = rootPseudoDecision(root, facts, rootPseudoRules('.edge::after, .unrelated::before'));
+  assert.deepEqual(result.sides, ['after']);
+  assert.deepEqual(result.styled.map(entry => entry.selector), ['.edge::after']);
 });
 
 test('adjacent interpolations can concatenate into a decoration class', () => {

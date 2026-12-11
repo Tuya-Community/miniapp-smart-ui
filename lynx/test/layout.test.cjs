@@ -236,12 +236,14 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
 });
 
-test('Lynx Icon retains root decorations for the runtime class forwarded by Field', () => {
+test('Field forwards its icon class without reserving pseudo views in Icon', () => {
+  const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
+  assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);
+  assert.doesNotMatch(read('icon', 'wxml'), /class="smart-lynx-(?:before|after)"/);
   const audit = JSON.parse(fs.readFileSync(path.join(__dirname, '../.generated/root-pseudo-audit.json'), 'utf8'));
   const root = audit.find(entry => entry.file === 'icon/index.wxml');
-  assert.deepEqual(root.sides, ['before', 'after']);
-  assert.ok(root.uncertain.some(({ source, expression }) =>
-    source.startsWith('field/cell-input.wxml class=') && expression === 'iconClass'
+  assert.ok(root.passthrough.some(({ source, prop }) =>
+    source.startsWith('field/cell-input.wxml class=') && prop === 'iconClass'
   ));
 });
 

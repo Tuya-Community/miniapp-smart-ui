@@ -2,6 +2,8 @@
 
 Ray 项目接入见 [接入指南](GUIDE-LYNX-WEBVIEW.md)。
 
+在 Lynx 下，通过 `custom-class`、`icon-class` 等属性透传 Smart UI 内部类名来复用其伪元素装饰不受支持。
+
 ## 同行排列按钮和标签
 
 Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内容收窄，同组组件需要并排时，请在业务页面用一层容器包住它们，并为容器设置以下样式：

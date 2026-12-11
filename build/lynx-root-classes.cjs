@@ -34,13 +34,14 @@ function literalClassChoices(node) {
   }
 }
 
-function classFacts(value, classCalls = new Map()) {
+function classFacts(value, classCalls = new Map(), publicProps = new Set()) {
   const classes = new Set();
   const uncertain = new Set();
   const prefixes = new Set();
   const patterns = [];
   const conditions = new Map();
   const unconditional = new Set();
+  const passthrough = new Set();
   let opaque = false;
   function add(text, condition) {
     for (const token of text.split(/\s+/).filter(Boolean)) {
@@ -95,6 +96,7 @@ function classFacts(value, classCalls = new Map()) {
 
   function read(node, expression, direct = false) {
     if (ts.isParenthesizedExpression(node)) read(node.expression, expression, direct);
+    else if (ts.isIdentifier(node) && publicProps.has(node.text)) passthrough.add(node.text);
     else if (ts.isStringLiteralLike(node)) add(node.text);
     else if (ts.isTemplateExpression(node)) {
       const pieces = [node.head.text, ...node.templateSpans.flatMap(span => [null, span.literal.text])];
@@ -156,7 +158,7 @@ function classFacts(value, classCalls = new Map()) {
     if (node) read(node, expression, true);
     else unknownClass(expression);
   }
-  return { classes, uncertain, prefixes, patterns, opaque, conditions, unconditional };
+  return { classes, uncertain, prefixes, patterns, opaque, conditions, unconditional, passthrough };
 }
 
 function templateNodes(markup, includeModules = false) {
@@ -177,7 +179,7 @@ function templateNodes(markup, includeModules = false) {
   return visit(doc.children, true);
 }
 
-function templateClassFacts(markup, readModule) {
+function templateClassFacts(markup, readModule, publicProps) {
   const classCalls = new Map();
   for (const { tag, attrs } of templateNodes(markup, true)) {
     if (tag !== 'wxs' || !attrs.src || !attrs.module) continue;
@@ -215,7 +217,7 @@ function templateClassFacts(markup, readModule) {
       if (base) classCalls.set(attrs.module + '.' + property.name.getText(), base);
     }
   }
-  return value => classFacts(value, classCalls);
+  return value => classFacts(value, classCalls, publicProps);
 }
 
 function externalClassNames(script, config) {

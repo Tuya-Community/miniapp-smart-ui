@@ -41,6 +41,9 @@ function rootPseudoDecision(node, evidence, rules, isRoot = true, component) {
   const uncertain = evidence.flatMap(({ facts, source }) =>
     [...facts.uncertain].map(expression => ({ source, expression }))
   );
+  const passthrough = evidence.flatMap(({ facts, source }) =>
+    [...facts.passthrough].map(prop => ({ source, prop }))
+  );
   const opaque = evidence.filter(({ facts }) => facts.opaque).map(({ source }) => source);
   const own = evidence[0];
   const fallback = isRoot && opaque.length > 0;
@@ -101,6 +104,7 @@ function rootPseudoDecision(node, evidence, rules, isRoot = true, component) {
     sides: fallback ? sides : sides.filter(side => applicable.has(side)),
     guards,
     uncertain,
+    ...(passthrough.length ? { passthrough } : {}),
     opaque,
     styled,
   };

@@ -649,14 +649,15 @@ async function prepare(styleCache = createStyleCache(styles)) {
   write(path.join(staged, 'lynx-runtime/component-registry.ts'), registrySource(components));
   const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => {
     const markup = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(staged, file);
+    const component = rel.split(path.sep)[0];
     const queryClasses = templateClassFacts(markup, request => {
       const module = path.resolve(path.dirname(file), request);
       return module.startsWith(staged + path.sep) && fs.existsSync(module)
         ? fs.readFileSync(module, 'utf8')
         : null;
-    });
-    const rel = path.relative(staged, file);
-    return { file: rel, component: rel.split(path.sep)[0], markup, queryClasses };
+    }, components.get(component)?.definition.props);
+    return { file: rel, component, markup, queryClasses };
   });
   const bindings = classBindings(templates, components);
   const audit = [];
