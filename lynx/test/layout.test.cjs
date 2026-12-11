@@ -146,16 +146,11 @@ test('Stepper input uses the borderless WebView value field', () => {
   assert.equal(input['border-width'], '0');
 });
 
-test('Cell values align along the row and center vertically', () => {
-  const value = declarations('cell', '.smart-cell__value');
-  assert.equal(value['flex-direction'], 'row');
-  assert.equal(value['align-items'], 'center');
-  assert.equal(value['justify-content'], 'flex-end');
-});
-
 test('Sidebar pins badges to the intrinsic label box and paints only the left accent', () => {
   const text = declarations('sidebar-item', '.smart-sidebar-item__text');
   assert.equal(text['align-self'], 'flex-start');
+  assert.equal(declarations('sidebar-item', '.smart-sidebar-item__badge-host').width, '100%');
+  assert.match(read('sidebar-item', 'wxml'), /smart-sidebar-item__badge-host[^>]+><view class="smart-lynx-before"[^>]*\/>\s*<smart-info/);
   const selected = declarations('sidebar-item', '.smart-sidebar-item--selected');
   assert.equal(selected['border-color'], undefined);
   assert.match(selected['border-left-color'], /sidebar-selected-border-color/);
@@ -166,6 +161,8 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   const badge = declarations('icon', '.smart-icon__info');
   assert.equal(badge.right, undefined);
   assert.match(read('icon', 'wxml'), /class="smart-icon__badge-host[^{"]*/);
+  assert.equal(declarations('info', '.smart-info')['flex-direction'], 'row');
+  assert.equal(declarations('info', '.smart-info > .smart-lynx-text')['flex-shrink'], '0');
 });
 
 test('Scrollable Tabs keep the 22 percent item basis and horizontal overflow', () => {

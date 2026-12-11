@@ -161,8 +161,8 @@ export function pickerRows(data: any) {
       selected: index === data.currentIndex,
       top: (virtual - (data.animationIndex || 0) + (visible - 1) / 2) * itemHeight,
       opacity: Math.max(
-        0.15,
-        1 - Math.abs(virtual - (data.animationIndex || 0)) / (visible / 2 + 1)
+        0,
+        1 - 2 * Math.abs(virtual - (data.animationIndex || 0)) / visible
       ),
     });
   });

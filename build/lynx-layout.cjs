@@ -9,8 +9,10 @@ module.exports = function applyLayout(change) {
 .smart-nav-bar__title, .smart-nav-bar__text, .smart-nav-bar__centered-left-text { min-width:0; flex-shrink:1; overflow:hidden; }
 .smart-nav-bar__left--title { flex-shrink:0; }
 .smart-nav-bar__label { max-width:100%; text-overflow:ellipsis; }`,
-    'cell': '.smart-cell__value { flex-direction:row; }',
+    info: `.smart-info { flex-direction:row; }
+.smart-info > .smart-lynx-text { flex-shrink:0; }`,
     'sidebar-item': `.smart-sidebar-item__text { align-self:flex-start; }
+.smart-sidebar-item__badge-host { position:absolute; top:0; left:0; width:100%; height:100%; z-index:1; pointer-events:none; }
 .smart-sidebar-item--selected::after { display:none; }`,
     'tabs': `.smart-tabs__scroll { flex:1; min-width:0; }
 .smart-tabs__nav { flex-direction:row; width:100%; }
@@ -88,6 +90,15 @@ module.exports = function applyLayout(change) {
       )
   );
   change('stepper/index.less', source => source.replace('border-width: 1px 0;', 'border-width: 0;'));
+  change('info/index.wxml', source =>
+    source.replace("{{ dot ? '' : info }}", "<text text-maxline=\"1\">{{ dot ? '' : info }}</text>")
+  );
+  change('sidebar-item/index.wxml', source =>
+    source.replace(/<smart-info[\s\S]*?\/>/, badge =>
+      '<view class="smart-sidebar-item__badge-host" wx:if="{{ badge != null || info !== null || dot }}">' +
+      badge.replace('wx:if="{{ badge != null || info !== null || dot }}"', '') + '</view>'
+    )
+  );
   change('sidebar-item/index.less', source =>
     source.replace('border-color: var(', 'border-left-color: var(')
   );
