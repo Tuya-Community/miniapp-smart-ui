@@ -20,7 +20,9 @@ const { classFacts, templateClassFacts, externalClassNames, classBindings, possi
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
 const target = path.join(root, 'lynx');
-const staged = path.join(target, '.generated/packages');
+const generated = path.join(target, '.generated');
+const staged = path.join(generated, 'packages');
+const componentInventory = path.join(generated, 'components.json');
 const nativeLayoutProps = ['position', 'direction'];
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const inherited = {
@@ -48,16 +50,20 @@ function write(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, data);
 }
+function readBaseline() {
+  return JSON.parse(fs.readFileSync(path.join(target, 'webview-baseline.json'), 'utf8'));
+}
 function baseline() {
-  const data = JSON.parse(fs.readFileSync(path.join(target, 'webview-baseline.json')));
+  const data = readBaseline();
   for (const [rel, expected] of Object.entries(data.sha256)) {
     const file = path.join(root, rel);
     if (!fs.existsSync(file) || sha(fs.readFileSync(file)) !== expected) {
       throw new Error(`WebView isolation failed: ${rel}`);
     }
   }
+  return data.commit;
 }
-function inventory() {
+function inventory(base = readBaseline().commit) {
   const components = fs
     .readdirSync(source)
     .filter(name => {
@@ -66,46 +72,16 @@ function inventory() {
     })
     .sort();
   const data = components.map(name => {
-    const own = files(path.join(source, name)).filter(f => !/\/(demo|test)\//.test(f));
-    const text = own
-      .filter(f => /\.(ts|wxml|wxs|less|rjs)$/.test(f))
-      .map(f => fs.readFileSync(f, 'utf8'))
-      .join('\n');
     const json = JSON.parse(fs.readFileSync(path.join(source, name, 'index.json')));
     return {
       name,
       dependencies: json.usingComponents || {},
-      risks: [
-        '::before',
-        '::after',
-        'mask-',
-        'change:',
-        'callMethod',
-        '.setStyle(',
-        'rotateX(',
-        '.rjs',
-        'nativeDisabled',
-        'scroll-view',
-        'createSelectorQuery',
-      ].filter(s => text.includes(s)),
       override: files(path.join(target, 'overrides', name)).map(f => path.relative(target, f)),
-      source: 'packages/' + name,
-      target: 'lynx/dist/' + name,
-      status: 'IMPLEMENTED_RUNTIME_PENDING',
-      cases: [
-        'light/dark + theme change',
-        'default/active/disabled/loading/empty',
-        'props + slots + external classes',
-        'events + controlled updates',
-        'open/close/reenter + cleanup',
-        'phone/tablet + long text',
-      ],
-      runtimeEvidence: [],
     };
   });
   write(
-    path.join(target, 'components.json'),
-    JSON.stringify({ base: '45e7e1e', components: data }, null, 2) + '\n'
+    componentInventory,
+    JSON.stringify({ base, components: data }, null, 2) + '\n'
   );
   return data;
 }
@@ -515,8 +491,8 @@ function styles(input) {
   );
 }
 async function prepare() {
-  baseline();
-  fs.rmSync(path.join(target, '.generated'), { recursive: true, force: true });
+  const base = baseline();
+  fs.rmSync(generated, { recursive: true, force: true });
   for (const file of files(source).filter(f => !/\/(test|demo)\//.test(f))) {
     const rel = path.relative(source, file);
     const override = path.join(target, 'overrides', rel);
@@ -971,14 +947,15 @@ async function prepare() {
   }
   write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));
   return {
-    components: inventory(),
+    base,
+    components: inventory(base),
     nativeLayoutComponents: [...components].filter(([, { definition }]) =>
       nativeLayoutProps.some(prop => definition.props.has(prop))
     ).map(([name]) => name).sort(),
   };
 }
 async function build() {
-  const { components, nativeLayoutComponents } = await prepare();
+  const { base, components, nativeLayoutComponents } = await prepare();
   for (const kind of ['dist', 'lib']) {
     const out = path.join(target, kind);
     fs.rmSync(out, { recursive: true, force: true });
@@ -1056,7 +1033,7 @@ async function build() {
     path.join(target, 'build-receipt.json'),
     JSON.stringify(
       {
-        base: '45e7e1e',
+        base,
         builtAt: new Date().toISOString(),
         components: components.map(c => c.name),
         sourceHashes: Object.fromEntries(
@@ -1072,7 +1049,8 @@ async function build() {
 }
 function verify() {
   baseline();
-  const rows = JSON.parse(fs.readFileSync(path.join(target, 'components.json'))).components;
+  if (!fs.existsSync(componentInventory)) throw new Error('Run yarn build:lynx first');
+  const rows = JSON.parse(fs.readFileSync(componentInventory, 'utf8')).components;
   for (const kind of ['dist', 'lib']) {
     const folder = path.join(target, kind);
     for (const { name } of rows)

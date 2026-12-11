@@ -105,11 +105,15 @@ function props(file) {
   walk(syntax);
   return result;
 }
-test('all 70 component props remain available and the original sources/artifacts are unchanged', () => {
-  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/components.json'))).components;
-  assert.equal(rows.length, 70);
+test('all component props remain available and the original sources/artifacts are unchanged', () => {
+  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/.generated/components.json'))).components;
+  const sourceComponents = fs.readdirSync(path.join(root, 'packages')).filter(name => {
+    const config = path.join(root, 'packages', name, 'index.json');
+    return fs.existsSync(config) && JSON.parse(fs.readFileSync(config, 'utf8')).component;
+  });
+  assert.deepEqual(rows.map(row => row.name), sourceComponents.sort());
   for (const row of rows) {
-    const original = props(path.join(root, row.source, 'index.ts'));
+    const original = props(path.join(root, 'packages', row.name, 'index.ts'));
     const current = props(path.join(root, 'lynx/.generated/packages', row.name, 'index.ts'));
     for (const name of original)
       assert.ok(current.includes(name), row.name + ': lost property ' + name);
@@ -131,12 +135,12 @@ test('decorative borders are real nodes and text styles use explicit inherited v
   assert.match(out, /font-size:\s*var\(--smart-lynx-font-size/);
 });
 test('slot names and default slot API are retained in all isolated templates', () => {
-  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/components.json'))).components;
+  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/.generated/components.json'))).components;
   const names = text =>
     [...text.matchAll(/<slot\b[^>]*>/g)].map(m => /\bname="([^"]+)"/.exec(m[0])?.[1] || 'default');
   for (const row of rows) {
-    const original = names(fs.readFileSync(path.join(root, row.source, 'index.wxml'), 'utf8'));
-    const current = names(fs.readFileSync(path.join(root, row.target, 'index.wxml'), 'utf8'));
+    const original = names(fs.readFileSync(path.join(root, 'packages', row.name, 'index.wxml'), 'utf8'));
+    const current = names(fs.readFileSync(path.join(root, 'lynx/dist', row.name, 'index.wxml'), 'utf8'));
     for (const name of original)
       assert.ok(current.includes(name), `${row.name}: missing ${name} slot`);
   }

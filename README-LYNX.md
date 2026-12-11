@@ -60,8 +60,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 
 ## 覆盖范围
 
-全部 **70 个小程序组件**登记在 [lynx/components.json](lynx/components.json)，包括内部子组件。
-不是只适配 IPC 当前用到的几个组件。清单含依赖、风险、专用覆盖文件和逐组件验收场景。
+构建在 `lynx/.generated/components.json` 记录组件及内部子组件的名称、依赖和覆盖文件。可用 `yarn inventory:lynx` 单独生成清单。真机验收按场景记录。
 
 - 统一：真实 Text、文字样式变量、首末项与空内容判断、实际边框节点、Flex 栅格、滚动容器。
 - Icon：普通图片仍用 Image；图标库名称、SVG URI、SVG path 转成完整 SVG 片段，用现有 `svg-render` / `SvgRender`。

@@ -4,9 +4,10 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const fixture = path.join(root, 'lynx/.generated/compiler-fixture');
-const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/components.json'))).components;
-if (!fs.existsSync(path.join(root, 'lynx/dist/icon/index.js')))
+const inventory = path.join(root, 'lynx/.generated/components.json');
+if (!fs.existsSync(inventory) || !fs.existsSync(path.join(root, 'lynx/dist/icon/index.js')))
   throw Error('Run yarn build:lynx first');
+const rows = JSON.parse(fs.readFileSync(inventory, 'utf8')).components;
 fs.mkdirSync(path.join(fixture, 'pages/index'), { recursive: true });
 fs.cpSync(path.join(root, 'lynx/dist'), path.join(fixture, 'components/smart'), {
   recursive: true,
