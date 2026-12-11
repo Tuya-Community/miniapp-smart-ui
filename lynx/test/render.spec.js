@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '../lib');
 const created = [];
 const variants = {
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{[]}}"',
-  icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}"',
+  icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
@@ -96,7 +96,6 @@ test('Lynx Cell renders zero and label in real text nodes', async () => {
 });
 test('Lynx Icon applies size and color to the native SVG surface', async () => {
   const comp = mount('icon', { name: 'Left', size: 24, color: '#ff0000' });
-  await simulate.sleep(10);
   const glyph = () => comp.querySelector('.smart-icon__image');
   expect(glyph().dom.tagName.toLowerCase()).toBe('svg-render');
   expect(glyph().instance.data.source).toContain('#ff0000');
@@ -125,7 +124,6 @@ test('Lynx Icon preserves count and dot badges when its glyph changes', async ()
 });
 test('Lynx Icon replaces an SVG with an image and clears the image for unknown names', async () => {
   const comp = mount('icon', { name: 'Left' });
-  await simulate.sleep(10);
   const glyph = () => comp.querySelector('.smart-icon__image');
   expect(glyph().dom.tagName.toLowerCase()).toBe('svg-render');
 
@@ -133,7 +131,6 @@ test('Lynx Icon replaces an SVG with an image and clears the image for unknown n
   comp.setData({ name: path });
   await simulate.sleep(10);
   expect(glyph().dom.tagName.toLowerCase()).toBe('wx-image');
-  expect(comp.data.lynxIconSrc).toBe(path);
   expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(1);
 
   for (const name of ['not-an-icon', 'constructor']) {
@@ -142,6 +139,27 @@ test('Lynx Icon replaces an SVG with an image and clears the image for unknown n
     expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(0);
   }
 });
+test('Lynx Icon renders path and SVG URI paints on the initial frame', () => {
+  const path = mount('icon', { name: 'M0 0 L1 1 Z', customStyle: 'color: #123abc' });
+  expect(path.querySelector('.smart-icon__image').instance.data.source)
+    .toContain('d="M0 0 L1 1 Z" fill="#123abc"');
+
+  const svg = '<svg><path fill="#111111"/><path stroke="#222222"/><text fill="currentColor">电</text></svg>';
+  const uri = 'data:image/svg+xml,' + encodeURIComponent('<?xml version="1.0"?>' + svg);
+  const comp = mount('icon', { name: uri, color: '#abcdef' });
+  expect(comp.querySelector('.smart-icon__image').instance.data.source)
+    .toBe('<svg fill="#abcdef"><path fill="#111111"/><path stroke="#222222"/><text fill="#abcdef">电</text></svg>');
+});
+
+test('Lynx Icon keeps base64 SVG in the image renderer and ignores malformed data', async () => {
+  const path = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
+  const comp = mount('icon', { name: path });
+  expect(comp.querySelector('.smart-icon__image').dom.tagName.toLowerCase()).toBe('wx-image');
+  comp.setData({ name: 'data:image/svg+xml,%ED%A0%80' });
+  await simulate.sleep(10);
+  expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(0);
+});
+
 test('Loading spinner uses eight real spokes and no mask rendering', async () => {
   const comp = mount('loading', { type: 'spinner', size: '24', color: '#ff0000' });
   await simulate.sleep(10);

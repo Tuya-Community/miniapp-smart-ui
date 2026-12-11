@@ -7,14 +7,12 @@ import {
   endsTouch,
   selectIndex,
   resolveColor,
-  iconSource,
-  svgSource,
   imageVisual,
   snap,
   clamp,
   calendarParts,
 } from './model';
-import { icons } from './icons';
+import { iconColorInput } from './icon-visual';
 import { themeVars, paletteConsumer, configProvider } from './palette';
 import { normalSlider } from './normal-slider';
 import { measureTracks } from './tracks';
@@ -63,31 +61,29 @@ function color(owner: any, value: string, fallback?: string) {
 }
 
 function icon(options: Options) {
+  // The template can resolve the host palette immediately. A provider may link later.
+  const initialTheme = themeVars(null);
+  options.data = { ...options.data, lynxIconTheme: initialTheme, lynxIconTint: null };
   const pending = new WeakSet<object>();
   options.methods.refreshLynxIcon = function (this: any) {
-    if (pending.has(this)) return;
+    const input = iconColorInput(this.data.color, this.data.customStyle);
+    if (input.indexOf('var(') !== 0 || pending.has(this)) return;
     pending.add(this);
-    // Property observers and theme hooks can run together during initialization.
     Promise.resolve().then(() => {
       if (!pending.delete(this)) return;
-      const { name, color: explicit, customStyle, lynxIconSrc, lynxIconSvg } = this.data;
-      const styleColor = /(?:^|;)\s*color\s*:\s*([^;]+)/.exec(customStyle || '')?.[1];
-      const resolved = color(
-        this,
-        explicit || styleColor || 'var(--icon-color, var(--app-B4-N1, #323233))'
-      );
-      const key = name?.replace(/[-_]/g, '').toLowerCase();
-      const preset = icons[key];
-      const src = iconSource(typeof preset === 'string' ? preset : name || '', resolved);
-      const svg = svgSource(src);
-      if (src === (lynxIconSrc || '') && svg === (lynxIconSvg || '')) return;
-      this.setData({ lynxIconSrc: src, lynxIconSvg: svg });
+      const { color: explicit, customStyle, lynxIconTint } = this.data;
+      const current = iconColorInput(explicit, customStyle);
+      if (current.indexOf('var(') !== 0) return;
+      const tint = color(this, current);
+      const shown =
+        lynxIconTint?.input === current ? lynxIconTint.value : resolveColor(current, initialTheme);
+      if (shown !== tint) this.setData({ lynxIconTint: { input: current, value: tint } });
     });
   };
   hook(options, 'destroyed', function (this: any) {
     pending.delete(this);
   });
-  observe(options, ['name', 'color', 'customStyle'], 'refreshLynxIcon');
+  observe(options, ['color', 'customStyle'], 'refreshLynxIcon');
   theme(options, 'refreshLynxIcon');
 }
 

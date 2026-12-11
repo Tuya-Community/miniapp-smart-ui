@@ -583,10 +583,6 @@ async function prepare() {
       icons[path.basename(file, '.js').replace(/[-_]/g, '').toLowerCase()] =
         statement.expression.text;
   }
-  write(
-    path.join(staged, 'lynx-runtime/icons.ts'),
-    'export const icons: Record<string, string> = ' + JSON.stringify(icons) + ';\n'
-  );
   for (const [alias, name] of Object.entries({
     success: 'checkmark',
     fail: 'xmark',
@@ -601,10 +597,15 @@ async function prepare() {
   })) {
     if (icons[name]) icons[alias] = icons[name];
   }
-  write(
-    path.join(staged, 'lynx-runtime/icons.ts'),
-    'export const icons: Record<string, string> = ' + JSON.stringify(icons) + ';\n'
-  );
+  write(path.join(staged, 'icon/names.wxs'), 'module.exports = ' + JSON.stringify(icons) + ';\n');
+  const visual = fs.readFileSync(path.join(staged, 'lynx-runtime/icon-visual.ts'), 'utf8');
+  // WXS runs in the template and exposes its own regular expression constructor.
+  const wxsVisual = ts
+    .transpileModule(visual.replace(/^export .*$/m, ''), {
+      compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.None },
+    }).outputText.replace(/new RegExp\(/g, 'getRegExp(');
+  write(path.join(staged, 'icon/visual.wxs'), wxsVisual +
+    '\nmodule.exports = { colorInput: iconColorInput, draw: iconVisual, resolveColor: resolveColor };\n');
   const palettes = {};
   for (const name of ['light', 'dark']) {
     const context = { module: { exports: {} } };

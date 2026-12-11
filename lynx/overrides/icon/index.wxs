@@ -1,6 +1,19 @@
 var addUnit = require('../wxs/add-unit.wxs');
+var names = require('./names.wxs');
+var drawing = require('./visual.wxs');
+var named = getRegExp('^[A-Za-z0-9_-]+$');
+var separators = getRegExp('[-_]', 'g');
 function rootStyle(data) {
   var size = data.size === null || data.size === undefined || data.size === '' ? '1em' : addUnit(data.size);
   return 'width:' + size + ';height:' + size + ';' + (data.customStyle || '');
 }
-module.exports = {rootStyle: rootStyle};
+function visual(name, color, style, theme, tint) {
+  name = name || '';
+  var input = drawing.colorInput(color, style);
+  var paint = tint && tint.input === input ? tint.value : drawing.resolveColor(input, theme);
+  var preset = named.test(name)
+    ? names[name.replace(separators, '').toLowerCase()]
+    : null;
+  return drawing.draw(typeof preset === 'string' ? preset : name, paint);
+}
+module.exports = {rootStyle: rootStyle, visual: visual};

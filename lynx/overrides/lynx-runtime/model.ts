@@ -1,3 +1,7 @@
+import { isPath, paintSvg, pathSvg, resolveColor } from './icon-visual';
+
+export { resolveColor };
+
 export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -60,21 +64,6 @@ export function selectIndex(options: any[], wanted: number, loop: boolean) {
   for (let i = start - 1; i >= 0; i--)
     if (options[i] !== undefined && !options[i]?.disabled) return i;
   return -1;
-}
-
-export function resolveColor(
-  value: string,
-  vars: Record<string, string> = {},
-  fallback = '#323233',
-  depth = 0
-): string {
-  if (!value || value === 'currentColor' || depth > 10) return fallback;
-  if (!value.startsWith('var(')) return value;
-  const body = value.slice(4, -1);
-  const split = body.indexOf(',');
-  const key = (split < 0 ? body : body.slice(0, split)).trim();
-  const next = vars[key] || (split < 0 ? fallback : body.slice(split + 1).trim());
-  return resolveColor(next, vars, fallback, depth + 1);
 }
 
 export function pickerTextColor(data: any, vars: Record<string, string>, selected: boolean) {
@@ -231,27 +220,9 @@ export function iconSource(name: string, color: string) {
     } catch {
       return '';
     }
-    const paints: string[] = [];
-    svg.replace(/\b(?:fill|stroke)=["']([^"']+)["']/g, (whole, paint) => {
-      if (paint !== 'none' && paint !== 'transparent' && !paint.startsWith('url('))
-        paints.push(paint);
-      return whole;
-    });
-    const palette = new Set(paints);
-    if (palette.size === 1)
-      svg = svg.replace(/\b(fill|stroke)=["']([^"']+)["']/g, (whole, key, value) =>
-        palette.has(value) ? `${key}="${xml(color)}"` : whole
-      );
-    const fill = /<svg\b[^>]*\bfill=/.test(svg) ? '' : ` fill="${xml(color)}"`;
-    return svgUri(svg.replace(/<svg\b/, '<svg' + fill).replace(/currentColor/g, xml(color)));
+    return svgUri(paintSvg(svg, color));
   }
-  if (/^\s*[Mm][-\d\s.,]/.test(name)) {
-    return svgUri(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="${xml(
-        name
-      )}" fill="${xml(color)}" fill-rule="evenodd"/></svg>`
-    );
-  }
+  if (isPath(name)) return svgUri(pathSvg(name, color));
   // Same rule as the WebView icon template: only a name containing `/` is an
   // image. Unknown icon names render nothing instead of loading as a URL.
   return name.includes('/') ? name : '';
