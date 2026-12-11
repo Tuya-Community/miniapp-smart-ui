@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '../lib');
 const created = [];
 const variants = {
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{[]}}"',
-  icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}"',
+  icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
@@ -94,15 +94,53 @@ test('Lynx Cell renders zero and label in real text nodes', async () => {
   expect(comp.dom.textContent).toContain('0');
   expect(comp.querySelectorAll('.smart-lynx-text').length).toBeGreaterThan(0);
 });
-test('Lynx Icon has an explicitly sized image; changing color updates the SVG', async () => {
+test('Lynx Icon applies size and color to the native SVG surface', async () => {
   const comp = mount('icon', { name: 'Left', size: 24, color: '#ff0000' });
   await simulate.sleep(10);
-  expect(comp.data.lynxIconSrc).toContain('data:image/svg+xml');
-  expect(decodeURIComponent(comp.data.lynxIconSrc)).toContain('#ff0000');
-  comp.setData({ color: '#00ff00' });
+  const glyph = () => comp.querySelector('.smart-icon__image');
+  expect(glyph().dom.tagName.toLowerCase()).toBe('svg-render');
+  expect(glyph().instance.data.source).toContain('#ff0000');
+  const root = comp.querySelector('.smart-icon').dom;
+  expect(root.style.width).toBe('24px');
+  expect(root.style.height).toBe('24px');
+
+  comp.setData({ size: '32px', color: '#00ff00' });
   await simulate.sleep(10);
-  expect(decodeURIComponent(comp.data.lynxIconSrc)).toContain('#00ff00');
-  expect(comp.querySelectorAll('.smart-icon__image').length).toBe(1);
+  expect(root.style.width).toBe('32px');
+  expect(root.style.height).toBe('32px');
+  expect(glyph().instance.data.source).toContain('#00ff00');
+  expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(1);
+});
+test('Lynx Icon preserves count and dot badges when its glyph changes', async () => {
+  const comp = mount('icon', { name: 'Left', info: '99+' });
+  await simulate.sleep(10);
+  const badge = () => comp.querySelector('.smart-icon__badge-host');
+  expect(badge().dom.textContent).toBe('99+');
+
+  comp.setData({ name: 'Right', dot: true });
+  await simulate.sleep(10);
+  expect(badge().dom.querySelector('[class*=smart-info--dot]')).not.toBeNull();
+  expect(badge().dom.textContent).toBe('');
+  expect(comp.querySelector('.smart-icon__image').dom.tagName.toLowerCase()).toBe('svg-render');
+});
+test('Lynx Icon replaces an SVG with an image and clears the image for unknown names', async () => {
+  const comp = mount('icon', { name: 'Left' });
+  await simulate.sleep(10);
+  const glyph = () => comp.querySelector('.smart-icon__image');
+  expect(glyph().dom.tagName.toLowerCase()).toBe('svg-render');
+
+  const path = '/assets/icon.png?signature=a+b%2Fc';
+  comp.setData({ name: path });
+  await simulate.sleep(10);
+  expect(glyph().dom.tagName.toLowerCase()).toBe('wx-image');
+  expect(comp.data.lynxIconSrc).toBe(path);
+  expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(1);
+
+  for (const name of ['not-an-icon', 'constructor']) {
+    comp.setData({ name });
+    await simulate.sleep(10);
+    expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(0);
+  }
 });
 test('Loading spinner uses eight real spokes and no mask rendering', async () => {
   const comp = mount('loading', { type: 'spinner', size: '24', color: '#ff0000' });
@@ -334,7 +372,7 @@ test('Collapse draws a downward arrow when closed and an upward arrow when expan
   await simulate.sleep(10);
   const arrow = () =>
     comp.querySelector('.smart-collapse-item__title').querySelector('.smart-cell__right-icon-wrap');
-  expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('rgba(0, 0, 0, 0.2)');
+  expect(arrow().querySelector('.smart-icon__image').instance.data.source).toContain('rgba(0, 0, 0, 0.2)');
   expect(arrow().data.name).toBe(require('@tuya-miniapp/icons/dist/svg/Down').default);
   comp.setData({ expanded: true });
   await simulate.sleep(10);
@@ -343,7 +381,7 @@ test('Collapse draws a downward arrow when closed and an upward arrow when expan
   expect(css).not.toMatch(/transform:\s*rotate\(/);
   comp.setData({ disabled: true });
   await simulate.sleep(10);
-  expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('#c8c9cc');
+  expect(arrow().querySelector('.smart-icon__image').instance.data.source).toContain('#c8c9cc');
 });
 
 test('Duo Toast applies its rewritten class selector rules', async () => {
