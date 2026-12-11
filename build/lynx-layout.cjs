@@ -15,8 +15,8 @@ module.exports = function applyLayout(change) {
 .smart-sidebar-item__badge-host { position:absolute; top:0; left:0; width:100%; height:100%; z-index:1; pointer-events:none; }
 .smart-sidebar-item--selected::after { display:none; }`,
     'tabs': `.smart-tabs__scroll { flex:1; min-width:0; }
-.smart-tabs__nav { flex-direction:row; width:100%; }
-.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; flex-basis:22%; }
+.smart-tabs__nav { flex-direction:row; min-width:100%; }
+.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; }
 .smart-tabs__track--animated { flex-direction:row; }`,
     'calendar-header': '.smart-calendar__header-title { align-items:center; justify-content:center; }',
     'index-bar': '.smart-index-bar__sidebar { top:50vh; min-width:36px; align-items:stretch; }',
@@ -102,11 +102,43 @@ module.exports = function applyLayout(change) {
   change('sidebar-item/index.less', source =>
     source.replace('border-color: var(', 'border-left-color: var(')
   );
+  change('tabs/index.wxml', source =>
+    source
+      .replace('navStyle(color, type)', 'navStyle(color, type, lynxViewportWidth, swipeThreshold, tabs.length, scrollable && ellipsis)')
+      .replace('swipeThreshold, scrollable })', 'swipeThreshold, scrollable, lynxViewportWidth })')
+  );
   change('tabs/index.wxs', source =>
-    source.replaceAll(
-      "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,",
-      "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,\n    width: ellipsis ? 88 / data.swipeThreshold + '%' : null,"
-    )
+    source
+      .replace('function tabStyle(data) {', `function tabWidth(viewportWidth, swipeThreshold) {
+  return viewportWidth * 0.88 / swipeThreshold;
+}
+
+function tabStyle(data) {`)
+      .replace("var ellipsis = data.scrollable && data.ellipsis;", `var ellipsis = data.scrollable && data.ellipsis;
+  var width = data.lynxViewportWidth
+    ? utils.addUnit(tabWidth(data.lynxViewportWidth, data.swipeThreshold))
+    : 88 / data.swipeThreshold + '%';`)
+      .replaceAll(
+        "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,",
+        "'flex-basis': ellipsis ? width : null,\n    width: ellipsis ? width : null,"
+      )
+      .replace('function navStyle(color, type) {\n  return style({', `function navStyle(color, type, viewportWidth, swipeThreshold, count, fixedTabs) {
+  return style({
+    width: viewportWidth && fixedTabs ? utils.addUnit(tabWidth(viewportWidth, swipeThreshold) * count) : null,`)
+  );
+  change('tabs/index.ts', source =>
+    source
+      .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
+      .replace('const { currentIndex, ellipsis, skipTransition, type } = this.data;',
+        'const { currentIndex, ellipsis, skipTransition, type, scrollable } = this.data;')
+      .replace(']).then(([rects = [], lineRect]) => {', `  scrollable && ellipsis ? getRect(this, '.smart-tabs__scroll') : Promise.resolve(null),
+      ]).then(([rects = [], lineRect, viewport]) => {
+        if (viewport?.width && viewport.width !== this.data.lynxViewportWidth) {
+          this.setData({ lynxViewportWidth: viewport.width }, () => this.resize());
+          return;
+        }
+`)
+      .replace("getRect(this, '.smart-tabs__nav')]).then", "getRect(this, '.smart-tabs__scroll')]).then")
   );
   change('stepper/index.wxml', source =>
     '<wxs src="./icon.wxs" module="nativeIcon" />\n' + source.replace(/<smart-icon name="{{ (Minus|Plus) }}"/g, (tag, icon) => {

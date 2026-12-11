@@ -165,11 +165,13 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.equal(declarations('info', '.smart-info > .smart-lynx-text')['flex-shrink'], '0');
 });
 
-test('Scrollable Tabs keep the 22 percent item basis and horizontal overflow', () => {
+test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
   const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
   assert.equal(tab['flex-shrink'], '0');
-  assert.equal(tab['flex-basis'], '22%');
   assert.match(read('tabs', 'wxml'), /scroll-x="{{ scrollable }}"/);
+  assert.match(read('tabs', 'wxml'), /navStyle\(color, type, lynxViewportWidth, swipeThreshold, tabs.length, scrollable && ellipsis\)/);
+  assert.match(read('tabs', 'wxs'), /tabWidth\(viewportWidth, swipeThreshold\) \* count/);
+  assert.match(read('tabs', 'js'), /getRect\)\(this, '\.smart-tabs__scroll'\)/);
 });
 
 test('Calendar centers the title with an independent save action', () => {
