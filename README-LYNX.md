@@ -32,6 +32,8 @@ Smart UI 的 Lynx 构建会按 CSS 字重匹配顺序，将数值映射到原生
 
 在已验证的 iPhone X Lynx 宿主上，内联样式引用缺失的变量时，渲染器可能忽略数值回退。需要稳定呈现指定字重时，可直接赋整百值、定义变量，或使用静态样式表中的回退。
 
+Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope 的 bold 字面。该机型的 Lynx 宿主中，指定 Manrope 时 400 和 700 的字形一致，宿主提供的有效字重可能因渲染器而异。
+
 ## 宿主安全区
 
 - NavBar 的内容高度优先取业务设置的 `--nav-bar-height`，其次取宿主的 `--app-device-navbar-height`，缺失时使用组件默认的 `46px`。启用顶部安全区时，外框和固定占位额外计入宿主的 `--app-device-status-height`，缺失时使用 `20px`。
