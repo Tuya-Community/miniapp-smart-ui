@@ -47,6 +47,7 @@ function adapterRuntime({
   const imports = {
     '../common/utils': { getRect },
     '../../common/utils': { getRect },
+    '../../common/ty': { default: { vibrateShort() {} } },
     './palettes': { palettes },
   };
   const runtimeGlobals = { Behavior: lifecycle => lifecycle, ...globals };

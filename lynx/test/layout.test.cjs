@@ -96,11 +96,20 @@ test('NavBar leaves intrinsic sizing to the non-wrapping Android left title', ()
   for (const node of labels.filter(node => node !== leftLabel)) assert.equal(node.attribs['text-maxline'], '1');
 });
 
-test('IndexBar stacks the fixed sidebar above sticky anchors as one unit', () => {
+test('IndexBar keeps the rail outside its own height-constrained scroller', () => {
   const doc = parseDocument(read('index-bar', 'wxml'), { xmlMode: true });
   const sidebar = DomUtils.findOne(node => /\bsmart-index-bar__sidebar\b/.test(node.attribs.class || ''), doc.children);
+  const scroller = DomUtils.findOne(node => node.name === 'scroll-view', doc.children);
+  const railItem = DomUtils.findOne(node => 'data-item' in node.attribs, sidebar.children);
+  assert.equal(sidebar.parent, scroller.parent);
+  assert.equal(scroller.attribs['scroll-y'], '{{true}}');
+  assert.ok(DomUtils.findOne(node => node.name === 'slot', scroller.children));
   assert.match(sidebar.attribs.style, /zIndex\s*\+\s*1/);
-  assert.equal(declarations('index-bar', '.smart-index-bar__sidebar').position, 'fixed');
+  assert.equal(sidebar.attribs['catch:touchstart'], 'onLynxRailStart');
+  assert.equal(railItem.attribs['catch:tap'], undefined);
+  assert.equal(declarations('index-bar', ':host').height, '100%');
+  assert.equal(declarations('index-bar', '.smart-index-bar__scroll').height, '100%');
+  assert.equal(declarations('index-bar', '.smart-index-bar__sidebar').position, 'absolute');
 });
 
 test('NavBar keeps right actions in their original visual order', () => {

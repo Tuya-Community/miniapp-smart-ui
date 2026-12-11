@@ -37,7 +37,7 @@ const variants = {
     'value="{{props.value}}" maxlength="{{props.maxlength}}" type="{{props.type}}" hidden-label="{{true}}" extra-event-params="{{true}}"',
   calendar:
     'min-date="{{props.minDate}}" max-date="{{props.maxDate}}" default-date="{{props.defaultDate}}" show-title="{{props.showTitle}}" poppable="{{props.poppable}}" show="{{props.show}}" title="{{props.title}}" show-confirm="{{true}}" confirm-text="Confirm date" lynx-slot-names="{{props.slotNames}}"',
-  'index-bar': 'index-list="{{props.indexList}}"',
+  'index-bar': 'index-list="{{props.indexList}}" scrollable="{{props.scrollable}}" sticky-offset-top="24"',
   stepper: 'lynx-slot-names="{{props.slots}}"',
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}" lynx-position="{{props.position}}" safe-area-inset-bottom="{{props.safeAreaInsetBottom}}" safe-area-inset-bottom-min="{{props.minimum}}"',
@@ -428,45 +428,88 @@ test('Raw WXML Stepper slots replace the visible fallback without slot metadata'
   expect(getComputedStyle(minus).display).toBe('flex');
 });
 
-test('IndexBar uses the tapped row index when the event starts on its text', async () => {
-  const comp = mount('index-bar', { indexList: ['A', 'B'] });
-  comp.setData({ showSidebar: true });
-  await simulate.sleep(10);
-  const scroll = jest.spyOn(comp.instance, 'scrollToAnchor').mockImplementation(() => {});
-  const label = comp.querySelectorAll('.smart-lynx-text').find(node => node.dom.textContent === 'B');
-  label.dispatchEvent('tap', { bubbles: true });
-  await simulate.sleep(10);
-  expect(scroll).toHaveBeenCalledWith('B');
+function mockIndexBarLayout(component, anchors, rectForAnchor) {
+  jest.spyOn(component.instance, 'getRelationNodes').mockReturnValue(anchors);
+  return jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    let selector;
+    let scope;
+    const query = {
+      in: value => ((scope = value), query),
+      select: value => ((selector = value), query),
+      selectAll: value => ((selector = value), query),
+      boundingClientRect: () => query,
+      exec: callback => {
+        const rect = {
+          '.smart-index-bar__scroll': { top: 88, height: 280 },
+          '.smart-index-bar__content': { top: 88, height: 600 },
+          '.smart-index-bar__sidebar': { top: 180, height: 70 },
+          '.smart-index-bar__index': [{ top: 180, bottom: 200 }, { top: 200, bottom: 250 }],
+        }[selector];
+        callback([selector === '.smart-index-anchor-wrapper' ? rectForAnchor(scope) : rect]);
+      },
+    };
+    return query;
+  });
+}
+
+function indexAnchor(index) {
+  const data = { index, active: false, anchorStyle: '', wrapperStyle: '' };
+  return { data, setData: values => Object.assign(data, values) };
+}
+
+test('IndexBar handles a first tap in page coordinates and clamps the latest drag target', async () => {
+  const comp = mount('index-bar', { indexList: [1, 2], scrollable: true });
+  const first = indexAnchor(1);
+  const last = indexAnchor(2);
+  const query = mockIndexBarLayout(comp, [first, last], anchor => ({
+    top: anchor === first ? 140 : 500,
+    height: 30,
+  }));
+  try {
+    await comp.instance.measureLynxLayout();
+    const emit = jest.spyOn(comp.instance, '$emit');
+    const touch = pageY => ({ identifier: 1, pageY, clientY: pageY - 88 });
+    await comp.instance.onLynxRailStart({ touches: [touch(195)] });
+    expect(comp.instance.data.lynxScrollTop).toBe(28);
+    comp.instance.onLynxRailMove({ touches: [touch(250)] });
+    comp.instance.onLynxRailMove({ touches: [touch(280)] });
+    comp.instance.onLynxRailEnd({ changedTouches: [touch(280)] });
+    expect(comp.instance.data.lynxScrollTop).toBe(320);
+    expect(emit.mock.calls).toEqual([['select', 1], ['select', 2]]);
+    expect(comp.instance.data.activeAnchorIndexData).toBeNull();
+  } finally {
+    query.mockRestore();
+  }
 });
 
-test('IndexBar skips an anchor that is not laid out yet and measures it again', async () => {
-  const comp = mount('index-bar', { indexList: ['A'] });
-  await simulate.sleep(10);
-  const anchor = { data: { index: 'A' }, setData: jest.fn() };
-  jest.spyOn(comp.instance, 'getRelationNodes').mockReturnValue([anchor]);
-  const anchorRects = [null, { height: 30, top: 100 }];
-  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
-    let selector = '';
-    const chain = {
-      in: () => chain,
-      select: value => ((selector = value), chain),
-      selectViewport: () => chain,
-      boundingClientRect: () => chain,
-      scrollOffset: () => chain,
-      exec: callback =>
-        callback([
-          selector === '.smart-index-anchor-wrapper'
-            ? anchorRects.shift()
-            : { height: 500, top: 0, scrollHeight: 1000 },
-        ]),
-    };
-    return chain;
+test('IndexBar retries unlaid anchors and clears their sticky style after scrolling to zero', async () => {
+  const comp = mount('index-bar', { indexList: ['A', 'B'] });
+  const first = indexAnchor('A');
+  const second = indexAnchor('B');
+  let missing = true;
+  const query = mockIndexBarLayout(comp, [first, second], anchor => {
+    if (missing) return null;
+    return { top: anchor === first ? 140 : 300, height: 30 };
   });
-  await comp.instance.setAnchorsRect();
-  expect(anchor.height).toBeUndefined();
-  await simulate.sleep(100);
-  query.mockRestore();
-  expect(anchor).toMatchObject({ height: 30, top: 100 });
+  try {
+    await comp.instance.measureLynxLayout();
+    comp.instance.scrollToAnchor('B');
+    expect(comp.instance.data.lynxScrollTop).toBe(0);
+    missing = false;
+    await simulate.sleep(100);
+    comp.instance.scrollToAnchor('B');
+    expect(comp.instance.data.lynxScrollTop).toBe(188);
+    expect(second.data.active).toBe(false);
+    comp.instance.onLynxScroll({ detail: { scrollTop: 188 } });
+    expect(second.data.active).toBe(true);
+    comp.instance.onLynxScroll({ detail: { scrollTop: 0 } });
+    expect(second.data).toEqual({
+      index: 'B', active: false, anchorStyle: '', wrapperStyle: '',
+    });
+    expect(comp.instance.data.activeAnchorIndexData).toBeNull();
+  } finally {
+    query.mockRestore();
+  }
 });
 
 test('Charging Battery draws its bolt on a native SVG surface', async () => {
