@@ -181,16 +181,6 @@ test('Popup reassigns a pending probe if its owner unmounts and discards inactiv
   assert.equal(popup.reads(), 3);
 });
 
-test('built Popup actually activates the adapter and passes its inset to native style', () => {
-  const code = fs.readFileSync(path.join(__dirname, '../lib/popup/index.js'), 'utf8');
-  const template = fs.readFileSync(path.join(__dirname, '../lib/popup/popup.wxml'), 'utf8');
-  assert.match(code, /, ['"]popup['"]\);/);
-  assert.match(template, /safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset, duoBottomPopup/);
-  assert.equal((template.match(/lynxSafeBottomOffset/g) || []).length, 1);
-  const root = fs.readFileSync(path.join(__dirname, '../lib/popup/index.wxml'), 'utf8');
-  assert.match(root, /wx:if="{{ lynxProbeBottomInset }}" class="smart-popup__inset-probe\b[^"]*"[\s\S]*?height:env\(safe-area-inset-bottom\)/);
-});
-
 test('Popup leaves Behavior-owned show untouched so controlled reopening still runs transition', () => {
   const { options } = create(34);
   assert.equal(Object.hasOwn(options.props, 'show'), false);

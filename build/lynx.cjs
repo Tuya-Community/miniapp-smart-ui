@@ -603,14 +603,6 @@ async function prepare(styleCache = createStyleCache(styles)) {
       .replace(/function queryComponent[\s\S]*?\};/, '')
       .replace('  queryComponent: queryComponent,', '')
   );
-  change('popup/popup.wxml', s =>
-    s
-      .replace('zIndex, currentDuration', 'zIndex: zIndex + 1, currentDuration')
-      .replace(
-        /\bsafeAreaInsetBottomMin\b(?=\s*[,}])/,
-        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset'
-      )
-  );
   // Only the two WXS-driven rendering components had DOM mutations. Pure WXS
   // formatting/calendars remain in use, preserving the public date API.
   // No canvas RJS or WXS DOM bridges in the Lynx component graph.
@@ -639,14 +631,13 @@ async function prepare(styleCache = createStyleCache(styles)) {
     const { adapter, config, script, definition, nativePropAliases, virtualHost, fields } = component;
     component.usingComponents = config.usingComponents || {};
     component.external = externalClassNames(script, config);
-    const adapterPath = adapter || (name === 'popup' ? path.join(staged, 'lynx-runtime/adapters.ts') : null);
     if (adapter || virtualHost || Object.keys(nativePropAliases).length) {
       change(name + '/index.ts', source => source.replace(/\}\);\s*$/, `}, '${name}');\n`));
       definition.kind = name;
     }
     adapters.set(name, new Set([
       ...(fields || []),
-      ...(adapterPath ? adapterFields(fs.readFileSync(adapterPath, 'utf8')) : []),
+      ...(adapter ? adapterFields(fs.readFileSync(adapter, 'utf8')) : []),
     ]));
   }
   write(path.join(staged, 'lynx-runtime/component-registry.ts'), registrySource(components));

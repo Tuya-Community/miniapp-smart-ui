@@ -40,7 +40,7 @@ const variants = {
   'index-bar': 'index-list="{{props.indexList}}"',
   stepper: 'lynx-slot-names="{{props.slots}}"',
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
-  popup: 'show="{{props.show}}" duration="{{props.duration}}"',
+  popup: 'show="{{props.show}}" duration="{{props.duration}}" lynx-position="{{props.position}}" safe-area-inset-bottom="{{props.safeAreaInsetBottom}}" safe-area-inset-bottom-min="{{props.minimum}}"',
   toast: 'show="{{props.show}}" message="{{props.message}}"',
   'collapse-item': 'title="{{props.title}}" disabled="{{props.disabled}}"',
   battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
@@ -550,6 +550,34 @@ test('Calendar renders dates and month title, and refreshes both when changing m
   await simulate.sleep(30);
   expect(comp.dom.textContent).toContain('2026-10');
 });
+test('Popup renders a measured custom minimum through its registered native adapter', async () => {
+  const measure = jest.fn();
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    const chain = {
+      in: () => chain,
+      select: selector => {
+        measure(selector);
+        return chain;
+      },
+      boundingClientRect: () => chain,
+      exec: callback => callback([{ height: 34 }]),
+    };
+    return chain;
+  });
+  try {
+    const popup = mount('popup', { show: true, duration: 0, position: 'bottom', safeAreaInsetBottom: true, minimum: 64 });
+    await simulate.sleep(50);
+    expect(popup.querySelector('.smart-popup').dom.style.marginBottom).toBe('64px');
+    expect(measure).toHaveBeenCalledWith('.smart-popup__inset-probe');
+    popup.setData({ safeAreaInsetBottomMin: 16 });
+    await simulate.sleep(20);
+    expect(popup.querySelector('.smart-popup__inset-probe')).toBeUndefined();
+    expect(measure).toHaveBeenCalledTimes(1);
+  } finally {
+    query.mockRestore();
+  }
+});
+
 test('Popup mask is removed after controlled close', async () => {
   const comp = mount('popup', { show: true, duration: 0 });
   await simulate.sleep(50);
