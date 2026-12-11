@@ -1,0 +1,145 @@
+import { getRect } from '../../common/utils';
+import { extend, Options, refreshOn } from '../extend';
+
+type Index = string | number;
+
+type Anchor = {
+  data: { index: Index; active: boolean; wrapperStyle: string; anchorStyle: string };
+  setData(data: Partial<Anchor['data']>): void;
+};
+
+type MeasuredAnchor = { anchor: Anchor; top: number; height: number };
+
+export function apply(options: Options) {
+  options.data = { ...options.data, lynxScrollTop: 0 };
+
+  extend(options, {
+    lifetimes: {
+      created() {
+        this.scrollTop = 0;
+        this.lynxAnchors = [];
+      },
+      mounted() {
+        this.updateData();
+      },
+      destroyed() {
+        clearTimeout(this.lynxMeasureTimer);
+        this.lynxLayoutRevision++;
+        this.lynxScrollRevision++;
+      },
+    },
+    watch: refreshOn(['indexList', 'sticky', 'stickyPush', 'stickyOffsetTop', 'highlightColor', 'zIndex'], 'updateData'),
+    methods: {
+      add: {
+        updateData() {
+          this.lynxLayoutRevision = (this.lynxLayoutRevision || 0) + 1;
+          this.lynxMeasureAttempts = 0;
+          const showSidebar = this.children.length > 0;
+          if (showSidebar !== this.data.showSidebar) this.setData({ showSidebar });
+          this.queueLynxMeasurement();
+        },
+
+        queueLynxMeasurement(delay = 0) {
+          clearTimeout(this.lynxMeasureTimer);
+          this.lynxMeasureTimer = setTimeout(() => this.measureLynxLayout(), delay);
+        },
+
+        async measureLynxLayout() {
+          const revision = this.lynxLayoutRevision;
+          const children: Anchor[] = this.children;
+          const [viewport, content, ...rects] = await Promise.all([
+            getRect(this, '.smart-index-bar__scroll'),
+            getRect(this, '.smart-index-bar__content'),
+            ...children.map(anchor => getRect(anchor as any, '.smart-index-anchor-wrapper')),
+          ]);
+          if (revision !== this.lynxLayoutRevision) return;
+          if (!viewport?.height || !content || rects.some(rect => !rect)) {
+            if (++this.lynxMeasureAttempts < 10) this.queueLynxMeasurement(50);
+            return;
+          }
+
+          this.lynxMaxScrollTop = Math.max(0, content.height - viewport.height);
+          this.lynxAnchors = children.map((anchor, i) => ({
+            anchor,
+            top: rects[i].top - content.top,
+            height: rects[i].height,
+          }));
+          this.updateLynxActiveAnchor();
+        },
+
+        onLynxScroll(event: { detail: { scrollTop: number } }) {
+          const position = event.detail?.scrollTop;
+          if (!Number.isFinite(position)) return;
+          this.scrollTop = Math.max(0, position);
+          this.updateLynxActiveAnchor();
+        },
+
+        updateLynxActiveAnchor() {
+          const anchors: MeasuredAnchor[] = this.lynxAnchors;
+          const { sticky, stickyPush, stickyOffsetTop, zIndex, highlightColor, indexList } = this.data;
+          const offset = sticky ? stickyOffsetTop : 0;
+          const scrollTop = this.scrollTop;
+          const last = anchors.findIndex(item => item.top > scrollTop + offset);
+          const activeIndex = (last < 0 ? anchors.length : last) - 1;
+          const active = anchors[activeIndex];
+          const activeValue = active?.anchor.data.index;
+          const selected = active
+            ? indexList.find((item: Index) => String(item) === String(activeValue)) ?? null
+            : null;
+          if (this.data.activeAnchorIndexData !== selected) {
+            this.setData({ activeAnchorIndexData: selected });
+          }
+
+          const previous: MeasuredAnchor | undefined = this.lynxStickyAnchor;
+          if (previous && (!sticky || previous.anchor !== active?.anchor)) {
+            previous.anchor.setData({ active: false, anchorStyle: '', wrapperStyle: '' });
+          }
+          this.lynxStickyAnchor = sticky ? active : undefined;
+          if (!sticky || !active) return;
+
+          const next = anchors[activeIndex + 1];
+          const top = stickyPush && next ? Math.min(offset, next.top - scrollTop - active.height) : offset;
+          // A nonzero z-index puts the title on a layer outside the native scroll offset.
+          const localTop = top - active.top + (zIndex === 0 ? scrollTop : 0);
+          const anchorStyle = `position:absolute;top:${localTop}px;left:0;right:0;z-index:${zIndex};--smart-index-anchor-highlight:${highlightColor};`;
+          const wrapperStyle = `height:${active.height}px;`;
+          const { anchor } = active;
+          if (!anchor.data.active || anchor.data.anchorStyle !== anchorStyle || anchor.data.wrapperStyle !== wrapperStyle) {
+            anchor.setData({ active: true, anchorStyle, wrapperStyle });
+          }
+        },
+
+        getChildrenIndexList() {
+          return this.children.map((anchor: Anchor) => anchor.data.index);
+        },
+
+        scrollToAnchor(index: Index) {
+          const anchor = (this.lynxAnchors as MeasuredAnchor[]).find(
+            item => String(item.anchor.data.index) === String(index)
+          );
+          if (!anchor) return;
+          const offset = this.data.sticky ? this.data.stickyOffsetTop : 0;
+          const target = Math.max(0, Math.min(this.lynxMaxScrollTop, anchor.top - offset));
+          const revision = this.lynxScrollRevision = (this.lynxScrollRevision || 0) + 1;
+          if (this.data.lynxScrollTop !== target) {
+            this.setData({ lynxScrollTop: target });
+          } else if (Math.abs(this.scrollTop - target) >= 1) {
+            // Reissue a target after manual scrolling without waiting for a native scroll event.
+            this.setData({ lynxScrollTop: this.scrollTop }, () => {
+              if (revision === this.lynxScrollRevision) this.setData({ lynxScrollTop: target });
+            });
+          }
+          this.$emit('select', anchor.anchor.data.index);
+        },
+
+        onClick(event: { currentTarget: { dataset: { item: Index } } }) {
+          this.scrollToAnchor(event.currentTarget.dataset.item);
+        },
+
+        onTouchMove() {},
+
+        onTouchStop() {},
+      },
+    },
+  });
+}
