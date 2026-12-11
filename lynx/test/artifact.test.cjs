@@ -29,7 +29,7 @@ test('forwarded slot metadata is a sorted string and tracks conditional slot occ
   const style = { exports: {} };
   vm.runInNewContext(
     fs.readFileSync(path.join(root, 'lynx/lib/lynx-runtime/style.wxs'), 'utf8'),
-    { module: style }
+    { module: style, getRegExp: RegExp }
   );
   const output = template(
     '<view><smart-cell><view slot="right-icon"/><view slot="right-icon"/>' +
