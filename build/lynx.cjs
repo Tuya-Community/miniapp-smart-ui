@@ -11,7 +11,8 @@ const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
 const fontWeight = fontWeightRules(RegExp);
-const { hostTags, sides, rootPseudoRules, rootPseudoSides } = require('./lynx-pseudo.cjs');
+const { hostTags, sides, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
+const { classFacts, externalClassNames, classBindings, possibleRootClasses } = require('./lynx-root-classes.cjs');
 
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
@@ -107,7 +108,8 @@ function inventory() {
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses = new Set(), rootRules = []) {
+function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses, audit = () => {}) {
+  const possibleClasses = rootClasses || (expression => [{facts: classFacts(expression), source: 'root class'}]);
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
   const masked = input.replace(
@@ -283,13 +285,18 @@ function template(input, pseudoClasses = new Set(), rootRules = []) {
     if (hostTags.has(node.name)) {
       let ancestor = parent;
       while (ancestor && !hostTags.has(ancestor.name)) ancestor = ancestor.parent;
-      const matched = ancestor
-        ? [...pseudoClasses].some(name => {
-            if (attr.includes(name)) return true;
-            const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
-            return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
-          }) ? sides : []
-        : rootPseudoSides(node, attr, rootRules);
+      let matched;
+      if (ancestor) {
+        matched = [...pseudoClasses].some(name => {
+          if (attr.includes(name)) return true;
+          const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
+          return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
+        }) ? sides : [];
+      } else {
+        const decision = rootPseudoDecision(node, possibleClasses(attr), rootRules);
+        audit({ tag: node.name, class: attr, ...decision });
+        matched = decision.sides;
+      }
       for (const kind of matched) {
         const child = new Element(
           'view',
@@ -890,11 +897,9 @@ async function prepare() {
   // No canvas RJS or WXS DOM bridges in the Lynx component graph.
   for (const file of files(staged).filter(f => f.endsWith('.rjs'))) fs.unlinkSync(file);
   const pseudoClasses = new Set();
-  const pseudoByComponent = new Map();
+  const rootRules = [];
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
     const css = (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css;
-    const component = path.relative(staged, file).split(path.sep)[0];
-    const rules = pseudoByComponent.get(component) || [];
     postcss.parse(css).walkRules(rule => {
       if (!/::?(before|after)\b/.test(rule.selector)) return;
       for (const token of rule.selector.match(/\.[\w-]+/g) || [])
@@ -902,18 +907,38 @@ async function prepare() {
       const selector = /\[class~=|:not\(/.test(rule.selector)
         ? nativeSelector(rule.selector)
         : rule.selector;
-      if (selector) rules.push(...rootPseudoRules(selector));
+      if (selector) rootRules.push(...rootPseudoRules(selector).map(entry => ({
+        ...entry, style: path.relative(staged, file),
+      })));
     });
-    pseudoByComponent.set(component, rules);
   }
-  for (const file of files(staged).filter(f => f.endsWith('.wxml'))) {
-    const component = path.relative(staged, file).split(path.sep)[0];
-    const rootRules = [
-      ...(pseudoByComponent.get(component) || []),
-      ...(pseudoByComponent.get('common') || []),
-    ];
-    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses, rootRules));
+  const components = new Map();
+  for (const name of fs.readdirSync(staged)) {
+    const configPath = path.join(staged, name, 'index.json');
+    const scriptPath = path.join(staged, name, 'index.ts');
+    if (!fs.existsSync(configPath) || !fs.existsSync(scriptPath)) continue;
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    if (!config.component) continue;
+    components.set(name, {
+      usingComponents: config.usingComponents || {},
+      external: externalClassNames(fs.readFileSync(scriptPath, 'utf8'), config),
+    });
   }
+  const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => ({
+    file: path.relative(staged, file),
+    component: path.relative(staged, file).split(path.sep)[0],
+    markup: fs.readFileSync(file, 'utf8'),
+  }));
+  const bindings = classBindings(templates, components);
+  const audit = [];
+  for (const { file, component, markup } of templates) {
+    write(path.join(staged, file), template(
+      markup, pseudoClasses, rootRules,
+      attr => possibleRootClasses(component, attr, components, bindings),
+      decision => audit.push({component, file, ...decision})
+    ));
+  }
+  write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));
   return inventory();
 }
 async function build() {

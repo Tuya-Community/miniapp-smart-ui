@@ -5,7 +5,8 @@ const sides = ['before', 'after'];
 
 function rootPseudoRules(selector) {
   const rules = [];
-  for (const { nodes } of parseSelector().astSync(selector).nodes) {
+  for (const branch of parseSelector().astSync(selector).nodes) {
+    const { nodes } = branch;
     const at = nodes.findIndex(
       node => node.type === 'pseudo' && /^::?(before|after)$/.test(node.value)
     );
@@ -15,6 +16,7 @@ function rootPseudoRules(selector) {
     const compound = subject.slice(boundary + 1);
     rules.push({
       side: nodes[at].value.replace(/^:+/, ''),
+      selector: branch.toString().trim(),
       tag: compound.find(node => node.type === 'tag')?.value,
       classes: compound.filter(node => node.type === 'class').map(node => node.value),
       attributes: compound.filter(node => node.type === 'attribute').map(node => node.attribute),
@@ -23,23 +25,28 @@ function rootPseudoRules(selector) {
   return rules;
 }
 
-function rootPseudoSides(node, classExpression, rules) {
-  const tokens = new Set(classExpression.match(/[A-Za-z_][\w-]*/g) || []);
-  const bem = Array.from(
-    classExpression.matchAll(/\bbem\(\s*['"]([\w-]+)['"]/g),
-    match => 'smart-' + match[1]
+function rootPseudoDecision(node, evidence, rules) {
+  const uncertain = evidence.flatMap(({ facts, source }) =>
+    [...facts.uncertain].map(expression => ({ source, expression }))
   );
-  const matchesClass = name =>
-    tokens.has(name) || bem.some(base => name === base || name.startsWith(base + '--'));
-  return sides.filter(side =>
-    rules.some(
-      rule =>
-        rule.side === side &&
-        (!rule.tag || rule.tag === node.name) &&
-        rule.classes.every(matchesClass) &&
-        rule.attributes.every(name => Object.hasOwn(node.attribs, name))
-    )
-  );
+  const matches = name => evidence.filter(({ facts }) => facts.classes.has(name));
+  const styled = [];
+  for (const rule of rules) {
+    if ((rule.tag && rule.tag !== node.name) ||
+      !rule.attributes.every(name => Object.hasOwn(node.attribs, name)) ||
+      !rule.classes.every(name => matches(name).length)) continue;
+    styled.push({
+      selector: rule.selector,
+      side: rule.side,
+      style: rule.style,
+      sources: [...new Set(rule.classes.flatMap(name => matches(name).map(hit => hit.source)))],
+    });
+  }
+  return {
+    sides: uncertain.length ? sides : sides.filter(side => styled.some(rule => rule.side === side)),
+    uncertain,
+    styled,
+  };
 }
 
-module.exports = { hostTags, sides, rootPseudoRules, rootPseudoSides };
+module.exports = { hostTags, sides, rootPseudoRules, rootPseudoDecision };

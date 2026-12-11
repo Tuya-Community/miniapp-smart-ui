@@ -211,8 +211,13 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
 });
 
-test('Lynx Icon does not allocate unused root pseudo-element views', () => {
-  assert.doesNotMatch(read('icon', 'wxml'), /<view class="smart-lynx-(before|after)"/);
+test('Lynx Icon retains root decorations for the runtime class forwarded by Field', () => {
+  const audit = JSON.parse(fs.readFileSync(path.join(__dirname, '../.generated/root-pseudo-audit.json'), 'utf8'));
+  const root = audit.find(entry => entry.file === 'icon/index.wxml');
+  assert.deepEqual(root.sides, ['before', 'after']);
+  assert.ok(root.uncertain.some(({ source, expression }) =>
+    source.startsWith('field/cell-input.wxml class=') && expression === 'iconClass'
+  ));
 });
 
 test('Root pseudo views follow the selector subject and only allocate the styled side', () => {

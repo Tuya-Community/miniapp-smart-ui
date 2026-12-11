@@ -9,6 +9,15 @@ const variants = {
   button: 'plain="{{true}}" hairline="{{true}}"',
   'cell-group': 'border="{{true}}"',
   collapse: 'border="{{true}}"',
+  col: 'span="12"',
+  'custom-keyboard': 'visible="{{true}}"',
+  'dropdown-item': '',
+  'normal-slider': 'value="{{20}}"',
+  notify: '',
+  radio: 'name="test"',
+  'radio-group': '',
+  transition: 'show="{{true}}"',
+
   dialog: 'show="{{true}}" show-confirm-button="{{true}}"',
   divider: 'hairline="{{true}}"',
   grid: 'border="{{true}}"',
@@ -43,7 +52,7 @@ fs.writeFileSync(
   JSON.stringify({
     component: true,
     usingComponents: Object.fromEntries(
-      [...Object.keys(variants), 'row', 'col', 'grid-item'].map(name => [
+      [...Object.keys(variants), 'row', 'grid-item'].map(name => [
         'smart-' + name, '/' + name + '/index',
       ])
     ),
@@ -100,14 +109,29 @@ test.each([
   ['collapse-item', '.smart-collapse-item', ['after']],
   ['dialog', '.smart-dialog__footer', ['after']],
   ['divider', '.smart-divider', ['before', 'after']],
-  ['field', '.smart-field', ['before', 'after']],
+  ['field', '.smart-field', ['after']],
   ['grid', '.smart-grid', ['after']],
   ['nav-bar', '.smart-nav-bar', ['after']],
   ['sidebar-item', '.smart-sidebar-item', ['after']],
   ['slider', '.smart-slider', ['before']],
   ['tag', '.smart-tag', ['before', 'after']],
-])('Lynx %s mounts the root decorations its styles use', async (name, selector, expected) => {
-  const comp = mount(name, {});
+  ['circle', '.smart-progress-circle', ['before', 'after']],
+  ['col', '.smart-col', ['before', 'after']],
+  ['custom-keyboard', '.keyboard-container', ['before', 'after']],
+  ['dropdown-item', '.smart-dropdown-item', ['before', 'after'], {}, { showWrapper: true, showPopup: true }],
+  ['icon', '.smart-icon', ['before', 'after']],
+  ['normal-slider', '.smart-normal-slider', ['before', 'after']],
+  ['notify', '.smart-notify', ['before', 'after'], {}, { show: true, message: 'Alert' }],
+  ['popup', '.smart-popup', ['before', 'after'], { show: true }],
+  ['radio', '.smart-radio', ['before', 'after']],
+  ['radio-group', '.smart-radio-group', ['before', 'after']],
+  ['stepper', '.smart-stepper', ['before', 'after']],
+  ['toast', '.smart-toast', ['before', 'after'], { show: true, message: 'Alert' }],
+  ['transition', '.smart-transition', ['before', 'after']],
+])('Lynx %s mounts the root decorations its styles use', async (...args) => {
+  const [name, selector, expected, props = {}, data] = args;
+  const comp = mount(name, props);
+  if (data) comp.setData(data);
   await simulate.sleep(10);
   const root = comp.querySelector(selector);
   expect(root).toBeDefined();
