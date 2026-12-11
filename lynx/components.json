@@ -798,7 +798,9 @@
       "name": "info",
       "dependencies": {},
       "risks": [],
-      "override": [],
+      "override": [
+        "overrides/info/badge.wxs"
+      ],
       "source": "packages/info",
       "target": "lynx/dist/info",
       "status": "IMPLEMENTED_RUNTIME_PENDING",
