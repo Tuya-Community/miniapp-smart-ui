@@ -9,6 +9,14 @@ module.exports = function applyLayout(change) {
 .smart-nav-bar__title, .smart-nav-bar__text, .smart-nav-bar__centered-left-text { min-width:0; flex-shrink:1; overflow:hidden; }
 .smart-nav-bar__left--title { flex-shrink:0; }
 .smart-nav-bar__label { max-width:100%; text-overflow:ellipsis; }`,
+    'cell': '.smart-cell__value { flex-direction:row; }',
+    'sidebar-item': `.smart-sidebar-item__text { align-self:flex-start; }
+.smart-sidebar-item--selected::after { display:none; }`,
+    'tabs': `.smart-tabs__scroll { flex:1; min-width:0; }
+.smart-tabs__nav { flex-direction:row; width:100%; }
+.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; flex-basis:22%; }
+.smart-tabs__track--animated { flex-direction:row; }`,
+    'calendar-header': '.smart-calendar__header-title { align-items:center; justify-content:center; }',
     'index-bar': '.smart-index-bar__sidebar { top:50vh; min-width:36px; align-items:stretch; }',
     stepper: `.smart-stepper { flex-direction:row; align-self:flex-start; }
 .smart-stepper__minus > .smart-stepper__minus-icon,
@@ -78,6 +86,16 @@ module.exports = function applyLayout(change) {
         '  created() {\n    this.scrollTop = 0;\n  },',
         '  created() {\n    this.scrollTop = 0;\n  },\n\n  destroyed() {\n    clearTimeout(this.lynxAnchorTimer);\n    this.lynxAnchorTimer = null;\n  },'
       )
+  );
+  change('stepper/index.less', source => source.replace('border-width: 1px 0;', 'border-width: 0;'));
+  change('sidebar-item/index.less', source =>
+    source.replace('border-color: var(', 'border-left-color: var(')
+  );
+  change('tabs/index.wxs', source =>
+    source.replaceAll(
+      "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,",
+      "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,\n    width: ellipsis ? 88 / data.swipeThreshold + '%' : null,"
+    )
   );
   change('stepper/index.wxml', source =>
     '<wxs src="./icon.wxs" module="nativeIcon" />\n' + source.replace(/<smart-icon name="{{ (Minus|Plus) }}"/g, (tag, icon) => {

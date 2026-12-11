@@ -137,3 +137,55 @@ test('Duo Popup omits rules whose keyboard exclusions cannot be expressed', () =
   assert.doesNotMatch(css, /653px/);
   assert.doesNotMatch(read('popup', 'css'), /duoBottomPopup[^{}]*:not\(\.smart-action-sheet\)/);
 });
+
+
+test('Stepper input uses the borderless WebView value field', () => {
+  const input = declarations('stepper', '.smart-stepper__input');
+  assert.equal(input['border-top-width'], undefined);
+  assert.equal(input['border-bottom-width'], undefined);
+  assert.equal(input['border-width'], '0');
+});
+
+test('Cell values align along the row and center vertically', () => {
+  const value = declarations('cell', '.smart-cell__value');
+  assert.equal(value['flex-direction'], 'row');
+  assert.equal(value['align-items'], 'center');
+  assert.equal(value['justify-content'], 'flex-end');
+});
+
+test('Sidebar pins badges to the intrinsic label box and paints only the left accent', () => {
+  const text = declarations('sidebar-item', '.smart-sidebar-item__text');
+  assert.equal(text['align-self'], 'flex-start');
+  const selected = declarations('sidebar-item', '.smart-sidebar-item--selected');
+  assert.equal(selected['border-color'], undefined);
+  assert.match(selected['border-left-color'], /sidebar-selected-border-color/);
+  assert.equal(declarations('sidebar-item', '.smart-sidebar-item--selected > .smart-lynx-after').display, 'none');
+});
+
+test('Icon forwards WebView badge positioning without imposing a second right edge', () => {
+  const badge = declarations('icon', '.smart-icon__info');
+  assert.equal(badge.right, undefined);
+  assert.match(read('icon', 'wxml'), /class="smart-icon__badge-host[^{"]*/);
+});
+
+test('Scrollable Tabs keep the 22 percent item basis and horizontal overflow', () => {
+  const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
+  assert.equal(tab['flex-shrink'], '0');
+  assert.equal(tab['flex-basis'], '22%');
+  assert.match(read('tabs', 'wxml'), /scroll-x="{{ scrollable }}"/);
+});
+
+test('Calendar centers the title with an independent save action', () => {
+  const title = declarations('calendar-header', '.smart-calendar__header-title');
+  assert.equal(title['align-items'], 'center');
+  assert.equal(title['justify-content'], 'center');
+  assert.equal(declarations('calendar-header', '.smart-calendar__header-title-save').position, 'absolute');
+});
+
+test('Picker fades rows toward the viewport edge and positions a single unit at the center', () => {
+  assert.match(read('picker-column', 'wxml'), /smart-picker-column__active-unit/);
+  const unit = declarations('picker-column', '.smart-picker-column__active-unit');
+  assert.equal(unit.position, 'absolute');
+  assert.equal(unit.top, '50%');
+  assert.match(read('picker-column', 'wxs'), /Math.max\(0,/);
+});
