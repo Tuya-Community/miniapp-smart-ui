@@ -1,8 +1,8 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const assert = require('assert');
 const simulate = require('miniprogram-simulate');
-const root = path.resolve(__dirname, '../lib');
 const created = [];
 const variants = {
   'action-sheet': 'show="{{true}}" description="Summary"',
@@ -45,8 +45,13 @@ const variants = {
   'collapse-item': 'title="{{props.title}}" disabled="{{props.disabled}}"',
   battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
 };
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-ui-lynx-render-'));
+afterAll(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+const root = path.join(tempDir, 'lib');
+fs.cpSync(path.resolve(__dirname, '../lib'), root, { recursive: true });
+fs.symlinkSync(path.resolve(__dirname, '../../node_modules'), path.join(tempDir, 'node_modules'), 'junction');
 const holderDir = path.join(root, '__lynx-test-holder');
-fs.mkdirSync(holderDir, { recursive: true });
+fs.mkdirSync(holderDir);
 fs.writeFileSync(
   path.join(holderDir, 'index.json'),
   JSON.stringify({
@@ -82,7 +87,6 @@ const holder = simulate.load(path.join(holderDir, 'index'), 'smart-ui-test-holde
   rootPath: root,
   usingComponents: { 'svg-render': svgStub, input: inputStub },
 });
-afterAll(() => fs.rmSync(holderDir, { recursive: true, force: true }));
 function mount(name, props) {
   const parent = simulate.render(holder, { kind: name, props });
   parent.attach(document.createElement('host'));

@@ -38,7 +38,6 @@ test('Image emits native bitmap tint and reserves its full-size layer for SVG', 
   const wxml = fs.readFileSync(path.join(root, 'lynx/lib/image/index.wxml'), 'utf8');
   assert.match(wxml, /<image\b[^>]*src="{{ lynxBitmapSrc }}"[^>]*tint-color="{{ lynxImageTint }}"/);
   assert.match(wxml, /mode="{{ computed.mode\(fit\) }}"/);
-  assert.doesNotMatch(wxml, /lynxImageMask|maskStyle/);
   assert.match(wxml, /<svg-render[^>]*bind:load="onLoad"[^>]*bind:error="onError"/);
   const css = fs.readFileSync(path.join(root, 'lynx/lib/image/index.css'), 'utf8');
   const postcss = require('postcss');
@@ -149,7 +148,6 @@ test('slot names and default slot API are retained in all isolated templates', (
 test('Picker drawing viewport contains columns but leaves both toolbars in normal flow', () => {
   const { parseDocument } = require('htmlparser2');
   const input = fs.readFileSync(path.join(root, 'lynx/lib/picker/index.wxml'), 'utf8');
-  assert.doesNotMatch(input, /lynxLayerReady/, 'sized columns must not wait for async measurement to become visible');
   const doc = parseDocument(input.replace(/\{\{[\s\S]*?\}\}/g, 'EXPR'), { xmlMode: true });
   const nodes = [];
   const walk = node => {

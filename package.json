@@ -21,7 +21,7 @@
     "preMinipackBuild": "yarn run build",
     "changelog": "conventional-changelog -p -i CHANGELOG.md -s",
     "build:lynx": "node build/lynx.cjs build",
-    "test:lynx": "node --test lynx/test/*.test.cjs",
+    "test:lynx": "yarn run build:lynx && node --test lynx/test/*.test.cjs",
     "verify:lynx": "node build/lynx.cjs verify",
     "verify:package": "node build/verify-package.cjs",
     "test:package": "node --test build/verify-package.test.cjs",

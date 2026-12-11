@@ -53,7 +53,6 @@ function create(info, props = {}) {
       './model': model,
       './tracks': {},
       './normal-slider': normal,
-      './icons': { icons: {} },
       './palette': { themeVars: () => ({}), paletteConsumer() {}, configProvider() {} },
       '../common/utils': { getRect: async () => ({}) },
     },

@@ -29,7 +29,6 @@ function image(tintColor, providers = []) {
       './model': model,
       './tracks': {},
       './normal-slider': {},
-      './icons': {},
       './palette': palette,
       '../common/utils': {},
     },
