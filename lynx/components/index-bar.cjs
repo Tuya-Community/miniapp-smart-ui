@@ -32,11 +32,11 @@ module.exports = function ({ change }) {
   >
     <view class="smart-index-bar__content"><slot /></view>
   </scroll-view>`)
-      .replace('catch:tap="onClick"', 'flatten="{{false}}" catch:touchstart="onLynxRailStart"')
+      .replace('catch:tap="onClick"', 'flatten="{{false}}" bind:touchstart="onLynxRailStart"')
       .replace('{{ item }}\n    </view>', '<text class="smart-index-bar__label">{{ item }}</text>\n    </view>')
       .replace('catch:touchmove="onTouchMove"', 'catch:touchmove="onLynxRailMove"')
-      .replace('catch:touchend="onTouchStop"', 'catch:touchend="onLynxRailEnd"')
-      .replace('catch:touchcancel="onTouchStop"', 'catch:touchcancel="cancelLynxRail"')
+      .replace('catch:touchend="onTouchStop"', 'bind:touchend="onLynxRailEnd"')
+      .replace('catch:touchcancel="onTouchStop"', 'bind:touchcancel="cancelLynxRail"')
       .replace('class="smart-index-bar__sidebar"', 'class="smart-index-bar__sidebar" style="z-index:{{ zIndex + 1 }}"')
   );
   change('index-bar/index.ts', source =>

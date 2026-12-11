@@ -301,6 +301,35 @@ test.each(['text', 'textarea'])(
   }
 );
 
+test.each([{ cursor: -1 }, { cursor: 8 }, {}, { cursor: -1, value: '' }])(
+  'Field consumes a programmatic input echo once (%j) and accepts native edits',
+  async nativeDetail => {
+    const comp = mount('field', { value: 'old', maxlength: -1 });
+    const changes = [];
+    comp.instance.$emit = (name, detail) => { if (name === 'change') changes.push(detail.value); };
+    comp.instance.focused = true;
+    const value = nativeDetail.value ?? 'external';
+    comp.setData({ value });
+    await simulate.sleep(0);
+    comp.instance.onInput({ detail: { ...nativeDetail, value } });
+    expect(changes).toEqual([]);
+    comp.instance.onInput({ detail: { ...nativeDetail, value } });
+    comp.instance.onInput({ detail: { value: 'typed', cursor: 5 } });
+    expect(changes).toEqual([value, 'typed']);
+  }
+);
+
+test('Field ignores stale cursorless echoes from an unfocused native editor', async () => {
+  const comp = mount('field', { value: 'old', maxlength: -1 });
+  const emit = jest.spyOn(comp.instance, '$emit');
+  comp.setData({ value: 'new' });
+  await simulate.sleep(0);
+  comp.instance.onInput({ detail: { value: '', cursor: -1 } });
+  comp.instance.onInput({ detail: { value: 'old', cursor: -1 } });
+  expect(emit).not.toHaveBeenCalled();
+  expect(comp.data.value).toBe('new');
+});
+
 test('Image bitmap tint uses its native attribute and preserves load/error API', async () => {
   const comp = mount('image', {
     src: 'https://example.com/icon.png',
@@ -477,6 +506,52 @@ test('IndexBar handles a first tap in page coordinates and clamps the latest dra
     expect(comp.instance.data.lynxScrollTop).toBe(320);
     expect(emit.mock.calls).toEqual([['select', 1], ['select', 2]]);
     expect(comp.instance.data.activeAnchorIndexData).toBeNull();
+  } finally {
+    query.mockRestore();
+  }
+});
+
+test.each([
+  ['client coordinates', { clientY: 195, pageY: 107 }, { clientY: 230, pageY: 142 }],
+  ['page coordinates', { clientY: 107, pageY: 195 }, { clientY: 142, pageY: 230 }],
+  ['client coordinates when both fit', { clientY: 195, pageY: 220 }, { clientY: 230, pageY: 255 }],
+  ['rail-local coordinates', { y: 15, clientY: 220, pageY: 195 }, { y: 50, clientY: 220 }],
+  ['client coordinates past a child-local y', { y: 6, clientY: 195 }, { y: 6, clientY: 230 }],
+])('IndexBar calibrates %s and selects the release row before measurement completes', async (_, down, up) => {
+  const comp = mount('index-bar', { indexList: ['A', 'B'], scrollable: true });
+  const first = indexAnchor('A');
+  const second = indexAnchor('B');
+  const query = mockIndexBarLayout(comp, [first, second], anchor => ({
+    top: anchor === first ? 140 : 300, height: 30,
+  }));
+  try {
+    await comp.instance.measureLynxLayout();
+    const emit = jest.spyOn(comp.instance, '$emit');
+    const start = comp.instance.onLynxRailStart({ touches: [{ ...down, identifier: 1 }] });
+    comp.instance.onLynxRailEnd({ changedTouches: [{ ...up, identifier: 1 }] });
+    await start;
+    expect(emit.mock.calls).toEqual([['select', 'A'], ['select', 'B']]);
+    expect(comp.data.lynxScrollTop).toBe(188);
+  } finally {
+    query.mockRestore();
+  }
+});
+
+test('IndexBar activates the target when native scrolling stops within one CSS pixel', async () => {
+  const comp = mount('index-bar', { indexList: ['A', 'B'], stickyOffsetTop: 24 });
+  const first = indexAnchor('A');
+  const second = indexAnchor('B');
+  const query = mockIndexBarLayout(comp, [first, second], anchor => ({
+    top: anchor === first ? 140 : 299.9995, height: 30,
+  }));
+  try {
+    await comp.instance.measureLynxLayout();
+    comp.instance.scrollToAnchor('B');
+    expect(comp.data.lynxScrollTop).toBe(188);
+    comp.instance.onLynxScroll({ detail: { scrollTop: 186.9 } });
+    expect(comp.data.activeAnchorIndexData).toBe('A');
+    comp.instance.onLynxScroll({ detail: { scrollTop: 187.3 } });
+    expect(comp.data.activeAnchorIndexData).toBe('B');
   } finally {
     query.mockRestore();
   }

@@ -105,7 +105,7 @@ test('IndexBar keeps the rail outside its own height-constrained scroller', () =
   assert.equal(scroller.attribs['scroll-y'], '{{true}}');
   assert.ok(DomUtils.findOne(node => node.name === 'slot', scroller.children));
   assert.match(sidebar.attribs.style, /zIndex\s*\+\s*1/);
-  assert.equal(sidebar.attribs['catch:touchstart'], 'onLynxRailStart');
+  assert.equal(sidebar.attribs['bind:touchstart'], 'onLynxRailStart');
   assert.equal(railItem.attribs['catch:tap'], undefined);
   assert.equal(declarations('index-bar', ':host').height, '100%');
   assert.equal(declarations('index-bar', '.smart-index-bar__scroll').height, '100%');

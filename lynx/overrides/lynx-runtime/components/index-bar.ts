@@ -10,19 +10,48 @@ type Anchor = {
 };
 
 type MeasuredAnchor = { anchor: Anchor; top: number; height: number };
-type Touch = { identifier?: number; pageY?: number; clientY?: number };
+type Touch = { identifier?: number; pageY?: number; clientY?: number; y?: number };
 type TouchEvent = { touches?: Touch[]; changedTouches?: Touch[] };
+type Coordinate = 'y' | 'clientY' | 'pageY';
 type RailGesture = {
   identifier?: number;
   ended: boolean;
   row: number;
   railTop: number;
   rows: { top: number; bottom: number }[];
-  pendingY?: number;
+  coordinate?: Coordinate;
+  pendingTouch?: Touch;
+  endTouch?: Touch;
 };
 
-function touchY(touch?: Touch) {
-  return touch?.pageY ?? touch?.clientY;
+function readRailY(touch: Touch, coordinate: Coordinate, railTop: number) {
+  const value = touch[coordinate];
+  return value === undefined || !Number.isFinite(value)
+    ? undefined
+    : value + (coordinate === 'y' ? railTop : 0);
+}
+
+function calibrateRail(touch: Touch, top: number, bottom: number) {
+  let closest: { coordinate: Coordinate; y: number; distance: number } | undefined;
+  const localY = readRailY(touch, 'y', top);
+  // The host can report y relative to the child row or as an alias of pageY.
+  if (
+    localY !== undefined && localY >= top && localY <= bottom &&
+    [touch.clientY, touch.pageY].some(y => y !== undefined && Math.abs(localY - y) <= 1)
+  ) {
+    return { coordinate: 'y' as const, y: localY };
+  }
+
+  for (const coordinate of ['clientY', 'pageY'] as const) {
+    const y = readRailY(touch, coordinate, top);
+    if (y === undefined) continue;
+    const clamped = Math.max(top, Math.min(bottom, y));
+    const distance = Math.abs(y - clamped);
+    if (distance === 0) return { coordinate, y };
+    if (!closest || distance < closest.distance) closest = { coordinate, y: clamped, distance };
+  }
+  if (closest) console.warn('IndexBar touch start is outside the measured rail');
+  return closest;
 }
 
 export function apply(options: Options) {
@@ -95,7 +124,7 @@ export function apply(options: Options) {
           const { sticky, stickyPush, stickyOffsetTop, zIndex, highlightColor, indexList } = this.data;
           const offset = sticky ? stickyOffsetTop : 0;
           const scrollTop = this.scrollTop;
-          const last = anchors.findIndex(item => item.top > scrollTop + offset);
+          const last = anchors.findIndex(item => item.top > scrollTop + offset + 1);
           const activeIndex = (last < 0 ? anchors.length : last) - 1;
           const active = anchors[activeIndex];
           const activeValue = active?.anchor.data.index;
@@ -135,7 +164,8 @@ export function apply(options: Options) {
           );
           if (!anchor) return;
           const offset = this.data.sticky ? this.data.stickyOffsetTop : 0;
-          const target = Math.max(0, Math.min(this.lynxMaxScrollTop, anchor.top - offset));
+          // Round subpixel measurements before the native scroll-top conversion.
+          const target = Math.max(0, Math.min(this.lynxMaxScrollTop, Math.round(anchor.top - offset)));
           const revision = this.lynxScrollRevision = (this.lynxScrollRevision || 0) + 1;
           if (this.data.lynxScrollTop !== target) {
             this.setData({ lynxScrollTop: target });
@@ -151,11 +181,10 @@ export function apply(options: Options) {
         async onLynxRailStart(event: TouchEvent) {
           if (this.lynxRailGesture && !this.lynxRailGesture.ended) return;
           const touch = event.touches?.[0] ?? event.changedTouches?.[0];
-          const y = touchY(touch);
-          if (y === undefined || !Number.isFinite(y)) return;
+          if (!touch) return;
 
           const gesture: RailGesture = {
-            identifier: touch?.identifier,
+            identifier: touch.identifier,
             ended: false,
             row: -1,
             railTop: 0,
@@ -172,24 +201,39 @@ export function apply(options: Options) {
             return;
           }
 
+          const origin = calibrateRail(touch, rail.top, rail.top + rail.height);
+          if (!origin) {
+            this.cancelLynxRail();
+            return;
+          }
+
           gesture.railTop = rail.top;
           gesture.rows = rows;
-          this.selectLynxRailRow(gesture, y, false);
-          if (gesture.pendingY !== undefined) {
-            this.selectLynxRailRow(gesture, gesture.pendingY, !gesture.ended);
+          gesture.coordinate = origin.coordinate;
+          this.selectLynxRailRow(gesture, origin.y, false);
+          if (gesture.ended) {
+            const lastTouch = gesture.endTouch ?? gesture.pendingTouch;
+            if (lastTouch) this.selectLynxRailTouch(gesture, lastTouch, false);
+            this.cancelLynxRail();
+          } else if (gesture.pendingTouch) {
+            this.selectLynxRailTouch(gesture, gesture.pendingTouch, true);
           }
-          if (gesture.ended) this.cancelLynxRail();
         },
 
         onLynxRailMove(event: TouchEvent) {
           const gesture: RailGesture | undefined = this.lynxRailGesture;
           if (!this.data.scrollable || !gesture || gesture.ended) return;
           const touch = event.touches?.find(item => item.identifier === gesture.identifier);
-          const y = touchY(touch);
-          if (y === undefined || !Number.isFinite(y)) return;
+          if (!touch) return;
 
-          if (gesture.rows.length) this.selectLynxRailRow(gesture, y, true);
-          else gesture.pendingY = y;
+          if (gesture.coordinate) this.selectLynxRailTouch(gesture, touch, true);
+          else gesture.pendingTouch = touch;
+        },
+
+        selectLynxRailTouch(gesture: RailGesture, touch: Touch, showTip: boolean) {
+          if (!gesture.coordinate) return;
+          const y = readRailY(touch, gesture.coordinate, gesture.railTop);
+          if (y !== undefined) this.selectLynxRailRow(gesture, y, showTip);
         },
 
         selectLynxRailRow(gesture: RailGesture, y: number, showTip: boolean) {
@@ -214,10 +258,15 @@ export function apply(options: Options) {
 
         onLynxRailEnd(event: TouchEvent) {
           const gesture: RailGesture | undefined = this.lynxRailGesture;
-          if (!gesture || (event.changedTouches?.length &&
-            !event.changedTouches.some(touch => touch.identifier === gesture.identifier))) return;
+          if (!gesture || gesture.ended) return;
+          const touch = event.changedTouches?.find(item => item.identifier === gesture.identifier);
+          if (event.changedTouches?.length && !touch) return;
+
           gesture.ended = true;
-          if (gesture.rows.length) this.cancelLynxRail();
+          gesture.endTouch = this.data.scrollable ? touch : undefined;
+          if (!gesture.coordinate) return;
+          if (gesture.endTouch) this.selectLynxRailTouch(gesture, gesture.endTouch, false);
+          this.cancelLynxRail();
         },
 
         cancelLynxRail() {
