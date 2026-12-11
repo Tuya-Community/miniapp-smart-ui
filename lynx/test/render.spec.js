@@ -5,6 +5,17 @@ const simulate = require('miniprogram-simulate');
 const root = path.resolve(__dirname, '../lib');
 const created = [];
 const variants = {
+  'action-sheet': 'show="{{true}}" description="Summary"',
+  button: 'plain="{{true}}" hairline="{{true}}"',
+  'cell-group': 'border="{{true}}"',
+  collapse: 'border="{{true}}"',
+  dialog: 'show="{{true}}" show-confirm-button="{{true}}"',
+  divider: 'hairline="{{true}}"',
+  grid: 'border="{{true}}"',
+  'nav-bar': 'border="{{true}}" title="Navigation"',
+  'sidebar-item': 'title="Tab"',
+  slider: 'value="{{20}}"',
+  tag: 'plain="{{true}}" mark="{{true}}"',
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{[]}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
@@ -32,7 +43,7 @@ fs.writeFileSync(
   JSON.stringify({
     component: true,
     usingComponents: Object.fromEntries(
-      [...Object.keys(variants), 'row', 'col', 'grid', 'grid-item'].map(name => [
+      [...Object.keys(variants), 'row', 'col', 'grid-item'].map(name => [
         'smart-' + name, '/' + name + '/index',
       ])
     ),
@@ -78,6 +89,34 @@ afterEach(() => {
   const { calls } = errors.mock;
   errors.mockRestore();
   assert.strictEqual(calls.length, 0, JSON.stringify(calls));
+});
+
+test.each([
+  ['action-sheet', '.smart-action-sheet__description', ['after']],
+  ['button', '.smart-button', ['before', 'after']],
+  ['cell', '.smart-cell', ['before', 'after']],
+  ['cell-group', '.smart-cell-group', ['after']],
+  ['collapse', '.smart-collapse', ['after']],
+  ['collapse-item', '.smart-collapse-item', ['after']],
+  ['dialog', '.smart-dialog__footer', ['after']],
+  ['divider', '.smart-divider', ['before', 'after']],
+  ['field', '.smart-field', ['before', 'after']],
+  ['grid', '.smart-grid', ['after']],
+  ['nav-bar', '.smart-nav-bar', ['after']],
+  ['sidebar-item', '.smart-sidebar-item', ['after']],
+  ['slider', '.smart-slider', ['before']],
+  ['tag', '.smart-tag', ['before', 'after']],
+])('Lynx %s mounts the root decorations its styles use', async (name, selector, expected) => {
+  const comp = mount(name, {});
+  await simulate.sleep(10);
+  const root = comp.querySelector(selector);
+  expect(root).toBeDefined();
+  const { parseDocument } = require('htmlparser2');
+  const view = parseDocument(root.dom.outerHTML).children[0];
+  const sides = view.children.flatMap(node =>
+    ['before', 'after'].filter(side => node.attribs?.class?.includes('smart-lynx-' + side))
+  );
+  expect(sides).toEqual(expected);
 });
 
 test('Lynx Cell renders zero and label in real text nodes', async () => {

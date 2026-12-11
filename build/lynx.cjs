@@ -11,6 +11,7 @@ const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
 const fontWeight = fontWeightRules(RegExp);
+const { hostTags, sides, rootPseudoRules, rootPseudoSides } = require('./lynx-pseudo.cjs');
 
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
@@ -106,7 +107,7 @@ function inventory() {
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses, defaultRootPseudo = true) {
+function template(input, pseudoClasses = new Set(), rootRules = []) {
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
   const masked = input.replace(
@@ -279,22 +280,17 @@ function template(input, pseudoClasses, defaultRootPseudo = true) {
     }
     node.children = node.children.map(n => visit(n, node));
     const attr = restore(node.attribs?.class || '');
-    let ancestor = parent;
-    let nested = false;
-    while (ancestor) {
-      if (['view', 'button', 'scroll-view'].includes(ancestor.name)) nested = true;
-      ancestor = ancestor.parent;
-    }
-    const pseudoHost =
-      !pseudoClasses ||
-      (defaultRootPseudo && !nested) ||
-      [...pseudoClasses].some(name => {
-        if (attr.includes(name)) return true;
-        const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
-        return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
-      });
-    if (['view', 'button', 'scroll-view'].includes(node.name) && pseudoHost) {
-      for (const kind of ['before', 'after']) {
+    if (hostTags.has(node.name)) {
+      let ancestor = parent;
+      while (ancestor && !hostTags.has(ancestor.name)) ancestor = ancestor.parent;
+      const matched = ancestor
+        ? [...pseudoClasses].some(name => {
+            if (attr.includes(name)) return true;
+            const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
+            return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
+          }) ? sides : []
+        : rootPseudoSides(node, attr, rootRules);
+      for (const kind of matched) {
         const child = new Element(
           'view',
           { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' },
@@ -894,18 +890,29 @@ async function prepare() {
   // No canvas RJS or WXS DOM bridges in the Lynx component graph.
   for (const file of files(staged).filter(f => f.endsWith('.rjs'))) fs.unlinkSync(file);
   const pseudoClasses = new Set();
+  const pseudoByComponent = new Map();
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
     const css = (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css;
+    const component = path.relative(staged, file).split(path.sep)[0];
+    const rules = pseudoByComponent.get(component) || [];
     postcss.parse(css).walkRules(rule => {
-      if (/::?(before|after)\b/.test(rule.selector))
-        for (const token of rule.selector.match(/\.[\w-]+/g) || [])
-          pseudoClasses.add(token.slice(1));
+      if (!/::?(before|after)\b/.test(rule.selector)) return;
+      for (const token of rule.selector.match(/\.[\w-]+/g) || [])
+        pseudoClasses.add(token.slice(1));
+      const selector = /\[class~=|:not\(/.test(rule.selector)
+        ? nativeSelector(rule.selector)
+        : rule.selector;
+      if (selector) rules.push(...rootPseudoRules(selector));
     });
+    pseudoByComponent.set(component, rules);
   }
   for (const file of files(staged).filter(f => f.endsWith('.wxml'))) {
-    // Icons are often rendered in bulk and their root does not use pseudo-elements.
-    const defaultRootPseudo = file !== path.join(staged, 'icon/index.wxml');
-    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses, defaultRootPseudo));
+    const component = path.relative(staged, file).split(path.sep)[0];
+    const rootRules = [
+      ...(pseudoByComponent.get(component) || []),
+      ...(pseudoByComponent.get('common') || []),
+    ];
+    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses, rootRules));
   }
   return inventory();
 }

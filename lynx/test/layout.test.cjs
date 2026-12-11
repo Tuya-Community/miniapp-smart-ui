@@ -215,6 +215,23 @@ test('Lynx Icon does not allocate unused root pseudo-element views', () => {
   assert.doesNotMatch(read('icon', 'wxml'), /<view class="smart-lynx-(before|after)"/);
 });
 
+test('Root pseudo views follow the selector subject and only allocate the styled side', () => {
+  const { template } = require('../../build/lynx.cjs');
+  const { rootPseudoRules } = require('../../build/lynx-pseudo.cjs');
+  const selectors = '.wrapper .smart-panel--bordered::after, .smart-panel__title::before';
+  const rules = rootPseudoRules(selectors);
+  const markup = template(
+    `<view class="{{ utils.bem('panel', {bordered}) }}"/><view class="wrapper"/>`,
+    new Set(),
+    rules
+  );
+  const doc = parseDocument(markup, { xmlMode: true });
+  const roots = doc.children.filter(node => node.name === 'view');
+  assert.deepEqual(roots.map(view => view.children.map(child => child.attribs.class)), [
+    ['smart-lynx-after'], [],
+  ]);
+});
+
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
   const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
   assert.equal(tab['flex-shrink'], '0');
