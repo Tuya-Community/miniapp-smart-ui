@@ -734,6 +734,20 @@ async function prepare() {
       s +
       '\n.smart-image {z-index:0;}\n.smart-image__tint-color {z-index:1;pointer-events:none;}\n.smart-image__loading,.smart-image__error {z-index:2;}\n'
   );
+  // Lynx does not decode SVG data URIs in background-image; draw the charging
+  // bolt with the same native SVG surface as Icon.
+  change('battery/index.wxml', s =>
+    s.replace(
+      '<view class="smart-battery-icon" wx:if="{{ inCharging }}" style="{{chargingSvg}}"></view>',
+      '<svg-render class="smart-battery-icon" wx:if="{{ inCharging }}" source="{{ lynxChargingSvg }}" />'
+    )
+  );
+  change('battery/index.ts', s =>
+    s.replace(
+      'chargingSvg: this.toSvgCssBackground(chargingSvg),',
+      'chargingSvg: this.toSvgCssBackground(chargingSvg),\n        lynxChargingSvg: chargingSvg,'
+    )
+  );
   change('cell/index.wxml', s =>
     s.replace(
       '  <smart-icon',

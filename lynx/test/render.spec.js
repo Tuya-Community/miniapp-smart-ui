@@ -22,6 +22,7 @@ const variants = {
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}"',
   toast: 'show="{{props.show}}" message="{{props.message}}"',
+  battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
 };
 const holderDir = path.join(root, '__lynx-test-holder');
 fs.mkdirSync(holderDir, { recursive: true });
@@ -316,6 +317,15 @@ test('IndexBar skips an anchor that is not laid out yet and measures it again', 
   await simulate.sleep(100);
   query.mockRestore();
   expect(anchor).toMatchObject({ height: 30, top: 100 });
+});
+
+test('Charging Battery draws its bolt on a native SVG surface', async () => {
+  const comp = mount('battery', { inCharging: true, value: 60 });
+  await simulate.sleep(10);
+  const bolt = comp.querySelector('.smart-battery-icon');
+  expect(bolt.dom.tagName.toLowerCase()).toBe('svg-render');
+  expect(bolt.instance.data.source).toMatch(/^<svg[\s\S]*fill="#FFFFFF"[\s\S]*<\/svg>$/);
+  expect(bolt.dom.getAttribute('style') || '').not.toContain('background-image');
 });
 
 test('Circle resizes its SVG viewport with the component', async () => {
