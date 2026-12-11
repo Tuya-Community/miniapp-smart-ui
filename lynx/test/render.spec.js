@@ -23,7 +23,7 @@ const variants = {
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
   picker: 'columns="{{props.columns}}" value-key="{{props.valueKey}}"',
   image:
-    'src="{{props.src}}" width="{{props.width}}" height="{{props.height}}" tint-color="{{props.tintColor}}"',
+    'src="{{props.src}}" width="{{props.width}}" height="{{props.height}}" tint-color="{{props.tintColor}}" bind:error="recordImageError"',
   field:
     'value="{{props.value}}" maxlength="{{props.maxlength}}" type="{{props.type}}" hidden-label="{{true}}" extra-event-params="{{true}}"',
   calendar:
@@ -51,7 +51,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.js'),
-  'Component({properties:{kind:String,props:Object}});'
+  'Component({properties:{kind:String,props:Object},methods:{recordImageError(event){this.setData({imageError:event.detail});}}});'
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.wxml'),
@@ -267,10 +267,11 @@ test('Image bitmap tint uses its native attribute and preserves load/error API',
   expect(comp.data.lynxImageTint).toBe('white');
   comp.instance.onLoad({ detail: { width: 24, height: 24 } });
   expect(comp.data.loading).toBe(false);
-  comp.instance.onError({ detail: { errMsg: 'test' } });
+  comp.querySelector('.smart-image__img').dispatchEvent('error', { detail: { errMsg: 'file missing' } });
   await simulate.sleep(10);
   expect(comp.data.error).toBe(true);
   expect(comp.data.loading).toBe(false);
+  expect(created.at(-1).data.imageError).toEqual({ errMsg: 'file missing' });
   expect(comp.querySelectorAll('.smart-image__tint-color').length).toBe(0);
   expect(comp.dom.querySelector('wx-image.smart-image__img')).toBeNull();
 });

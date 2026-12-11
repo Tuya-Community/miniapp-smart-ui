@@ -38,7 +38,7 @@ export function configProvider(options: any) {
       image: 'refreshLynxImage',
       loading: 'refreshLynxLoading',
       circle: 'refresh',
-      'picker-column': 'refreshLynxRows',
+      'picker-column': 'refreshLynxPickerTheme',
       picker: 'refreshLynxPicker',
     };
     Object.entries(methods).forEach(([name, method]) => {

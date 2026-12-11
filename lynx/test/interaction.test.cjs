@@ -190,7 +190,7 @@ test('small picker moves use one position update and retain the same visible row
   comp.refreshLynxRows();
   assert.equal(updates.length, count, 'detached picker must not paint');
 });
-test('picker window changes, cyclic positions and theme/style invalidation preserve row geometry', () => {
+test('picker window changes, cyclic positions and theme/style invalidation preserve row geometry', async () => {
   const options = adapters().adapt('picker-column', { props: {}, methods: {} });
   const comp = component(options, {
     options: ['A', 'B', 'C'], itemHeight: 44, visibleItemCount: 5,
@@ -212,7 +212,8 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
   assert.ok(comp.data.lynxRows.filter(r => !r.selected).every(r => r.textColor === 'red' && r.textWeight === '400'));
   const rows = comp.data.lynxRows;
   comp.refreshLynxPickerTheme();
-  assert.notEqual(comp.data.lynxRows, rows, 'theme invalidation must repaint cached text styles');
+  await Promise.resolve();
+  assert.equal(comp.data.lynxRows, rows, 'unchanged theme keeps the rendered row window');
   comp.data.loop = false;
   comp.refreshLynxRows({ animationIndex: 0 });
   assert.equal(comp.data.lynxRows[0].virtual, 0);

@@ -13,6 +13,7 @@ import {
   calendarParts,
 } from './model';
 import { iconColorInput } from './icon-visual';
+import { batchRefresh, setChangedData, subscribeHostTheme } from './refresh';
 import { themeVars, paletteConsumer, configProvider } from './palette';
 import { normalSlider } from './normal-slider';
 import { measureTracks } from './tracks';
@@ -45,15 +46,11 @@ function observe(options: Options, keys: string[], refresh: string) {
 function theme(options: Options, method: string) {
   paletteConsumer(options, method);
   hook(options, 'created', function (this: any) {
-    this._refreshLynxTheme = () => this[method]?.();
-    // Public host API, optional on WeChat. No global polling/timer.
-    const host = typeof ty !== 'undefined' ? ty : wx;
-    host.onThemeChange?.(this._refreshLynxTheme);
+    this._unsubscribeLynxTheme = subscribeHostTheme(() => this[method]?.());
     this[method]();
   });
   hook(options, 'destroyed', function (this: any) {
-    const host = typeof ty !== 'undefined' ? ty : wx;
-    host.offThemeChange?.(this._refreshLynxTheme);
+    this._unsubscribeLynxTheme?.();
   });
 }
 function color(owner: any, value: string, fallback?: string) {
@@ -64,35 +61,26 @@ function icon(options: Options) {
   // The template can resolve the host palette immediately. A provider may link later.
   const initialTheme = themeVars(null);
   options.data = { ...options.data, lynxIconTheme: initialTheme, lynxIconTint: null };
-  const pending = new WeakSet<object>();
-  options.methods.refreshLynxIcon = function (this: any) {
-    const input = iconColorInput(this.data.color, this.data.customStyle);
-    if (input.indexOf('var(') !== 0 || pending.has(this)) return;
-    pending.add(this);
-    Promise.resolve().then(() => {
-      if (!pending.delete(this)) return;
-      const { color: explicit, customStyle, lynxIconTint } = this.data;
-      const current = iconColorInput(explicit, customStyle);
-      if (current.indexOf('var(') !== 0) return;
-      const tint = color(this, current);
-      const shown =
-        lynxIconTint?.input === current ? lynxIconTint.value : resolveColor(current, initialTheme);
-      if (shown !== tint) this.setData({ lynxIconTint: { input: current, value: tint } });
-    });
-  };
-  hook(options, 'destroyed', function (this: any) {
-    pending.delete(this);
+  batchRefresh(options, 'refreshLynxIcon', owner => {
+    const { color: explicit, customStyle, lynxIconTint } = owner.data;
+    const input = iconColorInput(explicit, customStyle);
+    if (input.indexOf('var(') !== 0) return;
+    const tint = color(owner, input);
+    const shown = lynxIconTint?.input === input ? lynxIconTint.value : resolveColor(input, initialTheme);
+    if (shown !== tint) return { lynxIconTint: { input, value: tint } };
   });
   observe(options, ['color', 'customStyle'], 'refreshLynxIcon');
   theme(options, 'refreshLynxIcon');
 }
 
 function image(options: Options) {
-  options.methods.refreshLynxImage = function (this: any) {
-    const tint = this.data.tintColor ? color(this, this.data.tintColor) : '';
-    const visual = imageVisual(this.data.src, tint);
-    this.setData({ lynxBitmapSrc: visual.svg ? '' : this.data.src, lynxImageTint: visual.tint, lynxImageSvg: visual.svg });
-  };
+  options.data = { ...options.data, lynxBitmapSrc: '', lynxImageTint: '', lynxImageSvg: '' };
+  batchRefresh(options, 'refreshLynxImage', owner => {
+    const { src, tintColor } = owner.data;
+    const tint = tintColor ? color(owner, tintColor) : '';
+    const visual = imageVisual(src, tint);
+    return { lynxBitmapSrc: visual.svg ? '' : src || '', lynxImageTint: visual.tint, lynxImageSvg: visual.svg };
+  });
   observe(options, ['src', 'tintColor'], 'refreshLynxImage');
   theme(options, 'refreshLynxImage');
 }
@@ -128,17 +116,17 @@ function calendarMonth(options: Options) {
 }
 
 function loading(options: Options) {
-  options.methods.refreshLynxLoading = function (this: any) {
-    const value = color(
-      this,
-      this.data.iconColor || this.data.color || 'var(--loading-spinner-color, #1989FA)'
-    );
-    this.setData({
-      lynxLoadingColor: value,
-      lynxLoadingSpokes: Array.from({ length: 8 }, (_, i) => i),
-    });
+  options.data = {
+    ...options.data,
+    lynxLoadingSpokes: Array.from({ length: 8 }, (_, i) => i),
   };
-  observe(options, ['color', 'iconColor', 'type', 'size'], 'refreshLynxLoading');
+  batchRefresh(options, 'refreshLynxLoading', owner => ({
+    lynxLoadingColor: color(
+      owner,
+      owner.data.iconColor || owner.data.color || 'var(--loading-spinner-color, #1989FA)'
+    ),
+  }));
+  observe(options, ['color', 'iconColor'], 'refreshLynxLoading');
   theme(options, 'refreshLynxLoading');
 }
 
@@ -169,11 +157,17 @@ function picker(options: Options) {
     value: false,
     observer: 'refreshLynxPicker',
   };
-  options.methods.refreshLynxPicker = function (this: any) {
-    const edge = pickerEdges(themeVars(this), this.data.lynxDatetime);
-    this.setData({ lynxPickerEdgeColor: edge.color, lynxPickerEdgeImage: edge.image });
-  };
+  batchRefresh(options, 'refreshLynxPicker', owner => {
+    const edge = pickerEdges(themeVars(owner), owner.data.lynxDatetime);
+    return { lynxPickerEdgeColor: edge.color, lynxPickerEdgeImage: edge.image };
+  });
   theme(options, 'refreshLynxPicker');
+}
+
+function samePickerRows(previous: any[], next: Record<string, unknown>[]) {
+  return previous?.length === next.length && next.every((row, index) =>
+    Object.entries(row).every(([key, value]) => Object.is(value, previous[index][key]))
+  );
 }
 
 function pickerColumn(options: Options) {
@@ -213,7 +207,7 @@ function pickerColumn(options: Options) {
       const selectedWeight = pickerTextWeight(data, vars, true);
       update.lynxTextColor = normalColor;
       update.lynxTextWeight = normalWeight;
-      update.lynxRows = pickerRows(data).map(row => ({
+      const rows = pickerRows(data).map(row => ({
         index: row.index,
         virtual: row.virtual,
         text: row.text,
@@ -222,13 +216,14 @@ function pickerColumn(options: Options) {
         textColor: row.selected ? selectedColor : normalColor,
         textWeight: row.selected ? selectedWeight : normalWeight,
       }));
+      if (!samePickerRows(this.data.lynxRows, rows)) update.lynxRows = rows;
     }
-    if (Object.keys(update).length) this.setData(update);
+    setChangedData(this, update);
   };
-  methods.refreshLynxPickerTheme = function (this: any) {
-    this._lynxRowsKey = null;
-    this.refreshLynxRows();
-  };
+  batchRefresh(options, 'refreshLynxPickerTheme', owner => {
+    owner._lynxRowsKey = null;
+    owner.refreshLynxRows();
+  });
   [
     'updateCurrentIndex',
     'updateVisibleOptions',
@@ -336,7 +331,7 @@ function pickerColumn(options: Options) {
       'activeStyle',
       'loop',
     ],
-    'refreshLynxRows'
+    'refreshLynxPickerTheme'
   );
   theme(options, 'refreshLynxPickerTheme');
   hook(options, 'destroyed', function (this: any) {
@@ -532,7 +527,10 @@ export function adapt<T>(name: string | undefined, options: T): T {
     calendar,
     'calendar-month': calendarMonth,
     loading,
-    circle: options => paletteConsumer(options, 'refresh'),
+    circle: options => {
+      batchRefresh(options, 'refresh', owner => owner.getLynxCircleData());
+      theme(options, 'refresh');
+    },
     'config-provider': configProvider,
     slider,
     'normal-slider': normalSlider,

@@ -46,45 +46,77 @@ function image(tintColor, providers = []) {
     },
     methods: {},
   });
+  const writes = [];
   const instance = {
-    data: { src: 'https://example.com/icon.png?signature=a+b%2Fc', tintColor, loading: false },
+    data: { ...options.data, src: 'https://example.com/icon.png?signature=a+b%2Fc', tintColor, loading: false },
     getRelationNodes: () => providers,
-    setData: values => Object.assign(instance.data, values),
+    setData(values) {
+      writes.push(values);
+      Object.assign(this.data, values);
+    },
   };
   Object.assign(instance, options.methods);
   options.created.call(instance);
-  return { instance, options, vars, notify: () => listener(), hasListener: () => !!listener };
+  return { instance, options, vars, writes, notify: () => listener(), hasListener: () => !!listener };
 }
 
-test('native tint resolves nested theme variables, refreshes on theme change and unregisters', () => {
+test('native tint resolves nested theme variables, refreshes on theme change and unregisters', async () => {
   const { instance, options, vars, notify, hasListener } = image(
     'var(--icon, var(--missing, black))'
   );
+  await Promise.resolve();
   assert.equal(instance.data.lynxImageTint, 'black');
   vars['--icon'] = 'white';
   notify();
+  await Promise.resolve();
   assert.equal(instance.data.lynxImageTint, 'white');
   assert.equal(instance.data.src, 'https://example.com/icon.png?signature=a+b%2Fc');
   options.destroyed.call(instance);
   assert.equal(hasListener(), false);
 });
 
-test('ConfigProvider custom colors and bitmap/SVG/no-tint transitions never retain old tint', () => {
+test('ConfigProvider custom colors and bitmap/SVG/no-tint transitions never retain old tint', async () => {
   const provider = { data: { themeVars: { customTint: '#123456' } } };
   const { instance, options } = image('var(--custom-tint)', [provider]);
+  await Promise.resolve();
   assert.equal(instance.data.lynxImageTint, '#123456');
   instance.data.src = model.svgUri('<svg><path fill="#000"/></svg>');
   options.props.src.observer.call(instance);
+  await Promise.resolve();
   assert.equal(instance.data.loading, true);
   assert.equal(instance.data.lynxImageTint, '');
   assert.match(instance.data.lynxImageSvg, /fill="#123456"/);
   instance.data.src = 'other.png';
   options.props.src.observer.call(instance);
+  await Promise.resolve();
   assert.equal(instance.data.lynxImageTint, '#123456');
   assert.equal(instance.data.lynxImageSvg, '');
   instance.data.tintColor = '';
   options.props.tintColor.observer.call(instance);
+  await Promise.resolve();
   assert.equal(instance.data.lynxImageTint, '');
   assert.equal(instance.data.lynxImageSvg, '');
   options.destroyed.call(instance);
+});
+
+test('Image coalesces source and tint and cancels queued work on detach', async () => {
+  const { instance, options, writes, notify } = image('');
+  instance.data.src = '/assets/local.png';
+  instance.data.tintColor = '#203040';
+  options.props.src.observer.call(instance);
+  options.props.tintColor.observer.call(instance);
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].lynxBitmapSrc, '/assets/local.png');
+  assert.equal(writes[0].lynxImageTint, '#203040');
+
+  notify();
+  options.props.tintColor.observer.call(instance);
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+  instance.data.src = '/assets/other.png';
+  options.props.src.observer.call(instance);
+  options.destroyed.call(instance);
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
 });

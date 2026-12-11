@@ -13,6 +13,7 @@ function sourceModule(file, imports = {}, globals = {}) {
     module: result,
     exports: result.exports,
     require: name => {
+      if (name === './refresh') return sourceModule('lynx-runtime/refresh.ts', {}, globals);
       if (name === './icon-visual') return sourceModule('lynx-runtime/icon-visual.ts');
       if (!(name in imports)) throw Error('Unmocked module ' + name);
       return imports[name];

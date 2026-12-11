@@ -2,7 +2,6 @@ import { SmartComponent } from '../common/component';
 import { themeVars } from '../lynx-runtime/palette';
 import { circleSvg, resolveColor, svgSource } from '../lynx-runtime/model';
 
-declare const ty: any;
 SmartComponent({
   props: {
     className: String,
@@ -23,16 +22,8 @@ SmartComponent({
       this.refresh();
     },
   },
-  created() {
-    this.refresh();
-    this.themeListener = () => this.refresh();
-    if (typeof ty !== 'undefined') ty.onThemeChange?.(this.themeListener);
-  },
-  destroyed() {
-    if (typeof ty !== 'undefined') ty.offThemeChange?.(this.themeListener);
-  },
   methods: {
-    refresh() {
+    getLynxCircleData() {
       const vars = themeVars(this);
       const data = { ...this.data };
       ['trackColor', 'fillColor', 'maskColor'].forEach(key => {
@@ -46,7 +37,7 @@ SmartComponent({
           ])
         );
       const uri = circleSvg(data);
-      this.setData({ lynxCircleSrc: uri, lynxCircleSvg: svgSource(uri) });
+      return { lynxCircleSrc: uri, lynxCircleSvg: svgSource(uri) };
     },
   },
 });
