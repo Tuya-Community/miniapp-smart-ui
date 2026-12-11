@@ -614,7 +614,9 @@ async function prepare() {
     write(file, String(fn(patch)));
   };
   change('lynx-runtime/style.wxs', source =>
-    'var fontWeight = (' + fontWeightRules.toString() + ')(getRegExp);\n' + source
+    'var fontWeight = (' + fontWeightRules.toString() + ')(getRegExp);\n' +
+    'var fontProps = [' + Object.keys(inherited).map(prop => `'${prop}'`).join(', ') + '];\n' +
+    source
   );
   require('./lynx-layout.cjs')(change);
   // Native slot projection must not split a Field's background and input into

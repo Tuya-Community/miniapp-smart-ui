@@ -1,4 +1,3 @@
-var fontProps = ['color', 'font-size', 'line-height', 'font-weight', 'font-family', 'font-style', 'letter-spacing', 'text-align', 'border-radius', 'border-color', 'border-style', 'border'];
 function decorate(source) {
   if (!source || typeof source !== 'string') return source || '';
   var extra = '';
