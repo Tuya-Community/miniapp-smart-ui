@@ -116,10 +116,18 @@ export function configProvider(options: any) {
   };
   options.relation = {
     relations: {
-      ...Object.fromEntries(Object.keys(consumers).map(relation => {
-        const refresh = function (this: any) { refreshConsumers(this); };
-        return [relation, { type: 'descendant', linked: refresh, linkChanged: refresh }];
-      })),
+      ...Object.fromEntries(Object.entries(consumers).map(([relation, method]) => [
+        relation,
+        {
+          type: 'descendant',
+          linked(child: any) {
+            if (!detached.has(child)) child[method]?.();
+          },
+          linkChanged(this: any) {
+            refreshConsumers(this);
+          },
+        },
+      ])),
       [outerRelation]: {
         type: 'ancestor',
         linked: refreshLinks,

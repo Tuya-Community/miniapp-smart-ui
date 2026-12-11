@@ -76,6 +76,21 @@ test('consumers share palette work by provider chain and refresh after a provide
   again();
 });
 
+test('linking a theme consumer refreshes only the new consumer', () => {
+  const { configProvider } = setup();
+  const options = {};
+  configProvider(options);
+  const calls = [];
+  const first = { refreshLynxIcon: () => calls.push('first') };
+  const second = { refreshLynxIcon: () => calls.push('second') };
+  const provider = { getRelationNodes: () => { throw new Error('Link should refresh only its target'); } };
+
+  const relation = options.relation.relations['../icon/index'];
+  relation.linked.call(provider, first);
+  relation.linked.call(provider, second);
+  assert.deepEqual(calls, ['first', 'second']);
+});
+
 test('provider updates refresh only their branch, including nested consumers', () => {
   const { configProvider, paletteConsumer } = setup();
   const options = {};
