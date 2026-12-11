@@ -8,6 +8,7 @@ module.exports = function applyLayout(change) {
     'nav-bar': `.smart-nav-bar__content, .smart-nav-bar__left { flex-direction:row; }
 .smart-nav-bar__title, .smart-nav-bar__text, .smart-nav-bar__centered-left-text { min-width:0; flex-shrink:1; overflow:hidden; }
 .smart-nav-bar__left--title { flex-shrink:0; }
+.smart-nav-bar__label--android-left-title { width:max-content; white-space:nowrap; overflow:hidden; }
 .smart-nav-bar__label { max-width:100%; text-overflow:ellipsis; }`,
     info: `.smart-info { flex-direction:row; }
 .smart-info > .smart-lynx-text { flex-shrink:0; }`,
@@ -44,11 +45,24 @@ module.exports = function applyLayout(change) {
     source.replace("100 / data.columnNum + '%'", "data.lynxTrackWidth && data.columnNum ? addUnit(Math.floor(data.lynxTrackWidth / data.columnNum)) : 100 / data.columnNum + '%'")
   );
 
-  change('nav-bar/index.wxml', source =>
-    source.replace(/>(\s*)({{ (?:title|leftText|rightText) }})(\s*)</g, (_, before, value, after) =>
-      '>' + before + '<text text-maxline="1" class="smart-nav-bar__label">' + value + '</text>' + after + '<'
-    )
+  change('nav-bar/index.ts', source =>
+    "import { getSystemInfoSync } from '../common/version';\n" +
+    source.replace('    duo: false,', "    lynxAndroid: getSystemInfoSync().platform === 'android',\n    duo: false,")
   );
+  change('nav-bar/index.wxml', source => {
+    let seenLeftLabel = false;
+    return source.replace(/>(\s*)({{ (?:title|leftText|rightText) }})(\s*)</g, (_, before, value, after) => {
+      // The second leftText label belongs to the centered duo title.
+      const androidLeftTitle = value === '{{ leftText }}' && !seenLeftLabel;
+      if (androidLeftTitle) seenLeftLabel = true;
+      const condition = "lynxAndroid && leftTextType === 'title'";
+      const lineLimit = androidLeftTitle ? `{{ ${condition} ? -1 : 1 }}` : '1';
+      const extraClass = androidLeftTitle
+        ? ` {{ ${condition} ? 'smart-nav-bar__label--android-left-title' : '' }}`
+        : '';
+      return `>${before}<text text-maxline="${lineLimit}" class="smart-nav-bar__label${extraClass}">${value}</text>${after}<`;
+    });
+  });
   change('index-bar/index.wxml', source =>
     source
       .replace('catch:tap="onClick"', '')

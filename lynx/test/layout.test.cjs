@@ -72,13 +72,28 @@ test('Compact button and tag roots shrink to content while block buttons span th
   }
 });
 
-test('NavBar limits each built-in label on the text node that draws it', () => {
+test('NavBar leaves intrinsic sizing to the non-wrapping Android left title', () => {
+  const { runInNewContext } = require('node:vm');
   const doc = parseDocument(read('nav-bar', 'wxml'), { xmlMode: true });
   const labels = DomUtils.findAll(node => node.name === 'text' &&
     /smart-nav-bar__label/.test(node.attribs.class || ''), doc.children);
   assert.deepEqual(labels.map(node => DomUtils.textContent(node).trim()).sort(),
     ['{{ leftText }}', '{{ leftText }}', '{{ rightText }}', '{{ title }}']);
-  for (const node of labels) assert.equal(node.attribs['text-maxline'], '1');
+  const leftLabel = labels.find(node => /\bsmart-nav-bar__text left-text-class\b/.test(node.parent.attribs.class));
+  const lineLimit = leftLabel.attribs['text-maxline'].slice(2, -2);
+  for (const [lynxAndroid, leftTextType, expected] of [
+    [true, 'title', -1],
+    [true, 'back', 1],
+    [false, 'title', 1],
+  ]) {
+    assert.equal(runInNewContext(lineLimit, { lynxAndroid, leftTextType }), expected);
+  }
+  const nativeLabel = declarations('nav-bar', '.smart-nav-bar__label--android-left-title');
+  assert.equal(nativeLabel.width, 'max-content');
+  assert.equal(nativeLabel['white-space'], 'nowrap');
+  assert.equal(nativeLabel.overflow, 'hidden');
+  assert.equal(declarations('nav-bar', '.smart-nav-bar__label')['text-overflow'], 'ellipsis');
+  for (const node of labels.filter(node => node !== leftLabel)) assert.equal(node.attribs['text-maxline'], '1');
 });
 
 test('IndexBar stacks the fixed sidebar above sticky anchors as one unit', () => {
