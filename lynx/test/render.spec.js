@@ -344,6 +344,18 @@ test('Cell arrow keeps the WebView color and Collapse rotates it when expanded',
   expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('#c8c9cc');
 });
 
+test('Duo Toast applies its rewritten class selector rules', async () => {
+  const comp = mount('toast', { show: true, message: 'Saved' });
+  await simulate.sleep(40);
+  // The simulator prefixes component classes with the component name.
+  const toast = () => ({ dom: comp.dom.querySelector('.smart-toast--smart-toast') });
+  expect(getComputedStyle(toast().dom).margin).not.toBe('auto');
+  comp.setData({ duo: true });
+  await simulate.sleep(10);
+  expect(toast().dom.className).toContain('smart-toast--duo');
+  expect(getComputedStyle(toast().dom).margin).toBe('auto');
+});
+
 test('Circle resizes its SVG viewport with the component', async () => {
   const comp = mount('circle', { percent: 25, size: '80px' });
   await simulate.sleep(10);

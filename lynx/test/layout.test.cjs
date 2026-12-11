@@ -89,3 +89,31 @@ test('Row publishes the measured track width to current and newly linked childre
   await row.measureLynxTracks();
   assert.deepEqual(widths, [345, 345, 215]);
 });
+
+test('Duo layout selectors are rewritten to class selectors the native compiler keeps', () => {
+  const { nativeSelector } = require('../../build/lynx.cjs');
+  assert.equal(
+    nativeSelector(".a.b:not( :is([class~='c'], [class~=\"d\"], :has([class~='e'])))"),
+    '.a.b:not(.c):not(.d)'
+  );
+  assert.equal(nativeSelector(".x[class~='y'][class~='z']"), '.x.y.z');
+  const unsupported = /\[class~=|:is\(|:-webkit-any\(|:has\(|:not\([^)]*,/;
+  const expected = {
+    popup: [
+      '.smart-popup--top.smart-popup--duoTopPopup:not(.smart-calendar__popup--top)',
+      '.smart-popup--bottom.smart-popup--duoBottomPopup:not(.smart-action-sheet):not(.smart-bottom-sheet):not(.smart-calendar__popup--bottom)',
+    ],
+    toast: ['.smart-toast.smart-toast--duo', '.smart-toast__container.smart-toast--duo.smart-toast--top'],
+    dialog: ['.smart-dialog.smart-dialog.smart-dialog--duo'],
+    'action-sheet': ['.smart-action-sheet.smart-popup--duoBottomPopup'],
+  };
+  for (const [name, selectors] of Object.entries(expected)) {
+    const found = [];
+    postcss.parse(read(name, 'css')).walkRules(rule => {
+      if (!rule.selector.includes('duo')) return;
+      assert.doesNotMatch(rule.selector, unsupported, `${name}: ${rule.selector}`);
+      found.push(...rule.selectors);
+    });
+    for (const selector of selectors) assert.ok(found.includes(selector), `${name} keeps ${selector}`);
+  }
+});

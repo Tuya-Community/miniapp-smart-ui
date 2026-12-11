@@ -311,6 +311,57 @@ function template(input, pseudoClasses) {
     restore(serialize(doc, { xmlMode: true, encodeEntities: false }))
   );
 }
+// The Lynx style compiler accepts only simple `:not(...)` arguments and drops
+// rules with `[class~=...]`, `:is(...)` or `:has(...)`. Rewrite the duo layout
+// selectors to equivalent class selectors so the rules survive. `:has` cannot
+// be expressed; an exclusion that needs it is omitted from the `:not` list.
+function balanced(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  throw new Error('Unbalanced selector: ' + text);
+}
+function splitTopLevel(text) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth--;
+    else if (text[i] === ',' && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(Boolean);
+}
+function nativeSelector(selector) {
+  let text = selector.replace(/\[class~=(['"]?)([\w-]+)\1\]/g, '.$2');
+  let output = '';
+  for (let index = 0; index < text.length; ) {
+    const at = text.indexOf(':not(', index);
+    if (at < 0) {
+      output += text.slice(index);
+      break;
+    }
+    const close = balanced(text, at + 4);
+    let inner = text.slice(at + 5, close).trim();
+    const wrapped = /^:(?:is|-webkit-any|matches)\(/.exec(inner);
+    if (wrapped && balanced(inner, wrapped[0].length - 1) === inner.length - 1)
+      inner = inner.slice(wrapped[0].length, -1);
+    output +=
+      text.slice(index, at) +
+      splitTopLevel(inner)
+        .filter(part => !part.includes(':has('))
+        .map(part => `:not(${part})`)
+        .join('');
+    index = close + 1;
+  }
+  return output;
+}
 function styles(input) {
   const tree = postcss.parse(input);
   // Keep the original non-blur overlay fallback. @supports is a browser query,
@@ -321,6 +372,8 @@ function styles(input) {
       rule.remove();
       return;
     }
+    if (/\[class~=|:not\(\s*(?::is|:-webkit-any|:matches)\(|:not\([^)]*,/.test(rule.selector))
+      rule.selector = nativeSelector(rule.selector);
     rule.selector = rule.selector
       .replace(/:first-child\b/g, '.smart-lynx-first')
       .replace(/:last-child\b/g, '.smart-lynx-last')
@@ -960,4 +1013,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { template, styles, inventory, prepare, verify };
+module.exports = { template, styles, nativeSelector, inventory, prepare, verify };
