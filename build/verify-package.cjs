@@ -46,7 +46,7 @@ function verifyPackage() {
     );
   }
   verify();
-  const required = ['lynx/package.json'];
+  const required = ['lynx/package.json', 'lynx/native-layout-props.json'];
   for (const kind of ['dist', 'lib']) {
     const folder = `lynx/${kind}`;
     for (const critical of [

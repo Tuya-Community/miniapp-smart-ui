@@ -21,6 +21,7 @@ const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
 const target = path.join(root, 'lynx');
 const staged = path.join(target, '.generated/packages');
+const nativeLayoutProps = ['position', 'direction'];
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const inherited = {
   color: '#323233',
@@ -234,7 +235,9 @@ function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses,
           node.name
         )
       ) {
-        for (const key of ['position', 'direction']) {
+        // Lynx treats these names as native integer layout attributes.
+        // Forward component strings under private names to avoid 1301 and a host SIGSEGV.
+        for (const key of nativeLayoutProps) {
           if (Object.prototype.hasOwnProperty.call(node.attribs, key)) {
             node.attribs['lynx-' + key] = node.attribs[key];
             delete node.attribs[key];
@@ -967,10 +970,15 @@ async function prepare() {
     write(path.join(staged, file), output);
   }
   write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));
-  return inventory();
+  return {
+    components: inventory(),
+    nativeLayoutComponents: [...components].filter(([, { definition }]) =>
+      nativeLayoutProps.some(prop => definition.props.has(prop))
+    ).map(([name]) => name).sort(),
+  };
 }
 async function build() {
-  const components = await prepare();
+  const { components, nativeLayoutComponents } = await prepare();
   for (const kind of ['dist', 'lib']) {
     const out = path.join(target, kind);
     fs.rmSync(out, { recursive: true, force: true });
@@ -1043,6 +1051,7 @@ async function build() {
       2
     )
   );
+  write(path.join(target, 'native-layout-props.json'), JSON.stringify(nativeLayoutComponents, null, 2) + '\n');
   write(
     path.join(target, 'build-receipt.json'),
     JSON.stringify(

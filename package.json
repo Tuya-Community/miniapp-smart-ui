@@ -40,6 +40,7 @@
     "README-zh_CN.md",
     "README.md",
     "lynx/package.json",
+    "lynx/native-layout-props.json",
     "lynx/dist",
     "lynx/lib",
     "README-LYNX.md",
