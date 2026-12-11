@@ -22,6 +22,8 @@ Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内
 
 其中 `flex-wrap: wrap` 用于空间不足时换行。只需单行时可以省略。
 
+iPhone Duo 的部分底部 Popup 宽度与留白适配依赖 `:has()` 排除业务键盘弹层，这些规则在 Lynx 页面不生效，对应场景沿用未套用这些规则时的手机布局。
+
 ## 包和仓库的关系
 
 本仓库当前包名是 `@tuya/miniapp-smart-ui`，提供小程序组件；业务使用的

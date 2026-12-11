@@ -93,7 +93,7 @@ test('Row publishes the measured track width to current and newly linked childre
 test('Duo layout selectors are rewritten to class selectors the native compiler keeps', () => {
   const { nativeSelector } = require('../../build/lynx.cjs');
   assert.equal(
-    nativeSelector(".a.b:not( :is([class~='c'], [class~=\"d\"], :has([class~='e'])))"),
+    nativeSelector(".a.b:not( :is([class~='c'], [class~=\"d\"]))"),
     '.a.b:not(.c):not(.d)'
   );
   assert.equal(nativeSelector(".x[class~='y'][class~='z']"), '.x.y.z');
@@ -101,7 +101,7 @@ test('Duo layout selectors are rewritten to class selectors the native compiler 
   const expected = {
     popup: [
       '.smart-popup--top.smart-popup--duoTopPopup:not(.smart-calendar__popup--top)',
-      '.smart-popup--bottom.smart-popup--duoBottomPopup:not(.smart-action-sheet):not(.smart-bottom-sheet):not(.smart-calendar__popup--bottom)',
+      '.smart-popup--bottom.smart-popup--duoBottomPopup',
     ],
     toast: ['.smart-toast.smart-toast--duo', '.smart-toast__container.smart-toast--duo.smart-toast--top'],
     dialog: ['.smart-dialog.smart-dialog.smart-dialog--duo'],
@@ -116,4 +116,15 @@ test('Duo layout selectors are rewritten to class selectors the native compiler 
     });
     for (const selector of selectors) assert.ok(found.includes(selector), `${name} keeps ${selector}`);
   }
+});
+
+test('Duo Popup omits rules whose keyboard exclusions cannot be expressed', () => {
+  const { styles } = require('../../build/lynx.cjs');
+  const css = styles(`
+    .popup[class~='duo']:not(:is(.sheet, .calendar)) { margin: auto }
+    .popup[class~='duo']:not(:is(.sheet, :has(.keyboard))) { width: 653px }
+  `);
+  assert.match(css, /\.popup\.duo:not\(\.sheet\):not\(\.calendar\)/);
+  assert.doesNotMatch(css, /653px/);
+  assert.doesNotMatch(read('popup', 'css'), /duoBottomPopup[^{}]*:not\(\.smart-action-sheet\)/);
 });

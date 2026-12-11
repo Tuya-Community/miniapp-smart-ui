@@ -313,8 +313,8 @@ function template(input, pseudoClasses) {
 }
 // The Lynx style compiler accepts only simple `:not(...)` arguments and drops
 // rules with `[class~=...]`, `:is(...)` or `:has(...)`. Rewrite the duo layout
-// selectors to equivalent class selectors so the rules survive. `:has` cannot
-// be expressed; an exclusion that needs it is omitted from the `:not` list.
+// selectors to equivalent class selectors. Drop rules whose exclusion needs
+// `:has()` to avoid applying them to elements the original rule excluded.
 function balanced(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -349,13 +349,13 @@ function nativeSelector(selector) {
     }
     const close = balanced(text, at + 4);
     let inner = text.slice(at + 5, close).trim();
+    if (/:has\(/i.test(inner)) return null;
     const wrapped = /^:(?:is|-webkit-any|matches)\(/.exec(inner);
     if (wrapped && balanced(inner, wrapped[0].length - 1) === inner.length - 1)
       inner = inner.slice(wrapped[0].length, -1);
     output +=
       text.slice(index, at) +
       splitTopLevel(inner)
-        .filter(part => !part.includes(':has('))
         .map(part => `:not(${part})`)
         .join('');
     index = close + 1;
@@ -372,8 +372,15 @@ function styles(input) {
       rule.remove();
       return;
     }
-    if (/\[class~=|:not\(\s*(?::is|:-webkit-any|:matches)\(|:not\([^)]*,/.test(rule.selector))
-      rule.selector = nativeSelector(rule.selector);
+    if (/\[class~=|:not\(/.test(rule.selector)) {
+      const selector = nativeSelector(rule.selector);
+      if (selector === null) {
+        console.warn(`removed rule (unsupported :has() exclusion): ${rule.selector}`);
+        rule.remove();
+        return;
+      }
+      rule.selector = selector;
+    }
     rule.selector = rule.selector
       .replace(/:first-child\b/g, '.smart-lynx-first')
       .replace(/:last-child\b/g, '.smart-lynx-last')
