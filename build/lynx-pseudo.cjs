@@ -25,16 +25,27 @@ function rootPseudoRules(selector) {
   return rules;
 }
 
-function rootPseudoDecision(node, evidence, rules) {
+function rootPseudoDecision(node, evidence, rules, isRoot = true, component) {
   const uncertain = evidence.flatMap(({ facts, source }) =>
     [...facts.uncertain].map(expression => ({ source, expression }))
   );
   const matches = name => evidence.filter(({ facts }) => facts.classes.has(name));
+  const couldMatch = (name, localRule) => evidence.some(({ facts }) =>
+    facts.classes.has(name) ||
+    [...facts.prefixes].some(prefix => name.startsWith(prefix)) ||
+    facts.patterns.some(pattern => pattern.test(name)) ||
+    localRule && facts.opaque
+  );
   const styled = [];
+  const applicable = new Set();
   for (const rule of rules) {
     if ((rule.tag && rule.tag !== node.name) ||
-      !rule.attributes.every(name => Object.hasOwn(node.attribs, name)) ||
-      !rule.classes.every(name => matches(name).length)) continue;
+      !rule.attributes.every(name => Object.hasOwn(node.attribs, name))) continue;
+    const localRule = !rule.style || rule.style.split('/', 1)[0] === component;
+    if (!isRoot && rule.classes.every(name => couldMatch(name, localRule)))
+      applicable.add(rule.side);
+    if (!rule.classes.every(name => matches(name).length)) continue;
+    applicable.add(rule.side);
     styled.push({
       selector: rule.selector,
       side: rule.side,
@@ -43,7 +54,7 @@ function rootPseudoDecision(node, evidence, rules) {
     });
   }
   return {
-    sides: uncertain.length ? sides : sides.filter(side => styled.some(rule => rule.side === side)),
+    sides: isRoot && uncertain.length ? sides : sides.filter(side => applicable.has(side)),
     uncertain,
     styled,
   };

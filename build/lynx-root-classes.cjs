@@ -8,7 +8,19 @@ const transparent = new Set(['block', 'template']);
 function classFacts(value, classCalls = new Map()) {
   const classes = new Set();
   const uncertain = new Set();
+  const prefixes = new Set();
+  let opaque = false;
   const add = text => text.split(/\s+/).filter(Boolean).forEach(token => classes.add(token));
+
+  function unknownModifier(base, expression) {
+    prefixes.add(base + '--');
+    uncertain.add(expression.trim());
+  }
+
+  function unknownClass(expression) {
+    opaque = true;
+    uncertain.add(expression.trim());
+  }
 
   function readModifiers(node, base, expression) {
     if (!node || node.kind === ts.SyntaxKind.FalseKeyword || node.kind === ts.SyntaxKind.NullKeyword) return;
@@ -20,12 +32,12 @@ function classFacts(value, classCalls = new Map()) {
       for (const property of node.properties) {
         const name = property.name;
         if (name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name))) add(base + '--' + name.text);
-        else uncertain.add(expression.trim());
+        else unknownModifier(base, expression);
       }
     } else if (ts.isConditionalExpression(node)) {
       readModifiers(node.whenTrue, base, expression);
       readModifiers(node.whenFalse, base, expression);
-    } else uncertain.add(expression.trim());
+    } else unknownModifier(base, expression);
   }
 
   function read(node, expression) {
@@ -45,28 +57,43 @@ function classFacts(value, classCalls = new Map()) {
       classes.add(base);
       readModifiers(node.arguments[1], base, expression);
     } else if (ts.isCallExpression(node) && classCalls.has(node.expression.getText())) {
-      classes.add(classCalls.get(node.expression.getText()));
-      uncertain.add(expression.trim());
+      const base = classCalls.get(node.expression.getText());
+      classes.add(base);
+      unknownModifier(base, expression);
     } else if (node.kind !== ts.SyntaxKind.FalseKeyword && node.kind !== ts.SyntaxKind.NullKeyword)
-      uncertain.add(expression.trim());
+      unknownClass(expression);
   }
 
-  add(value.replace(classValuePattern, ' '));
-  for (const { 0: markup, 1: expression, index: start } of value.matchAll(classValuePattern)) {
-    // An interpolation embedded inside a token can construct a new class.
-    const before = value[start - 1];
-    const after = value[start + markup.length];
-    if ((before && !/\s/.test(before)) || (after && !/\s/.test(after))) {
-      uncertain.add(expression.trim());
+  const expressions = [];
+  const tokens = value.replace(classValuePattern, (_, expression) => {
+    expressions.push(expression);
+    return `\u0000${expressions.length - 1}\u0000`;
+  }).split(/\s+/).filter(Boolean);
+  const patterns = [];
+  for (const token of tokens) {
+    const template = /\u0000(\d+)\u0000/g;
+    const parts = [...token.matchAll(template)];
+    if (!parts.length) {
+      add(token);
+      continue;
+    }
+    const [part] = parts;
+    const expression = expressions[Number(part[1])];
+    if (part[0] !== token) {
+      const pattern = token.split(template).map((piece, i) =>
+        i % 2 ? '.*' : piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      ).join('');
+      patterns.push(new RegExp('^' + pattern + '$'));
+      for (const entry of parts) uncertain.add(expressions[Number(entry[1])].trim());
       continue;
     }
     const source = ts.createSourceFile('class.ts', '(' + expression + ')', ts.ScriptTarget.Latest, true);
     const statement = source.statements[0];
     if (source.parseDiagnostics.length || !statement || !ts.isExpressionStatement(statement))
-      uncertain.add(expression.trim());
+      unknownClass(expression);
     else read(statement.expression, expression);
   }
-  return { classes, uncertain };
+  return { classes, uncertain, prefixes, patterns, opaque };
 }
 
 function templateNodes(markup, includeModules = false) {
@@ -169,11 +196,12 @@ function classBindings(templates, components) {
   return byTarget;
 }
 
-function possibleRootClasses(component, expression, components, bindings) {
+function possibleRootClasses(
+  component, own, components, bindings, isRoot = true
+) {
   const evidence = [];
   const visited = new Set();
-  const own = classFacts(expression);
-  evidence.push({ facts: own, source: 'root class' });
+  evidence.push({ facts: own, source: isRoot ? 'root class' : 'nested class' });
   function receive(target, keys) {
     const targetBindings = bindings.get(target) || [];
     for (const binding of targetBindings) {
@@ -186,7 +214,7 @@ function possibleRootClasses(component, expression, components, bindings) {
       receive(parent, forwarded);
     }
   }
-  const keys = new Set(['class', 'external-classes']);
+  const keys = new Set(isRoot ? ['class', 'external-classes'] : []);
   for (const token of own.classes)
     if (components.get(component)?.external.has(token)) keys.add(token);
   receive(component, keys);

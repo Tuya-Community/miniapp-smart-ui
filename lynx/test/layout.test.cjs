@@ -195,7 +195,7 @@ test('Sidebar pins badges to the intrinsic label box and paints only the left ac
   const text = declarations('sidebar-item', '.smart-sidebar-item__text');
   assert.equal(text['align-self'], 'flex-start');
   assert.equal(declarations('sidebar-item', '.smart-sidebar-item__badge-host').width, '100%');
-  assert.match(read('sidebar-item', 'wxml'), /smart-sidebar-item__badge-host[^>]+><view class="smart-lynx-before"[^>]*\/>\s*<smart-info/);
+  assert.match(read('sidebar-item', 'wxml'), /smart-sidebar-item__badge-host[^>]+>\s*<smart-info/);
   const selected = declarations('sidebar-item', '.smart-sidebar-item--selected');
   assert.equal(selected['border-color'], undefined);
   assert.match(selected['border-left-color'], /sidebar-selected-border-color/);
@@ -227,7 +227,6 @@ test('Root pseudo views follow the selector subject and only allocate the styled
   const rules = rootPseudoRules(selectors);
   const markup = template(
     `<view class="{{ utils.bem('panel', {bordered}) }}"/><view class="wrapper"/>`,
-    new Set(),
     rules
   );
   const doc = parseDocument(markup, { xmlMode: true });

@@ -232,7 +232,7 @@ test('Lynx Popup releases the overlay and content as siblings without a fixed an
 test('Field dynamic input slot receives an empty marker without hiding the native input itself', () => {
   const { parseDocument } = require('htmlparser2');
   const source = fs.readFileSync(path.join(root, 'packages/field/cell-input.wxml'), 'utf8');
-  const output = template(source, new Set(), [], undefined, undefined, new Set(['smart-field__control']));
+  const output = template(source, [], { emptyClasses: new Set(['smart-field__control']) });
   const doc = parseDocument(output, { xmlMode: true, decodeEntities: false });
   const nodes = [];
   const visit = node => { nodes.push(node); (node.children || []).forEach(visit); };
@@ -247,7 +247,7 @@ test('Field native controls select their own visibility instead of relying on ad
   const { parseDocument } = require('htmlparser2');
   for (const name of ['input', 'textarea']) {
     const source = fs.readFileSync(path.join(root, `packages/field/${name}.wxml`), 'utf8');
-    const output = template(source, new Set(), [], undefined, undefined, new Set(['smart-field__control']));
+    const output = template(source, [], { emptyClasses: new Set(['smart-field__control']) });
     const doc = parseDocument(output, { xmlMode: true, decodeEntities: false });
     const node = doc.children.find(child => child.name === name);
     assert.ok(node);

@@ -14,7 +14,7 @@ const { collectEmptyClasses } = require('./lynx-empty.cjs');
 const { SourcePatch } = require('./lynx-source-patch.cjs');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
 const fontWeight = fontWeightRules(RegExp);
-const { hostTags, sides, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
+const { hostTags, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
 const { classFacts, templateClassFacts, externalClassNames, classBindings, possibleRootClasses } = require('./lynx-root-classes.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -88,8 +88,13 @@ function inventory(base = readBaseline().commit) {
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses, audit = () => {}, emptyClasses = new Set(), queryClasses = classFacts) {
-  const possibleClasses = rootClasses || (expression => [{facts: classFacts(expression), source: 'root class'}]);
+function template(input, rules = [], {
+  possibleClasses = (facts, isRoot) => [{ facts, source: isRoot ? 'root class' : 'nested class' }],
+  audit = () => {},
+  component,
+  emptyClasses = new Set(),
+  queryClasses = classFacts,
+} = {}) {
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
   const masked = input.replace(
@@ -166,6 +171,7 @@ function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses,
     const original = node.children.slice();
     const isElement =
       !!node.name && !['wxs', 'import', 'include', 'template', 'block'].includes(node.name);
+    let facts;
     if (isElement) {
       const list = node.attribs['wx:for'];
       const siblings = (parent?.children || []).filter(
@@ -203,7 +209,9 @@ function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses,
         node.attribs['show-scrollbar'] = mask('{{false}}');
       const nativeFieldControl =
         ['input', 'textarea'].includes(node.name) && /bem\('field__control'/.test(cls);
-      if (!nativeFieldControl && emptyClasses.size && [...queryClasses(cls).classes].some(name => emptyClasses.has(name)))
+      const needsEmptyMarker = !nativeFieldControl && emptyClasses.size > 0;
+      if (needsEmptyMarker || hostTags.has(node.name)) facts = queryClasses(cls);
+      if (needsEmptyMarker && [...facts.classes].some(name => emptyClasses.has(name)))
         joinClass(node, `{{(${childrenPresent(original)}) ? '' : 'smart-lynx-empty'}}`);
       if (
         node.name.startsWith('smart-') ||
@@ -265,19 +273,10 @@ function template(input, pseudoClasses = new Set(), rootRules = [], rootClasses,
     if (hostTags.has(node.name)) {
       let ancestor = parent;
       while (ancestor && !hostTags.has(ancestor.name)) ancestor = ancestor.parent;
-      let matched;
-      if (ancestor) {
-        matched = [...pseudoClasses].some(name => {
-          if (attr.includes(name)) return true;
-          const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
-          return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
-        }) ? sides : [];
-      } else {
-        const decision = rootPseudoDecision(node, possibleClasses(attr), rootRules);
-        audit({ tag: node.name, class: attr, ...decision });
-        matched = decision.sides;
-      }
-      for (const kind of matched) {
+      const isRoot = !ancestor;
+      const decision = rootPseudoDecision(node, possibleClasses(facts, isRoot), rules, isRoot, component);
+      if (isRoot) audit({ tag: node.name, class: attr, ...decision });
+      for (const kind of decision.sides) {
         const child = new Element(
           'view',
           { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' },
@@ -879,7 +878,6 @@ async function prepare() {
   // formatting/calendars remain in use, preserving the public date API.
   // No canvas RJS or WXS DOM bridges in the Lynx component graph.
   for (const file of files(staged).filter(f => f.endsWith('.rjs'))) fs.unlinkSync(file);
-  const pseudoClasses = new Set();
   const rootRules = [];
   const emptyClasses = new Set();
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
@@ -890,8 +888,6 @@ async function prepare() {
         if (selector) collectEmptyClasses(selector, emptyClasses);
       }
       if (!/::?(before|after)\b/.test(rule.selector)) return;
-      for (const token of rule.selector.match(/\.[\w-]+/g) || [])
-        pseudoClasses.add(token.slice(1));
       const selector = /\[class~=|:not\(/.test(rule.selector)
         ? nativeSelector(rule.selector)
         : rule.selector;
@@ -924,18 +920,19 @@ async function prepare() {
   const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
   const adapters = adapterFields(fs.readFileSync(path.join(staged, 'lynx-runtime/adapters.ts'), 'utf8'));
   for (const { file, component, markup } of templates) {
-    const output = template(
-      markup, pseudoClasses, rootRules,
-      attr => possibleRootClasses(component, attr, components, bindings),
-      decision => audit.push({component, file, ...decision}),
+    const queryClasses = templateClassFacts(markup, request => {
+      const module = path.resolve(staged, path.dirname(file), request);
+      return module.startsWith(staged + path.sep) && fs.existsSync(module)
+        ? fs.readFileSync(module, 'utf8')
+        : null;
+    });
+    const output = template(markup, rootRules, {
+      possibleClasses: (facts, isRoot) => possibleRootClasses(component, facts, components, bindings, isRoot),
+      audit: decision => audit.push({ component, file, ...decision }),
+      component,
       emptyClasses,
-      templateClassFacts(markup, request => {
-        const module = path.resolve(staged, path.dirname(file), request);
-        return module.startsWith(staged + path.sep) && fs.existsSync(module)
-          ? fs.readFileSync(module, 'utf8')
-          : null;
-      })
-    );
+      queryClasses,
+    });
     const definition = components.get(component)?.definition;
     if (definition) verifyTemplateContract(file, output, definition, shared, adapters);
     write(path.join(staged, file), output);
