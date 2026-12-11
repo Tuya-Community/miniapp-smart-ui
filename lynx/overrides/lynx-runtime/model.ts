@@ -1,4 +1,4 @@
-import { isPath, paintSvg, pathSvg, resolveColor } from './icon-visual';
+import { escapeXml, paintSvg, resolveColor, svgSource } from './icon-visual';
 
 export { resolveColor };
 
@@ -118,7 +118,6 @@ export function pickerEdges(vars: Record<string, string>, datetime: boolean) {
 }
 
 export function pickerRows(data: any) {
-  const itemHeight = Math.max(1, data.itemHeight || 44);
   const visible = Math.max(1, data.visibleItemCount || 5);
   const count = data.options.length;
   const center = Math.round(data.animationIndex || 0);
@@ -129,8 +128,6 @@ export function pickerRows(data: any) {
     text: any;
     disabled: boolean;
     selected: boolean;
-    top: number;
-    opacity: number;
   }> = [];
   Array.from({ length: half * 2 + 1 }, (_, i) => i - half).forEach(offset => {
     const virtual = center + offset;
@@ -148,36 +145,13 @@ export function pickerRows(data: any) {
       text: label ?? '',
       disabled: !!option?.disabled,
       selected: index === data.currentIndex,
-      top: (virtual - (data.animationIndex || 0) + (visible - 1) / 2) * itemHeight,
-      opacity: Math.max(
-        0,
-        1 - 2 * Math.abs(virtual - (data.animationIndex || 0)) / visible
-      ),
     });
   });
   return rows;
 }
 
-export function xml(value: unknown) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 export function svgUri(svg: string) {
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
-}
-
-export function svgSource(uri: string) {
-  if (!uri?.startsWith('data:image/svg+xml,')) return '';
-  try {
-    const body = decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
-    return body.match(/<svg\b[\s\S]*<\/svg>/)?.[0] || '';
-  } catch {
-    return '';
-  }
 }
 
 export function nativeHsl(input: string) {
@@ -209,31 +183,12 @@ export function thumbPattern(template: string, value: number, options: any) {
   return nativeHsl(String(template).replace(/\{\{\s*text\s*\}\}|\$?value/g, String(scaled)));
 }
 
-export function iconSource(name: string, color: string) {
-  if (!name) return '';
-  if (name.startsWith('data:image/svg+xml')) {
-    const comma = name.indexOf(',');
-    if (name.slice(0, comma).includes(';base64')) return name;
-    let svg: string;
-    try {
-      svg = decodeURIComponent(name.slice(comma + 1));
-    } catch {
-      return '';
-    }
-    return svgUri(paintSvg(svg, color));
-  }
-  if (isPath(name)) return svgUri(pathSvg(name, color));
-  // Same rule as the WebView icon template: only a name containing `/` is an
-  // image. Unknown icon names render nothing instead of loading as a URL.
-  return name.includes('/') ? name : '';
-}
-
 // Native tint applies to bitmaps. SVG XML keeps its separate rendering path;
 // remote/base64 SVG must not be passed to native bitmap tinting.
 export function imageVisual(src: string, tint: string) {
   const svg = svgSource(src);
   if (svg) {
-    return { svg: tint ? svgSource(iconSource(src, tint)) : svg, tint: '' };
+    return { svg: tint ? paintSvg(svg, tint) : svg, tint: '' };
   }
   if (!src || !tint || /^data:image\/svg\+xml/i.test(src) || /\.svg(?:[?#]|$)/i.test(src)) {
     // Remote/base64 SVG remains an ordinary Image. It needs SVG XML (or a
@@ -278,7 +233,7 @@ export function circleSvg(data: any) {
     ? `<defs><linearGradient id="fill" gradientUnits="userSpaceOnUse" x1="0" x2="${width}" y1="0" y2="0">${stops
         .map(
           ([at, color]) =>
-            `<stop offset="${xml(at.includes('%') ? at : at + '%')}" stop-color="${xml(color)}"/>`
+            `<stop offset="${escapeXml(at.includes('%') ? at : at + '%')}" stop-color="${escapeXml(color)}"/>`
         )
         .join('')}</linearGradient></defs>`
     : '';
@@ -286,12 +241,12 @@ export function circleSvg(data: any) {
   return svgUri(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width}" viewBox="0 0 ${width} ${width}">${defs}<path d="${arc(
       1
-    )}${basic ? 'Z' : ''}" fill="${xml(!data.maskColor || data.maskColor === 'transparent' ? 'none' : data.maskColor)}" stroke="${xml(
+    )}${basic ? 'Z' : ''}" fill="${escapeXml(!data.maskColor || data.maskColor === 'transparent' ? 'none' : data.maskColor)}" stroke="${escapeXml(
       data.trackColor
     )}" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>${
       percent > 0
         ? `<path d="${arc(percent)}" fill="none" stroke="${
-            stops.length ? 'url(#fill)' : xml(data.fillColor)
+            stops.length ? 'url(#fill)' : escapeXml(data.fillColor)
           }" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>`
         : ''
     }</svg>`

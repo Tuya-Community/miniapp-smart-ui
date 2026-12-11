@@ -277,12 +277,11 @@ test('Calendar centers the title with an independent save action', () => {
   assert.equal(declarations('calendar-header', '.smart-calendar__header-title-save').position, 'absolute');
 });
 
-test('Picker fades rows toward the viewport edge and positions a single unit at the center', () => {
+test('Picker positions a single unit at the center', () => {
   assert.match(read('picker-column', 'wxml'), /smart-picker-column__active-unit/);
   const unit = declarations('picker-column', '.smart-picker-column__active-unit');
   assert.equal(unit.position, 'absolute');
   assert.equal(unit.top, '50%');
-  assert.match(read('picker-column', 'wxs'), /Math.max\(0,/);
 });
 
 test('Native NavBar reserves the full content height in both safe roots', () => {

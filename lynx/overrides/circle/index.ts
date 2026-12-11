@@ -1,6 +1,7 @@
 import { SmartComponent } from '../common/component';
 import { themeVars } from '../lynx-runtime/palette';
-import { circleSvg, resolveColor, svgSource } from '../lynx-runtime/model';
+import { circleSvg, resolveColor } from '../lynx-runtime/model';
+import { svgSource } from '../lynx-runtime/icon-visual';
 
 SmartComponent({
   props: {

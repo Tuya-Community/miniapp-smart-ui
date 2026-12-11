@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule, model, adapterRuntime } = require('./helpers.cjs');
+const { sourceModule, adapterRuntime } = require('./helpers.cjs');
 function component(options, data = {}) {
   const instance = {
     data,
@@ -176,14 +176,18 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
     options: ['A', 'B', 'C'], itemHeight: 44, visibleItemCount: 5,
     valueKey: 'text', currentIndex: 0, animationIndex: 0, loop: true,
   });
-  for (const position of [-6.8, -0.6, 0, 2.7, 30.2]) {
+  for (const [position, first, offset] of [
+    [-6.8, -11, -96.8],
+    [-0.6, -5, -105.6],
+    [0, -4, -88],
+    [2.7, -1, -74.8],
+    [30.2, 26, -96.8],
+  ]) {
     comp.refreshLynxRows({ animationIndex: position });
-    const expected = model.pickerRows(comp.data);
-    assert.deepEqual(Array.from(comp.data.lynxRows, r => r.virtual), Array.from(expected, r => r.virtual));
-    comp.data.lynxRows.forEach((row, i) => {
-      assert.ok(Math.abs(comp.data.lynxOffset + i * 44 - expected[i].top) < 1e-9);
-      assert.equal(row.text, expected[i].text);
-    });
+    assert.deepEqual(Array.from(comp.data.lynxRows, row => row.virtual),
+      Array.from({ length: 9 }, (_, i) => first + i));
+    assert.ok(Math.abs(comp.data.lynxOffset - offset) < 1e-9);
+    assert.equal(comp.data.lynxRows[0].text, ['A', 'B', 'C'][((first % 3) + 3) % 3]);
   }
   comp.data.fontStyle = 'color: red; font-weight: 400';
   comp.data.activeStyle = 'color: blue; font-weight: 600';

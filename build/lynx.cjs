@@ -409,8 +409,6 @@ function styles(input) {
         /^border-image-/.test(d.prop) &&
         rule.selector.includes('smart-datetime-picker-hairline')
       ) {
-        if (d.prop === 'border-image-source')
-          rule.append({ prop: '--smart-lynx-picker-edge-image', value: d.value });
         d.remove();
       }
       if (

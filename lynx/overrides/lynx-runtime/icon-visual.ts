@@ -50,8 +50,8 @@ function isPath(name: string) {
   return pathStart.test(name);
 }
 
-function escapeXml(value: string) {
-  return value
+function escapeXml(value: unknown) {
+  return ('' + value)
     .split('&')
     .join('&amp;')
     .split('"')
@@ -94,6 +94,22 @@ function paintSvg(svg: string, color: string) {
     .join(paint);
 }
 
+function decodeSvg(encoded: string) {
+  if (encoded.replace(utf8Escape, '').indexOf('%') !== -1) return null;
+  return decodeURIComponent(encoded);
+}
+
+function svgMarkup(body: string) {
+  const start = body.indexOf('<svg');
+  const end = body.lastIndexOf('</svg>');
+  return start >= 0 && end > start ? body.slice(start, end + 6) : '';
+}
+
+function svgSource(uri: string) {
+  const prefix = svgUriPrefix + ',';
+  return uri && uri.indexOf(prefix) === 0 ? svgMarkup(decodeSvg(uri.slice(prefix.length)) || '') : '';
+}
+
 function iconVisual(name: string, color: string) {
   let svg = '';
   let src = '';
@@ -101,17 +117,15 @@ function iconVisual(name: string, color: string) {
     const comma = name.indexOf(',');
     if (name.slice(0, comma).indexOf(';base64') !== -1) src = name;
     else {
-      const encoded = name.slice(comma + 1);
-      if (encoded.replace(utf8Escape, '').indexOf('%') !== -1) return { svg: svg, src: src };
-      const painted = paintSvg(decodeURIComponent(encoded), color);
-      const start = painted.indexOf('<svg');
-      const end = painted.lastIndexOf('</svg>');
-      if (start >= 0 && end > start) svg = painted.slice(start, end + 6);
-      else src = svgUriPrefix + ',' + encodeURIComponent(painted);
+      const decoded = decodeSvg(name.slice(comma + 1));
+      if (decoded === null) return { svg: svg, src: src };
+      const painted = paintSvg(decoded, color);
+      svg = svgMarkup(painted);
+      if (!svg) src = svgUriPrefix + ',' + encodeURIComponent(painted);
     }
   } else if (isPath(name)) svg = pathSvg(name, color);
   else if (name.indexOf('/') !== -1) src = name;
   return { svg: svg, src: src };
 }
 
-export { iconColorInput, iconVisual, isPath, paintSvg, pathSvg, resolveColor };
+export { escapeXml, iconColorInput, iconVisual, paintSvg, resolveColor, svgSource };
