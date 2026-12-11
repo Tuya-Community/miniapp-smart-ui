@@ -275,9 +275,12 @@ function template(input, rules = [], {
       const decision = rootPseudoDecision(node, possibleClasses(facts, isRoot), rules, isRoot, component);
       if (isRoot) audit({ tag: node.name, class: attr, ...decision });
       for (const kind of decision.sides) {
+        const attrs = { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' };
+        const guard = decision.guards[kind];
+        if (guard) attrs['wx:if'] = mask('{{' + guard + '}}');
         const child = new Element(
           'view',
-          { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' },
+          attrs,
           []
         );
         child.parent = node;
@@ -620,8 +623,11 @@ async function prepare(styleCache = createStyleCache(styles)) {
       const selector = /\[class~=|:not\(/.test(rule.selector)
         ? nativeSelector(rule.selector)
         : rule.selector;
+      const hidden = rule.parent.type === 'root' &&
+        rule.nodes.length === 1 &&
+        rule.nodes[0].prop === 'display' && rule.nodes[0].value === 'none' && !rule.nodes[0].important;
       if (selector) rootRules.push(...rootPseudoRules(selector).map(entry => ({
-        ...entry, style: path.relative(staged, file),
+        ...entry, hidden, style: path.relative(staged, file),
       })));
     });
   }

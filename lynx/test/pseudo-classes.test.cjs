@@ -118,3 +118,15 @@ test('a fixed class followed by a ternary can emit a separate decoration class',
   const rules = rootPseudoRules('.decoration::after, .other::before');
   assert.deepEqual(rootPseudoDecision(root, evidence, rules).sides, ['after']);
 });
+
+test('a forwarded decoration keeps the side mounted independently of the local modifier', () => {
+  const binding = classBindings([
+    { component: 'outer', file: 'outer/index.wxml', markup: '<middle class="external-marker"/>' },
+    { component: 'middle', file: 'middle/index.wxml', markup: '<leaf/>' },
+  ], components);
+  const facts = possibleRootClasses('leaf', classFacts("{{ utils.bem('widget', { required }) }}"), components, binding);
+  const rules = rootPseudoRules('.smart-widget--required::before, .external-marker::before');
+  const result = rootPseudoDecision(root, facts, rules);
+  assert.deepEqual(result.sides, ['before']);
+  assert.deepEqual(result.guards, {});
+});

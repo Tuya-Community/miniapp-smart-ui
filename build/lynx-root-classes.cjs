@@ -6,6 +6,16 @@ const classValuePattern = /\{\{([\s\S]*?)\}\}/g;
 const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const transparent = new Set(['block', 'template']);
 
+function isBooleanCondition(node) {
+  if (ts.isIdentifier(node)) return true;
+  if (ts.isParenthesizedExpression(node)) return isBooleanCondition(node.expression);
+  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken)
+    return isBooleanCondition(node.operand);
+  return ts.isBinaryExpression(node) &&
+    [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(node.operatorToken.kind) &&
+    isBooleanCondition(node.left) && isBooleanCondition(node.right);
+}
+
 function parseClassExpression(expression) {
   const source = ts.createSourceFile('class.ts', '(' + expression + ')', ts.ScriptTarget.Latest, true);
   const statement = source.statements[0];
@@ -29,8 +39,19 @@ function classFacts(value, classCalls = new Map()) {
   const uncertain = new Set();
   const prefixes = new Set();
   const patterns = [];
+  const conditions = new Map();
+  const unconditional = new Set();
   let opaque = false;
-  const add = text => text.split(/\s+/).filter(Boolean).forEach(token => classes.add(token));
+  function add(text, condition) {
+    for (const token of text.split(/\s+/).filter(Boolean)) {
+      classes.add(token);
+      if (condition) {
+        const predicates = conditions.get(token) || new Set();
+        predicates.add(condition);
+        conditions.set(token, predicates);
+      } else unconditional.add(token);
+    }
+  }
 
   function unknownModifier(base, expression) {
     prefixes.add(base + '--');
@@ -42,17 +63,23 @@ function classFacts(value, classCalls = new Map()) {
     uncertain.add(expression.trim());
   }
 
-  function readModifiers(node, base, expression) {
+  function readModifiers(node, base, expression, direct) {
     if (!node || node.kind === ts.SyntaxKind.FalseKeyword || node.kind === ts.SyntaxKind.NullKeyword) return;
-    if (ts.isParenthesizedExpression(node)) readModifiers(node.expression, base, expression);
+    if (ts.isParenthesizedExpression(node)) readModifiers(node.expression, base, expression, direct);
     else if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) add(base + '--' + node.text);
     else if (ts.isArrayLiteralExpression(node))
-      node.elements.forEach(item => readModifiers(item, base, expression));
+      node.elements.forEach(item => readModifiers(item, base, expression, direct));
     else if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
         const name = property.name;
-        if (name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name))) add(base + '--' + name.text);
-        else unknownModifier(base, expression);
+        if (!name || !ts.isIdentifier(name) && !ts.isStringLiteralLike(name)) {
+          unknownModifier(base, expression);
+          continue;
+        }
+        const predicate = ts.isShorthandPropertyAssignment(property) ? name :
+          ts.isPropertyAssignment(property) ? property.initializer : undefined;
+        add(base + '--' + name.text, direct && predicate && isBooleanCondition(predicate)
+          ? predicate.getText() : undefined);
       }
     } else if (ts.isConditionalExpression(node)) {
       readModifiers(node.whenTrue, base, expression);
@@ -66,8 +93,8 @@ function classFacts(value, classCalls = new Map()) {
     uncertain.add(expression.trim());
   }
 
-  function read(node, expression) {
-    if (ts.isParenthesizedExpression(node)) read(node.expression, expression);
+  function read(node, expression, direct = false) {
+    if (ts.isParenthesizedExpression(node)) read(node.expression, expression, direct);
     else if (ts.isStringLiteralLike(node)) add(node.text);
     else if (ts.isTemplateExpression(node)) {
       const pieces = [node.head.text, ...node.templateSpans.flatMap(span => [null, span.literal.text])];
@@ -85,11 +112,11 @@ function classFacts(value, classCalls = new Map()) {
     } else if (ts.isCallExpression(node) && /^(?:\w+\.)?bem$/.test(node.expression.getText()) &&
       node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
       const base = 'smart-' + node.arguments[0].text;
-      classes.add(base);
-      readModifiers(node.arguments[1], base, expression);
+      add(base);
+      readModifiers(node.arguments[1], base, expression, direct);
     } else if (ts.isCallExpression(node) && classCalls.has(node.expression.getText())) {
       const base = classCalls.get(node.expression.getText());
-      classes.add(base);
+      add(base);
       unknownModifier(base, expression);
     } else if (node.kind !== ts.SyntaxKind.FalseKeyword && node.kind !== ts.SyntaxKind.NullKeyword)
       unknownClass(expression);
@@ -126,10 +153,10 @@ function classFacts(value, classCalls = new Map()) {
       continue;
     }
     const node = parseClassExpression(expression);
-    if (node) read(node, expression);
+    if (node) read(node, expression, true);
     else unknownClass(expression);
   }
-  return { classes, uncertain, prefixes, patterns, opaque };
+  return { classes, uncertain, prefixes, patterns, opaque, conditions, unconditional };
 }
 
 function templateNodes(markup, includeModules = false) {
@@ -207,9 +234,17 @@ function externalClassNames(script, config) {
 }
 
 function couldProduceClass(facts, name) {
-  return facts.classes.has(name) ||
-    [...facts.prefixes].some(prefix => name.startsWith(prefix)) ||
+  return facts.classes.has(name) || matchesClassPattern(facts, name);
+}
+
+function matchesClassPattern(facts, name) {
+  return [...facts.prefixes].some(prefix => name.startsWith(prefix)) ||
     facts.patterns.some(pattern => pattern.test(name));
+}
+
+function classConditions(facts, name) {
+  if (!facts.unconditional.has(name) && !matchesClassPattern(facts, name))
+    return facts.conditions.get(name);
 }
 
 function classBindings(templates, components) {
@@ -260,4 +295,4 @@ function possibleRootClasses(
   return evidence;
 }
 
-module.exports = { classFacts, couldProduceClass, templateClassFacts, externalClassNames, classBindings, possibleRootClasses };
+module.exports = { classFacts, classConditions, couldProduceClass, templateClassFacts, externalClassNames, classBindings, possibleRootClasses };

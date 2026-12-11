@@ -107,13 +107,13 @@ afterEach(() => {
 test.each([
   ['action-sheet', '.smart-action-sheet__description', ['after']],
   ['button', '.smart-button', ['before', 'after']],
-  ['cell', '.smart-cell', ['before', 'after']],
+  ['cell', '.smart-cell', ['after']],
   ['cell-group', '.smart-cell-group', ['after']],
   ['collapse', '.smart-collapse', ['after']],
   ['collapse-item', '.smart-collapse-item', ['after']],
   ['dialog', '.smart-dialog__footer', ['after']],
   ['divider', '.smart-divider', ['before', 'after']],
-  ['field', '.smart-field', ['after']],
+  ['field', '.smart-field', []],
   ['grid', '.smart-grid', ['after']],
   ['nav-bar', '.smart-nav-bar', ['after']],
   ['sidebar-item', '.smart-sidebar-item', ['after']],
@@ -145,6 +145,31 @@ test.each([
     ['before', 'after'].filter(side => node.attribs?.class?.includes('smart-lynx-' + side))
   );
   expect(sides).toEqual(expected);
+});
+
+test('Lynx Cell mounts the required decoration as the property changes', async () => {
+  const cell = mount('cell', { title: 'Name' });
+  const before = () => cell.querySelectorAll('.smart-lynx-before').length;
+  expect(before()).toBe(0);
+  cell.setData({ required: true });
+  await simulate.sleep(10);
+  expect(before()).toBe(1);
+  cell.setData({ required: false });
+  await simulate.sleep(10);
+  expect(before()).toBe(0);
+});
+
+test('Lynx Field mounts the optional hairline as border changes', async () => {
+  const field = mount('field', { value: 'Sample' });
+  const after = () => Array.from(field.querySelector('.smart-field').dom.children)
+    .filter(node => node.className.includes('smart-lynx-after')).length;
+  expect(after()).toBe(0);
+  field.setData({ border: true });
+  await simulate.sleep(10);
+  expect(after()).toBe(1);
+  field.setData({ border: false });
+  await simulate.sleep(10);
+  expect(after()).toBe(0);
 });
 
 test('Lynx Cell renders zero and label in real text nodes', async () => {
