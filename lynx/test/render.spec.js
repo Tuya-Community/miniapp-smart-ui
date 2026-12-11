@@ -329,16 +329,18 @@ test('Charging Battery draws its bolt on a native SVG surface', async () => {
   expect(bolt.dom.getAttribute('style') || '').not.toContain('background-image');
 });
 
-test('Cell arrow keeps the WebView color and Collapse rotates it when expanded', async () => {
+test('Collapse draws a downward arrow when closed and an upward arrow when expanded', async () => {
   const comp = mount('collapse-item', { title: 'Title', disabled: false });
   await simulate.sleep(10);
   const arrow = () =>
     comp.querySelector('.smart-collapse-item__title').querySelector('.smart-cell__right-icon-wrap');
   expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('rgba(0, 0, 0, 0.2)');
-  expect(arrow().data.customStyle).toContain('rotate(90deg)');
+  expect(arrow().data.name).toBe(require('@tuya-miniapp/icons/dist/svg/Down').default);
   comp.setData({ expanded: true });
   await simulate.sleep(10);
-  expect(arrow().data.customStyle).toContain('rotate(-90deg)');
+  expect(arrow().data.name).toBe(require('@tuya-miniapp/icons/dist/svg/Up').default);
+  const css = fs.readFileSync(path.join(__dirname, '../dist/collapse-item/index.css'), 'utf8');
+  expect(css).not.toMatch(/transform:\s*rotate\(/);
   comp.setData({ disabled: true });
   await simulate.sleep(10);
   expect(decodeURIComponent(arrow().data.lynxIconSrc)).toContain('#c8c9cc');

@@ -814,9 +814,8 @@ async function prepare() {
       '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n  <smart-icon'
     )
   );
-  // Lynx Icon paints an SVG with an explicit color and cannot inherit it from
-  // the wrapper, nor match the Collapse rotation selectors across the Cell
-  // boundary. Pass the WebView arrow color and rotation to the Cell's icon.
+  // Lynx SVG icons need an explicit color. Collapse picks the directional
+  // glyph directly because CSS rotation can also apply on the Cell wrapper.
   const declared = async (rel, selector, prop) => {
     const file = path.join(staged, rel);
     let value;
@@ -840,21 +839,22 @@ async function prepare() {
   change('cell/index.ts', s =>
     s.replace(
       '  props: {',
-      '  props: {\n    lynxRightIconColor: String,\n    lynxRightIconStyle: String,'
+      '  props: {\n    lynxRightIconColor: String,'
     )
   );
   change('cell/index.wxml', s =>
     s.replace(
       'custom-class="smart-cell__right-icon"',
-      `custom-class="smart-cell__right-icon"\n    color="{{ lynxRightIconColor || '${rightIconColor}' }}"\n    custom-style="{{ lynxRightIconStyle }}"`
+      `custom-class="smart-cell__right-icon"\n    color="{{ lynxRightIconColor || '${rightIconColor}' }}"`
     )
   );
   change('collapse-item/index.wxml', s =>
     s.replace(
       'right-icon-class="smart-cell__right-icon"',
-      `right-icon-class="smart-cell__right-icon"\n    lynx-right-icon-color="{{ disabled ? '${disabledArrowColor}' : '' }}"\n    lynx-right-icon-style="transform: rotate({{ expanded ? -90 : 90 }}deg);"`
+      `right-icon-class="smart-cell__right-icon"\n    arrow-direction="{{ expanded ? 'up' : 'down' }}"\n    lynx-right-icon-color="{{ disabled ? '${disabledArrowColor}' : '' }}"`
     )
   );
+  change('collapse-item/index.less', s => s.replace(/^ +transform: rotate\(-?90deg\);\n/gm, ''));
   change(
     'cell/index.less',
     s =>
