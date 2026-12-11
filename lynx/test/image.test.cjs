@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule, model } = require('./helpers.cjs');
+const { adapterRuntime, model } = require('./helpers.cjs');
 
 function image(tintColor, providers = []) {
   let listener;
@@ -15,25 +15,7 @@ function image(tintColor, providers = []) {
       listener = null;
     },
   };
-  const palette = sourceModule(
-    'lynx-runtime/palette.ts',
-    { './palettes': { palettes: {} } },
-    {
-      ty: host,
-      Behavior: value => value,
-    }
-  );
-  const { adapt } = sourceModule(
-    'lynx-runtime/adapters.ts',
-    {
-      './model': model,
-      './tracks': {},
-      './normal-slider': {},
-      './palette': palette,
-      '../common/utils': {},
-    },
-    { ty: host }
-  );
+  const { adapt } = adapterRuntime({ globals: { ty: host } });
   const options = adapt('image', {
     props: {
       src: { type: String },

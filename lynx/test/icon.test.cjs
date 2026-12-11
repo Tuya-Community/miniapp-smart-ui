@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule, model } = require('./helpers.cjs');
+const { adapterRuntime, sourceModule } = require('./helpers.cjs');
 
 function icon(data) {
   let themeListener;
@@ -13,16 +13,7 @@ function icon(data) {
       themeListener = undefined;
     },
   };
-  const palette = sourceModule('lynx-runtime/palette.ts', {
-    './palettes': { palettes: {} },
-  }, { ty: host, Behavior: value => value });
-  const { adapt } = sourceModule('lynx-runtime/adapters.ts', {
-    './model': model,
-    './palette': palette,
-    './tracks': {},
-    './normal-slider': {},
-    '../common/utils': {},
-  }, { ty: host });
+  const { adapt } = adapterRuntime({ globals: { ty: host } });
   const options = adapt('icon', {
     props: { name: String, color: String, customStyle: String },
     methods: {},

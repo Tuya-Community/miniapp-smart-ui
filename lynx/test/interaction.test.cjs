@@ -1,12 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule, model } = require('./helpers.cjs');
-const normal = sourceModule('lynx-runtime/normal-slider.ts', {
-  './model': model,
-  '../common/utils': {
-    getRect: () => Promise.resolve({ left: 0, top: 0, width: 100, height: 100 }),
-  },
-});
+const { sourceModule, model, adapterRuntime } = require('./helpers.cjs');
 function component(options, data = {}) {
   const instance = {
     data,
@@ -27,21 +21,8 @@ const event = (x, y = 0, id = 1) => ({
   touches: [{ identifier: id, clientX: x, clientY: y }],
   currentTarget: { dataset: {} },
 });
-function adapters(getRect = () => Promise.resolve({ left: 0, top: 0, width: 100, height: 100 })) {
-  return sourceModule(
-    'lynx-runtime/adapters.ts',
-    {
-      './model': model,
-      './tracks': {},
-      './normal-slider': normal,
-      './palette': { themeVars: () => ({}), paletteConsumer() {}, configProvider() {} },
-      '../common/utils': { getRect },
-    },
-    { wx: { onThemeChange() {}, offThemeChange() {} } }
-  );
-}
 function slider(getRect) {
-  const options = adapters(getRect).adapt('slider', {
+  const options = adapterRuntime({ getRect }).adapt('slider', {
     props: {},
     methods: {
       calcOffset() {
@@ -113,7 +94,7 @@ test('slider has no ghost updates after detach and no NaN for zero-width track',
   assert.equal(comp.events.filter(e => e[0] === 'change').length, 0);
 });
 test('picker preserves disabled options and change payload on drag and cancel', () => {
-  const options = adapters().adapt('picker-column', {
+  const options = adapterRuntime().adapt('picker-column', {
     props: {},
     methods: {
       updateCurrentIndex() {},
@@ -154,7 +135,7 @@ test('picker preserves disabled options and change payload on drag and cancel', 
 });
 test('Picker mounts without measuring its explicitly sized columns', () => {
   let measurements = 0;
-  const options = adapters(() => { measurements++; return new Promise(() => {}); }).adapt('picker', {
+  const options = adapterRuntime({ getRect: () => { measurements++; return new Promise(() => {}); } }).adapt('picker', {
     props: {},
     methods: {},
   });
@@ -164,7 +145,7 @@ test('Picker mounts without measuring its explicitly sized columns', () => {
 });
 
 test('small picker moves use one position update and retain the same visible row window', () => {
-  const options = adapters().adapt('picker-column', {
+  const options = adapterRuntime().adapt('picker-column', {
     props: {}, methods: { animationStart() {}, animationEnd() {}, vibrateShort() {} },
   });
   const comp = component(options, {
@@ -189,7 +170,7 @@ test('small picker moves use one position update and retain the same visible row
   assert.equal(updates.length, count, 'detached picker must not paint');
 });
 test('picker window changes, cyclic positions and theme/style invalidation preserve row geometry', async () => {
-  const options = adapters().adapt('picker-column', { props: {}, methods: {} });
+  const options = adapterRuntime().adapt('picker-column', { props: {}, methods: {} });
   const comp = component(options, {
     options: ['A', 'B', 'C'], itemHeight: 44, visibleItemCount: 5,
     valueKey: 'text', currentIndex: 0, animationIndex: 0, loop: true,
@@ -222,8 +203,9 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
   assert.equal(comp.data.lynxOffset, 0);
 });
 test('normal slider preserves change/end contracts, reverse and fractional steps', async () => {
-  const options = { props: { value: Number, disable: Boolean }, methods: {} };
-  normal.normalSlider(options);
+  const options = adapterRuntime().adapt('normal-slider', {
+    props: { value: Number, disable: Boolean }, methods: {},
+  });
   assert.equal(options.props.disable, Boolean);
   const comp = component(options, {
     min: 10,
