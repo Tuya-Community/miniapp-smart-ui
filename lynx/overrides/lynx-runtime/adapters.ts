@@ -15,6 +15,7 @@ import {
 import { iconColorInput } from './icon-visual';
 import { batchRefresh, setChangedData, subscribeHostTheme } from './refresh';
 import { themeVars, paletteConsumer, configProvider } from './palette';
+import { popupBottomInset, subscribePopupResize } from './popup-insets';
 import { normalSlider } from './normal-slider';
 import { measureTracks } from './tracks';
 import { getRect } from '../common/utils';
@@ -493,28 +494,18 @@ function bottomSheet(options: Options) {
 function popup(options: Options) {
   options.data = { ...options.data, lynxSafeBottomOffset: 16 };
   options.methods.refreshLynxPopupInsets = function (this: any) {
-    const host = typeof ty !== 'undefined' ? ty : wx;
-    const info = host.getSystemInfoSync?.() || {};
-    // The safe-area bottom is screen-relative, including when the page starts below the navigation bar.
-    const height = Number(info.screenHeight ?? info.windowHeight);
-    const safeBottom = Number(info.safeArea?.bottom ?? NaN);
-    const inset =
-      Number.isFinite(height) && Number.isFinite(safeBottom) ? Math.max(0, height - safeBottom) : 0;
     const minimum = Number(this.data.safeAreaInsetBottomMin) || 0;
-    this.setData({ lynxSafeBottomOffset: Math.max(inset + 16, minimum) });
+    setChangedData(this, { lynxSafeBottomOffset: Math.max(popupBottomInset() + 16, minimum) });
   };
   // `show` belongs to the transition Behavior. Do not shadow its observer.
   observe(options, ['safeAreaInsetBottom', 'safeAreaInsetBottomMin'], 'refreshLynxPopupInsets');
   hook(options, 'created', function (this: any) {
-    const host = typeof ty !== 'undefined' ? ty : wx;
-    this._lynxPopupResize = () => this.refreshLynxPopupInsets();
-    host.onWindowResize?.(this._lynxPopupResize);
+    this._unsubscribeLynxPopupResize = subscribePopupResize(() => this.refreshLynxPopupInsets());
     this.refreshLynxPopupInsets();
   });
   hook(options, 'destroyed', function (this: any) {
-    const host = typeof ty !== 'undefined' ? ty : wx;
-    if (this._lynxPopupResize) host.offWindowResize?.(this._lynxPopupResize);
-    this._lynxPopupResize = null;
+    this._unsubscribeLynxPopupResize?.();
+    this._unsubscribeLynxPopupResize = null;
   });
 }
 

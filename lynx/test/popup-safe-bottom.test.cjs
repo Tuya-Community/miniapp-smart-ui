@@ -39,14 +39,16 @@ function popupCss(data) {
     ...data,
   });
 }
-function create(info, props = {}) {
+function create(info, props = {}, { canUnsubscribe = true } = {}) {
   let system = info;
   const resize = new Set();
+  let reads = 0;
+  let registrations = 0;
   const host = {
-    getSystemInfoSync: () => system,
-    onWindowResize: fn => resize.add(fn),
-    offWindowResize: fn => resize.delete(fn),
+    getSystemInfoSync() { reads++; return system; },
+    onWindowResize(fn) { registrations++; resize.add(fn); },
   };
+  if (canUnsubscribe) host.offWindowResize = fn => resize.delete(fn);
   const adapters = sourceModule(
     'lynx-runtime/adapters.ts',
     {
@@ -63,24 +65,33 @@ function create(info, props = {}) {
     data: {},
     methods: {},
   });
-  const comp = {
-    data: {
-      ...options.data,
-      show: true,
-      safeAreaInsetBottom: true,
-      safeAreaInsetBottomMin: 0,
-      ...props,
-    },
-    setData(value) {
-      Object.assign(this.data, value);
-    },
-  };
-  for (const [key, fn] of Object.entries(options.methods)) comp[key] = fn.bind(comp);
-  options.created?.call(comp);
+  function mount(properties = {}) {
+    const comp = {
+      data: {
+        ...options.data,
+        show: true,
+        safeAreaInsetBottom: true,
+        safeAreaInsetBottomMin: 0,
+        ...properties,
+      },
+      writes: [],
+      setData(value) {
+        this.writes.push(value);
+        Object.assign(this.data, value);
+      },
+    };
+    for (const [key, fn] of Object.entries(options.methods)) comp[key] = fn.bind(comp);
+    options.created?.call(comp);
+    return comp;
+  }
+  const comp = mount(props);
   return {
     comp,
     options,
     resize,
+    mount,
+    reads: () => reads,
+    registrations: () => registrations,
     setInfo(value) {
       system = value;
     },
@@ -124,16 +135,45 @@ test('bottom Popup respects an explicit minimum and the safety switch', () => {
   assert.match(popupCss(comp.data), /margin-bottom:80px(?:;|$)/);
   assert.doesNotMatch(popupCss({ ...comp.data, safeAreaInsetBottom: false }), /margin-bottom/);
 });
-test('resize and inset property changes refresh the gap, unsubscribe on detach', () => {
-  const x = create({ screenHeight: 852, safeArea: { bottom: 818 } });
-  x.update({ screenHeight: 393, useableWindowHeight: 393, safeArea: { bottom: 372 } });
-  assert.match(popupCss(x.comp.data), /margin-bottom:37px(?:;|$)/);
-  x.setInfo({ screenHeight: 852, safeArea: { bottom: 818 } });
-  x.options.props.safeAreaInsetBottom.observer.call(x.comp, true);
-  assert.match(popupCss(x.comp.data), /margin-bottom:50px(?:;|$)/);
+test('Popup resize reads once and writes only when each instance needs an updated inset', () => {
+  const portrait = { screenHeight: 852, safeArea: { bottom: 818 } };
+  const landscape = { screenHeight: 393, useableWindowHeight: 393, safeArea: { bottom: 372 } };
+  const x = create(portrait);
+  const hidden = x.mount({ show: false, safeAreaInsetBottomMin: 80 });
+  assert.equal(x.reads(), 1);
   assert.equal(x.resize.size, 1);
-  x.options.destroyed?.call(x.comp);
+  x.update(landscape);
+  assert.match(popupCss(x.comp.data), /margin-bottom:37px(?:;|$)/);
+  assert.equal(hidden.writes.length, 1);
+  assert.equal(x.reads(), 2);
+
+  x.update(landscape);
+  assert.equal(x.comp.writes.length, 2);
+  assert.equal(hidden.writes.length, 1);
+  assert.equal(x.reads(), 3);
+  hidden.data.show = true;
+  hidden.data.safeAreaInsetBottomMin = 0;
+  x.options.props.safeAreaInsetBottomMin.observer.call(hidden, 0);
+  assert.match(popupCss(hidden.data), /margin-bottom:37px(?:;|$)/);
+  assert.equal(x.reads(), 3);
+
+  x.options.destroyed.call(x.comp);
+  assert.equal(x.resize.size, 1);
+  x.options.destroyed.call(hidden);
   assert.equal(x.resize.size, 0);
+});
+
+test('Popup reuses the listener on hosts that cannot unsubscribe and discards inactive measurements', () => {
+  const portrait = { screenHeight: 852, safeArea: { bottom: 818 } };
+  const landscape = { screenHeight: 393, safeArea: { bottom: 372 } };
+  const x = create(portrait, {}, { canUnsubscribe: false });
+  x.options.destroyed.call(x.comp);
+  assert.equal(x.resize.size, 1);
+  x.setInfo(landscape);
+  const another = x.mount();
+  assert.match(popupCss(another.data), /margin-bottom:37px(?:;|$)/);
+  assert.equal(x.registrations(), 1);
+  assert.equal(x.reads(), 2);
 });
 
 test('built Popup actually activates the adapter and passes its inset to native style', () => {
