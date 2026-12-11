@@ -9,6 +9,7 @@ const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
+const { componentDefinition, commonFields, adapterFields, verifyTemplateContract } = require('./lynx-template-contract.cjs');
 const { collectEmptyClasses } = require('./lynx-empty.cjs');
 const { SourcePatch } = require('./lynx-source-patch.cjs');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
@@ -932,9 +933,11 @@ async function prepare() {
     if (!fs.existsSync(configPath) || !fs.existsSync(scriptPath)) continue;
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     if (!config.component) continue;
+    const script = fs.readFileSync(scriptPath, 'utf8');
     components.set(name, {
+      definition: componentDefinition(script),
       usingComponents: config.usingComponents || {},
-      external: externalClassNames(fs.readFileSync(scriptPath, 'utf8'), config),
+      external: externalClassNames(script, config),
     });
   }
   const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => ({
@@ -944,8 +947,10 @@ async function prepare() {
   }));
   const bindings = classBindings(templates, components);
   const audit = [];
+  const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
+  const adapters = adapterFields(fs.readFileSync(path.join(staged, 'lynx-runtime/adapters.ts'), 'utf8'));
   for (const { file, component, markup } of templates) {
-    write(path.join(staged, file), template(
+    const output = template(
       markup, pseudoClasses, rootRules,
       attr => possibleRootClasses(component, attr, components, bindings),
       decision => audit.push({component, file, ...decision}),
@@ -956,7 +961,10 @@ async function prepare() {
           ? fs.readFileSync(module, 'utf8')
           : null;
       })
-    ));
+    );
+    const definition = components.get(component)?.definition;
+    if (definition) verifyTemplateContract(file, output, definition, shared, adapters);
+    write(path.join(staged, file), output);
   }
   write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));
   return inventory();
