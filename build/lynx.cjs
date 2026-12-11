@@ -612,225 +612,6 @@ async function prepare(styleCache = createStyleCache(styles)) {
     'var fontProps = [' + Object.keys(inherited).map(prop => `'${prop}'`).join(', ') + '];\n' +
     source
   );
-  require('./lynx-layout.cjs')(change);
-  // Native slot projection must not split a Field's background and input into
-  // separate layout hosts. Keep its children in one Field-owned Cell layout;
-  // an empty optional Cell is used only for the unchanged trailing arrow.
-  change('field/cell-input.wxml', s =>
-    s.replace(
-      /<smart-cell[\s\S]*?>/,
-      `<view class="custom-class smart-field {{ utils.bem('cell', [{ borderless: !border, clickable: isLink || clickable }]) }}" style="{{ customStyle }}">
-  <smart-icon wx:if="{{ leftIcon }}" name="{{ leftIcon }}" class="smart-cell__left-icon-wrap" custom-class="smart-cell__left-icon" />`
-    ).replace(
-      '</smart-cell>',
-      `<smart-cell wx:if="{{ isLink }}" is-link="{{true}}" border="{{false}}" arrow-direction="{{ arrowDirection }}" custom-style="padding:0;width:24px;flex-shrink:0;background-color:transparent;" />
-</view>`
-    )
-  );
-  change('field/index.less', s => s + "\n@import '../cell/index.less';\n.smart-field { z-index:0; }\n");
-  // MiniApp uses -1 for unlimited, but Android's native length filter rejects
-  // every character for a negative bound. Keep below the 32-bit boundary:
-  // INT_MAX is unsafe through the current bridge. JS keeps -1; explicit bounds stay.
-  for (const name of ['input', 'textarea']) {
-    change(`field/${name}.wxml`, s =>
-      s.replace('maxlength="{{ maxlength }}"', 'maxlength="{{ maxlength === -1 ? 1000000000 : maxlength }}"')
-    );
-  }
-  change('wxs/utils.wxs', s =>
-    s
-      .replace(/function queryComponent[\s\S]*?\};/, '')
-      .replace('  queryComponent: queryComponent,', '')
-  );
-  change('slider/index.wxml', s =>
-    s.replace(/bind:touchcancel="onTouchEnd"/g, 'bind:touchcancel="onLynxCancel"', 3)
-  );
-  change('picker/index.wxml', s =>
-    s
-      .replace(
-        /<view\s+class="smart-picker__columns"/,
-        '<view class="smart-picker__viewport" style="{{ computed.columnsStyle({ itemHeight, visibleItemCount, fullHeight }) }}">\n  <view class="smart-picker__columns"'
-      )
-      .replace(
-        '  <include wx:if="{{ toolbarPosition === \'bottom\' }}"',
-        '  </view>\n\n  <include wx:if="{{ toolbarPosition === \'bottom\' }}"'
-      )
-      .replace(
-        /(<view\s+class="smart-picker__frame[\s\S]*?)\/>/,
-        '$1><view class="smart-picker__edge-top" style="background-color:{{lynxPickerEdgeColor}};background-image:{{lynxPickerEdgeImage}};"/><view class="smart-picker__edge-bottom" style="background-color:{{lynxPickerEdgeColor}};background-image:{{lynxPickerEdgeImage}};"/></view>'
-      )
-      .replace(
-        'style="{{ computed.frameStyle({ itemHeight }) }}"',
-        'style="{{ computed.frameStyle({ itemHeight }) }};border-top-width:0;border-bottom-width:0;"'
-      )
-  );
-  // Keep this public class so consumers can exclude Lynx from their own WebView mask resets.
-  // Android hosts can paint an explicit mask-image:none as an empty mask.
-  change('picker/index.wxml', s =>
-    s.replace(
-      'class="smart-picker__columns"',
-      'class="smart-picker__columns smart-lynx-picker-columns"'
-    )
-  );
-  change('datetime-picker/index.wxml', s =>
-    s.replace('<smart-picker', '<smart-picker lynx-datetime="{{true}}"')
-  );
-  change(
-    'picker/index.less',
-    s =>
-      s +
-      `
-.smart-picker__frame > .smart-lynx-after {display:none;}
-.smart-picker__viewport {position:relative;width:100%;z-index:0;}
-.smart-picker__columns {position:absolute;top:0;left:0;right:0;z-index:2;}
-.smart-picker__frame {display:flex;flex-direction:column;justify-content:space-between;}
-.smart-picker__edge-top,.smart-picker__edge-bottom {position:relative;width:100%;height:0.5px;flex-shrink:0;background-color:var(--hairline-color, @hairline-color);background-image:var(--smart-lynx-picker-edge-image, none);pointer-events:none;}
-:root[data-a11y='true'] .smart-picker__edge-top,:root[data-a11y='true'] .smart-picker__edge-bottom {display:none;}
-`
-  );
-  change('bottom-sheet/index.wxml', s =>
-    s
-      .replace('change:tick="{{computed.init(curInstanceId, currentHeight)}}"', '')
-      .replace(
-        'bind:touchstart="{{computed.onDragStart(curInstanceId)}}"',
-        'bind:touchstart="onLynxDragStart"'
-      )
-      .replace(
-        'catch:touchmove="{{computed.onDrag(curInstanceId, { maxDragHeight, lockMaxDrag })}}"',
-        'catch:touchmove="onLynxDragMove"'
-      )
-      .replace(
-        'bind:touchend="{{computed.onDragEnd(curInstanceId, { maxDragHeight, minDragHeight, windowHeight, midDragHeight, closeDragHeight })}}"',
-        'bind:touchend="onLynxDragEnd" bind:touchcancel="onLynxDragCancel"'
-      )
-      .replace(
-        'class="smart-bottom-sheet__content"\n      >',
-        'class="smart-bottom-sheet__content" style="height:{{currentHeight || windowHeight / 2}}px;"\n      >'
-      )
-      .replace('<scroll-view wx:else', '<scroll-view scroll-y="{{true}}" wx:else')
-  );
-  change(
-    'bottom-sheet/index.wxs',
-    s => s.replace(
-      /^function queryComponent\b[\s\S]*$/m,
-      '\nmodule.exports={getHeight:getHeight,getCustomStyle:getCustomStyle};\n'
-    )
-  );
-  // Date objects stay in the logic layer; WXS consumes serializable parts only.
-  change('calendar/calendar.wxml', s =>
-    s
-      .replace('formatYearTitle(originCurrentDateMonthly,', 'formatYearTitle(lynxCalendarDate,')
-      .replace('formatMonthTitle(months[visibleIndex],', 'formatMonthTitle(lynxCalendarDate,')
-      .replace(
-        /<block wx:for="{{ months }}" wx:key="index">([\s\S]*?)<\/block>/,
-        (_, month) =>
-          '<block wx:for="{{ computed.getVisibleMonths(months, visibleIndex) }}" wx:key="*this">' +
-          s.fragment(month)
-            .replace('wx:if="{{ computed.getVisible(visibleIndex, index) }}"', '')
-            .replace(/{{\s*index\s*}}/g, '{{ visibleIndex }}', 2)
-            .replace('index !== 0', 'visibleIndex !== 0') +
-          '</block>'
-      )
-  );
-  change('calendar-month/index.wxml', s =>
-    s
-      .replace('getMonthStyle(visible, date,', 'getMonthStyle(visible, lynxMonthDate,')
-      .replace(
-        'getDayStyle(item.type, index, date,',
-        'getDayStyle(item.type, index, lynxMonthDate,'
-      )
-  );
-  // Keep the four-column layout inside the list's native flex container.
-  for (const list of ['calendar-month-list', 'calendar-year-list']) {
-    change(list + '/index.wxml', s =>
-      s
-        .replace('<smart-row>', '<view class="calendar-choice-row">')
-        .replace('</smart-row>', '</view>')
-        .replace('<smart-col ', '<view ')
-        .replace('span="6" custom-class="col_item"', 'class="col_item"')
-        .replace('</smart-col>', '</view>')
-    );
-    change(list + '/index.less', s => s + `
-.calendar-choice-row { display:flex; flex-direction:row; flex-wrap:wrap; width:100%; }
-.col_item { flex-direction:row; flex-shrink:0; width:25%; }
-.item { flex-shrink:0; }
-`);
-    change(list + '/index.json', s => {
-      const config = JSON.parse(s);
-      for (const tag of ['smart-row', 'smart-col']) {
-        s.assertMatches(`usingComponents.${tag}`, Number(Object.hasOwn(config.usingComponents || {}, tag)), 1);
-        delete config.usingComponents[tag];
-      }
-      return JSON.stringify(config);
-    });
-  }
-  // Switch uses a single positioning mechanism and explicit border-box totals.
-  change(
-    'switch/index.less',
-    s =>
-      s +
-      `
-.smart-switch { width:calc(var(--switch-width, @switch-width) + var(--switch-padding, @switch-padding) * 2); height:calc(var(--switch-height, @switch-height) + var(--switch-padding, @switch-padding) * 2); }
-.smart-switch--label { width:calc(var(--switch-label-width, @switch-label-width) + var(--switch-padding, @switch-padding) * 2); }
-.smart-switch__node { left:0; transform:none; }
-.smart-switch--on .smart-switch__node { left:calc(100% - var(--switch-node-size, @switch-node-size)); }
-`
-  );
-  change('toast/index.wxml', s =>
-    s.replace('z-index: {{ zIndex }}"', 'z-index: {{ zIndex + 1 }}"')
-  );
-  change('toast/index.less', s =>
-    s.replace('right: -1000px;', 'right: auto;').replace('width: fit-content;', 'max-width: 90%;')
-  );
-  change('popup/popup.wxml', s =>
-    s
-      .replace('zIndex, currentDuration', 'zIndex: zIndex + 1, currentDuration')
-      .replace(
-        /\bsafeAreaInsetBottomMin\b(?=\s*[,}])/,
-        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset'
-      )
-  );
-  change('stepper/index.wxml', s =>
-    s.replace('value="{{ currentValue }}"', 'value="{{ focus ? lynxEditingValue : currentValue }}"')
-  );
-  change('image/index.wxml', s =>
-    s
-      .replace('wx:if="{{ !error }}"', 'wx:if="{{ !error && lynxBitmapSrc }}"')
-      .replace('src="{{ src }}"', 'src="{{ lynxBitmapSrc }}" tint-color="{{ lynxImageTint }}"')
-      .replace("style=\"visibility:{{ tintColor ? 'hidden' : '' }};\"", '')
-      .replace(/  <view\s+wx:if="{{ tintColor }}"[\s\S]*?<\/view>/, '')
-      .replace(
-        '  <view\n    wx:if="{{ loading && showLoading }}"',
-        '  <svg-render wx:if="{{lynxImageSvg && !error}}" source="{{lynxImageSvg}}" bind:load="onLoad" bind:error="onError" class="image-class smart-image__img smart-image__tint-color" />\n  <view\n    wx:if="{{ loading && showLoading }}"'
-      )
-  );
-  change('image/index.wxs', s =>
-    s.replace(/function maskStyle[\s\S]*?return str\n}/, '').replace('  maskStyle: maskStyle', '')
-  );
-  change(
-    'image/index.less',
-    s =>
-      s +
-      '\n.smart-image {z-index:0;}\n.smart-image__tint-color {z-index:1;pointer-events:none;}\n.smart-image__loading,.smart-image__error {z-index:2;}\n'
-  );
-  // Lynx does not decode SVG data URIs in background-image; draw the charging
-  // bolt with the same native SVG surface as Icon.
-  change('battery/index.wxml', s =>
-    s.replace(
-      '<view class="smart-battery-icon" wx:if="{{ inCharging }}" style="{{chargingSvg}}"></view>',
-      '<svg-render class="smart-battery-icon" wx:if="{{ inCharging }}" source="{{ lynxChargingSvg }}" />'
-    )
-  );
-  change('battery/index.ts', s =>
-    s.replace("    chargingSvg: '',", "    chargingSvg: '',\n    lynxChargingSvg: chargingSvg,")
-  );
-  change('cell/index.wxml', s =>
-    s.replace(
-      /  <smart-icon\n    wx:if="{{ icon }}"/,
-      '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n$&'
-    )
-  );
-  // Lynx SVG icons need an explicit color. Collapse picks the directional
-  // glyph directly because CSS rotation can also apply on the Cell wrapper.
   const declared = async (rel, selector, prop) => {
     const file = path.join(staged, rel);
     let value;
@@ -845,36 +626,21 @@ async function prepare(styleCache = createStyleCache(styles)) {
     if (!value) throw new Error(`Missing ${prop} for ${selector} in ${rel}`);
     return value;
   };
-  const rightIconColor = await declared('cell/index.less', '.smart-cell__right-icon-wrap', 'color');
-  const disabledArrowColor = await declared(
-    'collapse-item/index.less',
-    '.smart-collapse-item__title--disabled .smart-cell,\n.smart-collapse-item__title--disabled .smart-cell__right-icon',
-    'color'
+  for (const name of fs.readdirSync(path.join(target, 'components')).sort()) {
+    await require(path.join(target, 'components', name))({ change, declared });
+  }
+  change('wxs/utils.wxs', s =>
+    s
+      .replace(/function queryComponent[\s\S]*?\};/, '')
+      .replace('  queryComponent: queryComponent,', '')
   );
-  change('cell/index.ts', s =>
-    s.replace(
-      '  props: {',
-      '  props: {\n    lynxRightIconColor: String,'
-    )
-  );
-  change('cell/index.wxml', s =>
-    s.replace(
-      'custom-class="smart-cell__right-icon"',
-      `custom-class="smart-cell__right-icon"\n    color="{{ lynxRightIconColor || '${rightIconColor}' }}"`
-    )
-  );
-  change('collapse-item/index.wxml', s =>
-    s.replace(
-      'right-icon-class="smart-cell__right-icon"',
-      `right-icon-class="smart-cell__right-icon"\n    arrow-direction="{{ expanded ? 'up' : 'down' }}"\n    lynx-right-icon-color="{{ disabled ? '${disabledArrowColor}' : '' }}"`
-    )
-  );
-  change('collapse-item/index.less', s => s.replace(/^ +transform: rotate\(-?90deg\);\n/gm, '', 2));
-  change(
-    'cell/index.less',
-    s =>
-      s +
-      '\n.smart-lynx-required {position:absolute;left:var(--padding-xs, @padding-xs);color:var(--cell-required-color, @cell-required-color);font-size:inherit;}\n'
+  change('popup/popup.wxml', s =>
+    s
+      .replace('zIndex, currentDuration', 'zIndex: zIndex + 1, currentDuration')
+      .replace(
+        /\bsafeAreaInsetBottomMin\b(?=\s*[,}])/,
+        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset'
+      )
   );
   // Only the two WXS-driven rendering components had DOM mutations. Pure WXS
   // formatting/calendars remain in use, preserving the public date API.

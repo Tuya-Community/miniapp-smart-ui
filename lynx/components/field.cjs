@@ -1,0 +1,25 @@
+module.exports = function ({ change }) {
+  // Native slot projection must not split a Field's background and input into
+  // separate layout hosts. Keep its children in one Field-owned Cell layout;
+  // an empty optional Cell is used only for the unchanged trailing arrow.
+  change('field/cell-input.wxml', s =>
+    s.replace(
+      /<smart-cell[\s\S]*?>/,
+      `<view class="custom-class smart-field {{ utils.bem('cell', [{ borderless: !border, clickable: isLink || clickable }]) }}" style="{{ customStyle }}">
+  <smart-icon wx:if="{{ leftIcon }}" name="{{ leftIcon }}" class="smart-cell__left-icon-wrap" custom-class="smart-cell__left-icon" />`
+    ).replace(
+      '</smart-cell>',
+      `<smart-cell wx:if="{{ isLink }}" is-link="{{true}}" border="{{false}}" arrow-direction="{{ arrowDirection }}" custom-style="padding:0;width:24px;flex-shrink:0;background-color:transparent;" />
+</view>`
+    )
+  );
+  change('field/index.less', s => s + "\n@import '../cell/index.less';\n.smart-field { z-index:0; }\n");
+  // MiniApp uses -1 for unlimited, but Android's native length filter rejects
+  // every character for a negative bound. Keep below the 32-bit boundary:
+  // INT_MAX is unsafe through the current bridge. JS keeps -1; explicit bounds stay.
+  for (const name of ['input', 'textarea']) {
+    change(`field/${name}.wxml`, s =>
+      s.replace('maxlength="{{ maxlength }}"', 'maxlength="{{ maxlength === -1 ? 1000000000 : maxlength }}"')
+    );
+  }
+};
