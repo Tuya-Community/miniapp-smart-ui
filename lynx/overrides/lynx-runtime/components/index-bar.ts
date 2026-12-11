@@ -1,4 +1,5 @@
-import { getRect } from '../../common/utils';
+import { getAllRect, getRect } from '../../common/utils';
+import ty from '../../common/ty';
 import { extend, Options, refreshOn } from '../extend';
 
 type Index = string | number;
@@ -9,6 +10,20 @@ type Anchor = {
 };
 
 type MeasuredAnchor = { anchor: Anchor; top: number; height: number };
+type Touch = { identifier?: number; pageY?: number; clientY?: number };
+type TouchEvent = { touches?: Touch[]; changedTouches?: Touch[] };
+type RailGesture = {
+  identifier?: number;
+  ended: boolean;
+  row: number;
+  railTop: number;
+  rows: { top: number; bottom: number }[];
+  pendingY?: number;
+};
+
+function touchY(touch?: Touch) {
+  return touch?.pageY ?? touch?.clientY;
+}
 
 export function apply(options: Options) {
   options.data = { ...options.data, lynxScrollTop: 0 };
@@ -26,6 +41,7 @@ export function apply(options: Options) {
         clearTimeout(this.lynxMeasureTimer);
         this.lynxLayoutRevision++;
         this.lynxScrollRevision++;
+        this.lynxRailGesture = undefined;
       },
     },
     watch: refreshOn(['indexList', 'sticky', 'stickyPush', 'stickyOffsetTop', 'highlightColor', 'zIndex'], 'updateData'),
@@ -132,13 +148,82 @@ export function apply(options: Options) {
           this.$emit('select', anchor.anchor.data.index);
         },
 
-        onClick(event: { currentTarget: { dataset: { item: Index } } }) {
-          this.scrollToAnchor(event.currentTarget.dataset.item);
+        async onLynxRailStart(event: TouchEvent) {
+          if (this.lynxRailGesture && !this.lynxRailGesture.ended) return;
+          const touch = event.touches?.[0] ?? event.changedTouches?.[0];
+          const y = touchY(touch);
+          if (y === undefined || !Number.isFinite(y)) return;
+
+          const gesture: RailGesture = {
+            identifier: touch?.identifier,
+            ended: false,
+            row: -1,
+            railTop: 0,
+            rows: [],
+          };
+          this.lynxRailGesture = gesture;
+          const [rail, rows] = await Promise.all([
+            getRect(this, '.smart-index-bar__sidebar'),
+            getAllRect(this, '.smart-index-bar__index'),
+          ]);
+          if (this.lynxRailGesture !== gesture) return;
+          if (!rail?.height || rows.length !== this.data.indexList.length || rows.length === 0) {
+            this.cancelLynxRail();
+            return;
+          }
+
+          gesture.railTop = rail.top;
+          gesture.rows = rows;
+          this.selectLynxRailRow(gesture, y, false);
+          if (gesture.pendingY !== undefined) {
+            this.selectLynxRailRow(gesture, gesture.pendingY, !gesture.ended);
+          }
+          if (gesture.ended) this.cancelLynxRail();
         },
 
-        onTouchMove() {},
+        onLynxRailMove(event: TouchEvent) {
+          const gesture: RailGesture | undefined = this.lynxRailGesture;
+          if (!this.data.scrollable || !gesture || gesture.ended) return;
+          const touch = event.touches?.find(item => item.identifier === gesture.identifier);
+          const y = touchY(touch);
+          if (y === undefined || !Number.isFinite(y)) return;
 
-        onTouchStop() {},
+          if (gesture.rows.length) this.selectLynxRailRow(gesture, y, true);
+          else gesture.pendingY = y;
+        },
+
+        selectLynxRailRow(gesture: RailGesture, y: number, showTip: boolean) {
+          const match = gesture.rows.findIndex(row => y < row.bottom);
+          const index = match < 0 ? gesture.rows.length - 1 : match;
+          const item = this.data.indexList[index];
+          if (item === undefined) return;
+
+          if (showTip && this.data.showMoveTip && (!this.data.showMoveIcon || gesture.row !== index)) {
+            const { top, bottom } = gesture.rows[index];
+            this.setData({
+              showMoveIcon: true,
+              moveTipTop: (top + bottom) / 2 - gesture.railTop,
+              currentMoveIconText: item,
+            });
+          }
+          if (gesture.row === index) return;
+          if (gesture.row === -1) ty.vibrateShort({ type: 'light' });
+          gesture.row = index;
+          this.scrollToAnchor(item);
+        },
+
+        onLynxRailEnd(event: TouchEvent) {
+          const gesture: RailGesture | undefined = this.lynxRailGesture;
+          if (!gesture || (event.changedTouches?.length &&
+            !event.changedTouches.some(touch => touch.identifier === gesture.identifier))) return;
+          gesture.ended = true;
+          if (gesture.rows.length) this.cancelLynxRail();
+        },
+
+        cancelLynxRail() {
+          this.lynxRailGesture = undefined;
+          if (this.data.showMoveIcon) this.setData({ showMoveIcon: false });
+        },
       },
     },
   });
