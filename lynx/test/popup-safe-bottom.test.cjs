@@ -91,31 +91,38 @@ function create(info, props = {}) {
     },
   };
 }
-test('iOS bottom Popup keeps safe area plus base gap as concrete pixels', () => {
-  const { comp } = create({
-    screenHeight: 852,
-    useableWindowHeight: 852,
-    safeArea: { bottom: 818 },
-  });
-  assert.match(popupCss(comp.data), /margin-bottom:50px(?:;|$)/);
-  assert.doesNotMatch(popupCss(comp.data), /max\(|env\(/);
-  assert.match(
-    popupCss({ ...comp.data, status: 'leave' }),
-    /translate3d\(0, calc\(100% \+ 50px\), 0\)/
-  );
+test('bottom Popup adds the screen-relative safe area and base gap on either platform', () => {
+  for (const platform of ['ios', 'android']) {
+    const { comp } = create({
+      platform,
+      screenHeight: 812,
+      windowHeight: 724,
+      useableWindowHeight: 724,
+      safeArea: { bottom: 778 },
+    });
+    assert.match(popupCss(comp.data), /margin-bottom:50px(?:;|$)/);
+    assert.doesNotMatch(popupCss(comp.data), /max\(|env\(/);
+    assert.match(
+      popupCss({ ...comp.data, status: 'leave' }),
+      /translate3d\(0, calc\(100% \+ 50px\), 0\)/
+    );
+  }
 });
-test('Android excludes system navigation outside the usable viewport; explicit minimum wins', () => {
-  const { comp } = create({
-    screenHeight: 792,
-    useableWindowHeight: 776,
-    safeArea: { bottom: 776 },
+test('bottom Popup uses window height when screen height is missing, then the base gap', () => {
+  const { comp } = create({ windowHeight: 400, safeArea: { bottom: 380 } });
+  assert.match(popupCss(comp.data), /margin-bottom:36px(?:;|$)/);
+  for (const info of [
+    { useableWindowHeight: 380, safeArea: { bottom: 350 } },
+    { screenHeight: 812, safeArea: { bottom: null } },
+  ]) {
+    assert.match(popupCss(create(info).comp.data), /margin-bottom:16px(?:;|$)/);
+  }
+});
+test('bottom Popup respects an explicit minimum and the safety switch', () => {
+  const { comp } = create({ screenHeight: 852, safeArea: { bottom: 818 } }, {
+    safeAreaInsetBottomMin: 80,
   });
-  assert.match(popupCss(comp.data), /margin-bottom:16px(?:;|$)/);
-  const min = create(
-    { screenHeight: 852, safeArea: { bottom: 818 } },
-    { safeAreaInsetBottomMin: 80 }
-  );
-  assert.match(popupCss(min.comp.data), /margin-bottom:80px(?:;|$)/);
+  assert.match(popupCss(comp.data), /margin-bottom:80px(?:;|$)/);
   assert.doesNotMatch(popupCss({ ...comp.data, safeAreaInsetBottom: false }), /margin-bottom/);
 });
 test('resize and inset property changes refresh the gap, unsubscribe on detach', () => {

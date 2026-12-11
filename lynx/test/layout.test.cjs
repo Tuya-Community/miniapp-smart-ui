@@ -238,3 +238,33 @@ test('Picker fades rows toward the viewport edge and positions a single unit at 
   assert.equal(unit.top, '50%');
   assert.match(read('picker-column', 'wxs'), /Math.max\(0,/);
 });
+
+test('Native NavBar reserves the full content height in both safe roots', () => {
+  const bar = declarations('nav-bar', '.smart-nav-bar');
+  const placeholder = declarations('nav-bar', '.smart-nav-bar__placeholder');
+  assert.equal(bar['box-sizing'], 'border-box');
+  assert.equal(bar['--smart-lynx-nav-content-height'],
+    'var(--nav-bar-height, var(--app-device-navbar-height, 46px))');
+  assert.equal(bar.height, 'calc(var(--smart-lynx-nav-content-height) + var(--smart-nav-bar-top-inset, 0px))');
+  assert.equal(placeholder.height, bar.height);
+  assert.equal(declarations('nav-bar', '.smart-nav-bar__content').height, 'var(--smart-lynx-nav-content-height)');
+  assert.equal(bar['--smart-nav-bar-top-inset'], '0px');
+  const safe = declarations('nav-bar', '.smart-nav-bar--safe');
+  const placeholderSafe = declarations('nav-bar', '.smart-nav-bar__placeholder--safe');
+  assert.equal(safe['padding-top'], 'var(--smart-nav-bar-top-inset)');
+  assert.equal(safe['--smart-nav-bar-top-inset'], 'var(--app-device-status-height, 20px)');
+  assert.equal(placeholderSafe['padding-top'], safe['--smart-nav-bar-top-inset']);
+  assert.equal(placeholderSafe['--smart-nav-bar-top-inset'], placeholderSafe['padding-top']);
+  for (const selector of ['.smart-nav-bar--round', '.smart-nav-bar__placeholder--round']) {
+    assert.equal(declarations('nav-bar', selector)['min-height'],
+      'calc(var(--nav-bar-round-min-height, 56px) + var(--smart-nav-bar-top-inset, 0px))');
+  }
+});
+
+test('Native bottom toolbars add the host inset outside the action height', () => {
+  for (const [name, height] of [['goods-action', 48], ['tabbar', 55]]) {
+    const rule = declarations(name, `.smart-${name}--safe`);
+    assert.equal(rule['padding-bottom'], 'env(safe-area-inset-bottom)');
+    assert.equal(rule.height, `calc(var(--${name}-height, ${height}px) + env(safe-area-inset-bottom))`);
+  }
+});
