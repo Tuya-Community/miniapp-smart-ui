@@ -143,6 +143,11 @@ test('SVG path and default-fill icons retain explicit aspect ratio and color', (
     'https://example.com/icon.png'
   );
 });
+test('unknown icon names are not loaded as image URLs', () => {
+  for (const name of ['shop-o', 'question-o', 'not-an-icon']) assert.equal(model.iconSource(name, 'red'), '');
+  assert.equal(model.iconSource('/assets/icon.png', 'red'), '/assets/icon.png');
+  assert.equal(model.iconSource('data:image/png;base64,iVBOR', 'red'), 'data:image/png;base64,iVBOR');
+});
 test('circle handles 0/100%, angle/angle2 and SVG gradients with round caps', () => {
   const data = {
     trackWidth: 10,

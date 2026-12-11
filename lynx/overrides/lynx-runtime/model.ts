@@ -252,7 +252,9 @@ export function iconSource(name: string, color: string) {
       )}" fill="${xml(color)}" fill-rule="evenodd"/></svg>`
     );
   }
-  return name;
+  // Same rule as the WebView icon template: only a name containing `/` is an
+  // image. Unknown icon names render nothing instead of loading as a URL.
+  return name.includes('/') ? name : '';
 }
 
 // Native tint applies to bitmaps. SVG XML keeps its separate rendering path;
