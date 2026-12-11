@@ -2,14 +2,17 @@ var fontProps = ['color', 'font-size', 'line-height', 'font-weight', 'font-famil
 function decorate(source) {
   if (!source || typeof source !== 'string') return source || '';
   var extra = '';
-  source.split(';').forEach(function(entry) {
+  var entries = source.split(';').map(function(entry) {
     var colon = entry.indexOf(':');
-    if (colon < 0) return;
+    if (colon < 0) return entry;
     var name = entry.slice(0, colon).trim();
-    var value = entry.slice(colon + 1).trim();
+    var original = entry.slice(colon + 1);
+    var normalized = fontWeight.matches(name) ? fontWeight.normalize(original) : original;
+    var value = normalized.trim();
     if (value && value !== 'inherit' && fontProps.indexOf(name) >= 0) extra += ';--smart-lynx-' + name + ':' + value;
+    return normalized === original ? entry : entry.slice(0, colon + 1) + normalized;
   });
-  return source + extra;
+  return entries.join(';') + extra;
 }
 function slot(names, name, hasDefault) {
   if (!name) return hasDefault !== false;

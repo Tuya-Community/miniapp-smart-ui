@@ -24,6 +24,14 @@ Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内
 
 iPhone Duo 的部分底部 Popup 宽度与留白适配依赖 `:has()` 排除业务键盘弹层，这些规则在 Lynx 页面不生效，对应场景沿用未套用这些规则时的手机布局。
 
+## 字重
+
+Smart UI 的 Lynx 构建会按 CSS 字重匹配顺序，将数值映射到原生的 100–900 整百档位，例如 `399 → 300`、`450 → 500`、`550 → 600`。组件样式和 `var()` 中的数字回退值适用同一规则。WebView 沿用原样式。
+
+组件的运行时样式经过 Smart UI 的 `decorate` 时，`font-weight` 和对应的主题变量会应用同一规则。业务页面样式、宿主主题和其他绕开该路径的属性可直接使用整百值，例如 `--battery-text-font-weight: 600`。
+
+在已验证的 iPhone X Lynx 宿主上，内联样式引用缺失的变量时，渲染器可能忽略数值回退。需要稳定呈现指定字重时，可直接赋整百值、定义变量，或使用静态样式表中的回退。
+
 ## 宿主安全区
 
 - NavBar 的内容高度优先取业务设置的 `--nav-bar-height`，其次取宿主的 `--app-device-navbar-height`，缺失时使用组件默认的 `46px`。启用顶部安全区时，外框和固定占位额外计入宿主的 `--app-device-status-height`，缺失时使用 `20px`。

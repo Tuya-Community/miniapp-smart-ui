@@ -9,6 +9,8 @@ const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
+const { fontWeightRules } = require('./lynx-font-weight.cjs');
+const fontWeight = fontWeightRules(RegExp);
 
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
@@ -367,6 +369,9 @@ function styles(input) {
   // Keep the original non-blur overlay fallback. @supports is a browser query,
   // not a runtime capability switch in this compiler.
   tree.walkAtRules('supports', rule => rule.remove());
+  tree.walkDecls(decl => {
+    if (fontWeight.matches(decl.prop)) decl.value = fontWeight.normalize(decl.value);
+  });
   tree.walkRules(rule => {
     if (rule.selector.includes('::-webkit-scrollbar')) {
       rule.remove();
@@ -619,6 +624,9 @@ async function prepare() {
     const file = path.join(staged, rel);
     write(file, fn(fs.readFileSync(file, 'utf8')));
   };
+  change('lynx-runtime/style.wxs', source =>
+    'var fontWeight = (' + fontWeightRules.toString() + ')(getRegExp);\n' + source
+  );
   require('./lynx-layout.cjs')(change);
   // Native slot projection must not split a Field's background and input into
   // separate layout hosts. Keep its children in one Field-owned Cell layout;
