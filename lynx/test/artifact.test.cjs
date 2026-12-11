@@ -187,11 +187,17 @@ test('PickerColumn intercepts ancestor vertical pans using scalar native propert
 });
 
 
-test('Lynx Popup owns its overlay and content in the same conditional host', () => {
-  const template = fs.readFileSync(path.join(root, 'lynx/overrides/popup/index.wxml'), 'utf8');
-  assert.match(template, /<block wx:if="{{ isShowed }}">/);
-  assert.match(template, /<view wx:if="{{ overlay }}"[^>]*class="smart-lynx-popup-host"[\s\S]*<smart-overlay[\s\S]*<include src="\.\/popup.wxml" \/>[\s\S]*<\/view>/);
-  assert.match(template, /<include wx:else src="\.\/popup.wxml" \/>/);
+test('Lynx Popup releases the overlay and content as siblings without a fixed ancestor', () => {
+  const { parseDocument } = require('htmlparser2');
+  for (const directory of ['overrides', 'lib']) {
+    const markup = fs.readFileSync(path.join(root, 'lynx', directory, 'popup/index.wxml'), 'utf8');
+    const doc = parseDocument(markup, { xmlMode: true });
+    const rendered = doc.children.find(node => node.name === 'block' && node.attribs['wx:if'] === '{{ isShowed }}');
+    const layers = rendered.children.filter(node => node.type === 'tag');
+    assert.deepEqual(layers.map(node => node.name), ['smart-overlay', 'include']);
+    assert.equal(layers[0].attribs['wx:if'], '{{ overlay }}');
+    assert.equal(layers[1].attribs.src, './popup.wxml');
+  }
 });
 
 test('Field dynamic input slot receives an empty marker without hiding the native input itself', () => {
