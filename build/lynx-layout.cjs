@@ -76,7 +76,7 @@ module.exports = function applyLayout(change) {
         ? ` {{ ${condition} ? 'smart-nav-bar__label--android-left-title' : '' }}`
         : '';
       return `>${before}<text text-maxline="${lineLimit}" class="smart-nav-bar__label${extraClass}">${value}</text>${after}<`;
-    });
+    }, 4);
   });
   change('index-bar/index.wxml', source =>
     source
@@ -128,7 +128,7 @@ module.exports = function applyLayout(change) {
   change('sidebar-item/index.wxml', source =>
     source.replace(/<smart-info[\s\S]*?\/>/, badge =>
       '<view class="smart-sidebar-item__badge-host" wx:if="{{ badge != null || info !== null || dot }}">' +
-      badge.replace('wx:if="{{ badge != null || info !== null || dot }}"', '') + '</view>'
+      source.fragment(badge).replace('wx:if="{{ badge != null || info !== null || dot }}"', '') + '</view>'
     )
   );
   change('sidebar-item/index.less', source =>
@@ -152,7 +152,8 @@ function tabStyle(data) {`)
     : 88 / data.swipeThreshold + '%';`)
       .replaceAll(
         "'flex-basis': ellipsis ? 88 / data.swipeThreshold + '%' : null,",
-        "'flex-basis': ellipsis ? width : null,\n    width: ellipsis ? width : null,"
+        "'flex-basis': ellipsis ? width : null,\n    width: ellipsis ? width : null,",
+        2
       )
       .replace('function navStyle(color, type) {\n  return style({', `function navStyle(color, type, viewportWidth, swipeThreshold, count, fixedTabs) {
   return style({
@@ -179,6 +180,6 @@ function tabStyle(data) {`)
         ? 'computed.checkMin({ min, currentValue, disabled, disableMinus })'
         : 'computed.checkMax({ max, currentValue, disabled, disablePlus })';
       return tag + ` color="{{ nativeIcon.color(theme, ${disabled}, ${icon === 'Plus'}) }}" wx:if="{{ !lynxSlotNames || !smartLynxStyle.slot(lynxSlotNames, '${slot}', false) }}" size="var(--stepper-button-icon-font-size, 27px)"`;
-    })
+    }, 2)
   );
 };

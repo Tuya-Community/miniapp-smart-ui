@@ -9,6 +9,7 @@ const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
+const { SourcePatch } = require('./lynx-source-patch.cjs');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
 const fontWeight = fontWeightRules(RegExp);
 const { hostTags, sides, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
@@ -545,13 +546,15 @@ async function prepare() {
     'calendar-month',
   ]) {
     const file = path.join(staged, name, 'index.ts');
-    let text = fs.readFileSync(file, 'utf8');
-    text = text.replace(/\}\);\s*$/, `}, '${name}');\n`);
-    write(file, text);
+    const patch = new SourcePatch(name + '/index.ts', fs.readFileSync(file, 'utf8'));
+    const text = patch.replace(/\}\);\s*$/, `}, '${name}');\n`);
+    write(file, text.toString());
   }
   const component = path.join(staged, 'common/component.ts');
-  let registration = fs.readFileSync(component, 'utf8');
-  registration = "import { adapt } from '../lynx-runtime/adapters';\n" + registration;
+  let registration = new SourcePatch(
+    'common/component.ts',
+    "import { adapt } from '../lynx-runtime/adapters';\n" + fs.readFileSync(component, 'utf8')
+  );
   registration = registration.replace(
     "    classes: 'externalClasses',",
     "    classes: 'externalClasses',\n    pageLifetimes: 'pageLifetimes',"
@@ -569,7 +572,7 @@ async function prepare() {
     '    multipleSlots: true,',
     "    multipleSlots: true,\n    virtualHost: lynxKind === 'col' || lynxKind === 'grid-item',"
   );
-  write(component, registration);
+  write(component, registration.toString());
   const iconDir = path.dirname(require.resolve('@tuya-miniapp/icons/package.json'));
   const icons = {};
   for (const file of files(path.join(iconDir, 'dist/svg')).filter(f => f.endsWith('.js'))) {
@@ -603,10 +606,12 @@ async function prepare() {
   write(path.join(staged, 'icon/names.wxs'), 'module.exports = ' + JSON.stringify(icons) + ';\n');
   const visual = fs.readFileSync(path.join(staged, 'lynx-runtime/icon-visual.ts'), 'utf8');
   // WXS runs in the template and exposes its own regular expression constructor.
-  const wxsVisual = ts
-    .transpileModule(visual.replace(/^export .*$/m, ''), {
+  const compiledVisual = ts
+    .transpileModule(new SourcePatch('lynx-runtime/icon-visual.ts', visual).replace(/^export .*$/m, '').text, {
       compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.None },
-    }).outputText.replace(/new RegExp\(/g, 'getRegExp(');
+    }).outputText;
+  const wxsVisual = new SourcePatch('icon/visual.wxs', compiledVisual)
+    .replace(/new RegExp\(/g, 'getRegExp(', 6).text;
   write(path.join(staged, 'icon/visual.wxs'), wxsVisual +
     '\nmodule.exports = { colorInput: iconColorInput, draw: iconVisual, resolveColor: resolveColor };\n');
   const palettes = {};
@@ -626,7 +631,8 @@ async function prepare() {
   );
   const change = (rel, fn) => {
     const file = path.join(staged, rel);
-    write(file, fn(fs.readFileSync(file, 'utf8')));
+    const patch = new SourcePatch(rel, fs.readFileSync(file, 'utf8'));
+    write(file, String(fn(patch)));
   };
   change('lynx-runtime/style.wxs', source =>
     'var fontWeight = (' + fontWeightRules.toString() + ')(getRegExp);\n' + source
@@ -661,7 +667,7 @@ async function prepare() {
       .replace('  queryComponent: queryComponent,', '')
   );
   change('slider/index.wxml', s =>
-    s.replace(/bind:touchcancel="onTouchEnd"/g, 'bind:touchcancel="onLynxCancel"')
+    s.replace(/bind:touchcancel="onTouchEnd"/g, 'bind:touchcancel="onLynxCancel"', 3)
   );
   change('picker/index.wxml', s =>
     s
@@ -729,9 +735,10 @@ async function prepare() {
   );
   change(
     'bottom-sheet/index.wxs',
-    s =>
-      s.slice(0, s.indexOf('function queryComponent')) +
+    s => s.replace(
+      /^function queryComponent\b[\s\S]*$/m,
       '\nmodule.exports={getHeight:getHeight,getCustomStyle:getCustomStyle};\n'
+    )
   );
   // Date objects stay in the logic layer; WXS consumes serializable parts only.
   change('calendar/calendar.wxml', s =>
@@ -742,9 +749,9 @@ async function prepare() {
         /<block wx:for="{{ months }}" wx:key="index">([\s\S]*?)<\/block>/,
         (_, month) =>
           '<block wx:for="{{ computed.getVisibleMonths(months, visibleIndex) }}" wx:key="*this">' +
-          month
+          s.fragment(month)
             .replace('wx:if="{{ computed.getVisible(visibleIndex, index) }}"', '')
-            .replace(/{{\s*index\s*}}/g, '{{ visibleIndex }}')
+            .replace(/{{\s*index\s*}}/g, '{{ visibleIndex }}', 2)
             .replace('index !== 0', 'visibleIndex !== 0') +
           '</block>'
       )
@@ -774,8 +781,10 @@ async function prepare() {
 `);
     change(list + '/index.json', s => {
       const config = JSON.parse(s);
-      delete config.usingComponents['smart-row'];
-      delete config.usingComponents['smart-col'];
+      for (const tag of ['smart-row', 'smart-col']) {
+        s.assertMatches(`usingComponents.${tag}`, Number(Object.hasOwn(config.usingComponents || {}, tag)), 1);
+        delete config.usingComponents[tag];
+      }
       return JSON.stringify(config);
     });
   }
@@ -841,8 +850,8 @@ async function prepare() {
   );
   change('cell/index.wxml', s =>
     s.replace(
-      '  <smart-icon',
-      '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n  <smart-icon'
+      /  <smart-icon\n    wx:if="{{ icon }}"/,
+      '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n$&'
     )
   );
   // Lynx SVG icons need an explicit color. Collapse picks the directional
@@ -885,7 +894,7 @@ async function prepare() {
       `right-icon-class="smart-cell__right-icon"\n    arrow-direction="{{ expanded ? 'up' : 'down' }}"\n    lynx-right-icon-color="{{ disabled ? '${disabledArrowColor}' : '' }}"`
     )
   );
-  change('collapse-item/index.less', s => s.replace(/^ +transform: rotate\(-?90deg\);\n/gm, ''));
+  change('collapse-item/index.less', s => s.replace(/^ +transform: rotate\(-?90deg\);\n/gm, '', 2));
   change(
     'cell/index.less',
     s =>
