@@ -1,7 +1,13 @@
 <wxs src="../wxs/utils.wxs" module="utils" />
 <wxs src="./index.wxs" module="computed" />
 <block wx:if="{{ isShowed }}">
-  <!-- Nested fixed layers can leave the overlay mounted after Popup teardown. -->
-  <smart-overlay wx:if="{{ overlay }}" show="{{ show }}" z-index="{{ zIndex }}" custom-style="{{ overlayStyle }}" duration="{{ duration }}" bind:click="onClickOverlay" lock-scroll="{{ lockScroll }}" />
+  <!-- A native child component can leave its fixed view registered after Popup is removed. -->
+  <view
+    wx:if="{{ overlay }}"
+    class="smart-lynx-popup-mask"
+    style="{{ computed.maskStyle({ zIndex, status, classes, currentDuration, overlayStyle }) }}"
+    bind:tap="onClickOverlay"
+    catch:touchmove="{{ lockScroll ? 'noop' : '' }}"
+  />
   <include src="./popup.wxml" />
 </block>

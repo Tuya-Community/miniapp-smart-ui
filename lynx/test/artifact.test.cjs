@@ -194,7 +194,10 @@ test('Lynx Popup releases the overlay and content as siblings without a fixed an
     const doc = parseDocument(markup, { xmlMode: true });
     const rendered = doc.children.find(node => node.name === 'block' && node.attribs['wx:if'] === '{{ isShowed }}');
     const layers = rendered.children.filter(node => node.type === 'tag');
-    assert.deepEqual(layers.map(node => node.name), ['smart-overlay', 'include']);
+    assert.deepEqual(layers.map(node => node.name), ['view', 'include']);
+    assert.match(layers[0].attribs.class, /smart-lynx-popup-mask/);
+    assert.match(layers[0].attribs.style, /computed.maskStyle/);
+    assert.equal(layers[0].attribs['bind:tap'], 'onClickOverlay');
     assert.equal(layers[0].attribs['wx:if'], '{{ overlay }}');
     assert.equal(layers[1].attribs.src, './popup.wxml');
   }
