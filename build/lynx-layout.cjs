@@ -93,7 +93,7 @@ module.exports = function applyLayout(change) {
   change('info/index.wxml', source =>
     '<wxs src="./badge.wxs" module="badgeStyle" />\n' +
     source
-      .replace('style="{{ customStyle }}"', 'style="{{ badgeStyle.minWidth(info, dot) + customStyle }}"')
+      .replace('style="{{ customStyle }}"', `style="{{ badgeStyle.minWidth(info, dot) + (customStyle || '') }}"`)
       .replace("{{ dot ? '' : info }}", "<text text-maxline=\"1\">{{ dot ? '' : info }}</text>")
   );
   change('sidebar-item/index.wxml', source =>

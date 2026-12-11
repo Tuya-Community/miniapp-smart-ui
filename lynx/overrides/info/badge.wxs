@@ -2,10 +2,10 @@ function minWidth(info, dot) {
   if (dot || info === null || info === '') return '';
   var label = '' + info;
   if (label.length < 2) return '';
-  var extra = 0;
+  var width = 14;
   for (var index = 1; index < label.length; index++) {
-    extra += label.charCodeAt(index) <= 127 ? 0.68 : 1;
+    width += label.charCodeAt(index) <= 127 ? 7.5 : 11;
   }
-  return 'min-width:calc(var(--info-size,14px) + ' + extra + 'em);';
+  return 'width:' + width + 'px;';
 }
 module.exports = { minWidth: minWidth };
