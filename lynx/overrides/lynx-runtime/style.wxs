@@ -13,10 +13,20 @@ function decorate(source) {
   });
   return entries.join(';') + extra;
 }
+function slotName(name) { return name.split('%').join('%25').split(',').join('%2C'); }
+function slotNames(names) {
+  var distinct = [];
+  names.sort();
+  for (var i = 0; i < names.length; i++) {
+    var name = names[i];
+    if (typeof name === 'string' && name && name !== names[i - 1]) distinct.push(slotName(name));
+  }
+  return distinct.join(',');
+}
 function slot(names, name, hasDefault) {
   if (!name) return hasDefault !== false;
-  return names === null || names === undefined || names.indexOf(name) >= 0;
+  return names === null || names === undefined || names.split(',').indexOf(slotName(name)) >= 0;
 }
 function content(value) { return value !== null && value !== undefined && value !== ''; }
 function length(value) { return value ? value.length : 0; }
-module.exports = { length: length, decorate: decorate, slot: slot, content: content };
+module.exports = { length: length, decorate: decorate, slot: slot, slotNames: slotNames, content: content };

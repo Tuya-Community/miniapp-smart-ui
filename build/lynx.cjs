@@ -234,7 +234,9 @@ function template(input, rules = [], {
           const name = expression(child.attribs.slot);
           return child.name === 'slot' ? `(${childrenPresent([child])}) ? ${name} : ''` : name;
         });
-        node.attribs['lynx-slot-names'] = mask(`{{[${slotNames.join(',')}]}}`);
+        node.attribs['lynx-slot-names'] = mask(
+          slotNames.length ? `{{smartLynxStyle.slotNames([${slotNames.join(',')}])}}` : "{{''}}"
+        );
         if (list) {
           node.attribs['lynx-index'] = mask(`{{${index}}}`);
           node.attribs['lynx-count'] = mask(`{{smartLynxStyle.length(${expression(list)})}}`);

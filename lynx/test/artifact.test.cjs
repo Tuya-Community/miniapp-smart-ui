@@ -23,6 +23,31 @@ test('Field unlimited maxlength is translated for both native input variants wit
   }
 });
 
+test('forwarded slot metadata is a sorted string and tracks conditional slot occupancy', () => {
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  const vm = require('node:vm');
+  const style = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync(path.join(root, 'lynx/lib/lynx-runtime/style.wxs'), 'utf8'),
+    { module: style }
+  );
+  const output = template(
+    '<view><smart-cell><view slot="right-icon"/><view slot="right-icon"/>' +
+      '<slot name="title" slot="title"/></smart-cell><smart-cell/></view>'
+  );
+  const doc = parseDocument(output, { xmlMode: true });
+  const [forwarded, empty] = DomUtils.findAll(node => node.name === 'smart-cell', doc.children);
+  const metadata = forwarded.attribs['lynx-slot-names'].slice(2, -2);
+  const evaluate = lynxSlotNames => vm.runInNewContext(metadata, {
+    smartLynxStyle: style.exports, lynxSlotNames, lynxHasDefaultSlot: false,
+  });
+  assert.equal(evaluate('title'), 'right-icon,title');
+  assert.equal(evaluate('subtitle'), 'right-icon');
+  assert.equal(empty.attribs['lynx-slot-names'], "{{''}}");
+  assert.equal(style.exports.slot('left%2Cright', 'right', false), false);
+  assert.equal(style.exports.slot('left%2Cright', 'left,right', false), true);
+});
+
 test('implicit template text drops formatting newlines without touching explicit multiline text', () => {
   const output = template(
     '<view class="smart-calendar__selected-day">\n  {{ item.text }}\n</view>'

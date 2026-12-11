@@ -25,7 +25,7 @@ const variants = {
   'sidebar-item': 'title="Tab"',
   slider: 'value="{{20}}"',
   tag: 'plain="{{true}}" mark="{{true}}"',
-  cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{[]}}"',
+  cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
@@ -72,7 +72,7 @@ fs.writeFileSync(
   Object.entries(variants)
     .map(([name, attrs]) => `<smart-${name} wx:if="{{kind === '${name}'}}" id="target" ${attrs}/>`)
     .join('') +
-    `<smart-calendar wx:if="{{kind === 'slotted-calendar'}}" id="target" show-title="{{true}}" title="Default title" lynx-slot-names="{{['title']}}" min-date="{{props.date}}" max-date="{{props.date}}">
+    `<smart-calendar wx:if="{{kind === 'slotted-calendar'}}" id="target" show-title="{{true}}" title="Default title" lynx-slot-names="{{'title'}}" min-date="{{props.date}}" max-date="{{props.date}}">
       <text slot="title">Custom title</text>
     </smart-calendar>` +
     `<smart-stepper wx:if="{{kind === 'slotted-stepper'}}" id="target"><view slot="plus">Custom</view></smart-stepper>` +
@@ -153,7 +153,7 @@ test('Lynx Cell renders zero and label in real text nodes', async () => {
     value: 0,
     label: 'Current',
     lynxHasDefaultSlot: false,
-    lynxSlotNames: [],
+    lynxSlotNames: '',
   });
   await simulate.sleep(10);
   expect(comp.dom.textContent).toContain('Temperature');
@@ -384,10 +384,10 @@ test('Stepper keeps the rounded blur value when native input delivers an older e
 });
 
 test('Stepper renders fallback icons only for unoccupied button slots', async () => {
-  const comp = mount('stepper', { slots: [] });
+  const comp = mount('stepper', { slots: 'plus-extra' });
   await simulate.sleep(10);
   expect(comp.dom.querySelectorAll('smart-icon svg-render')).toHaveLength(2);
-  comp.setData({ lynxSlotNames: ['plus'] });
+  comp.setData({ lynxSlotNames: 'plus' });
   await simulate.sleep(10);
   expect(comp.dom.querySelectorAll('smart-icon svg-render')).toHaveLength(1);
   expect(comp.dom.querySelector('[data-type="minus"] svg-render')).toBeTruthy();
@@ -507,7 +507,7 @@ test('poppable Calendar exposes its title and confirms from the visible header',
   const date = new Date(2024, 1, 28).getTime();
   const comp = mount('calendar', {
     minDate: date, maxDate: date, defaultDate: date, showTitle: true,
-    poppable: true, show: true, title: 'Test calendar', slotNames: [],
+    poppable: true, show: true, title: 'Test calendar', slotNames: '',
   });
   await simulate.sleep(50);
   const save = comp.dom.querySelector('.header--smart-calendar__header-title-save');
