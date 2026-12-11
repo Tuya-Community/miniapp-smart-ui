@@ -40,7 +40,7 @@ test('an unresolved class handed down by a wrapper preserves both slots', () => 
 
 test('adjacent interpolations can concatenate into a decoration class', () => {
   const facts = possibleRootClasses('leaf', classFacts("{{ 'decor' }}{{ 'ation' }}"), components, new Map());
-  assert.deepEqual(rootPseudoDecision(root, facts, rootPseudoRules('.decoration::before')).sides, ['before', 'after']);
+  assert.deepEqual(rootPseudoDecision(root, facts, rootPseudoRules('.decoration::before')).sides, ['before']);
 });
 
 test('nested pseudo views use selector subjects and only allocate the possible side', () => {
@@ -78,4 +78,43 @@ test('nested opaque classes can activate component styles without allocating unr
     [...local, ...foreign], { component: 'widget' });
   assert.match(markup, /smart-lynx-after/);
   assert.doesNotMatch(markup, /smart-lynx-before/);
+});
+
+test('root BEM matching reserves only a side with a possible selector subject', () => {
+  const rules = rootPseudoRules(
+    '.smart-group--horizontal::after, .smart-group__label::before, .smart-choice--disabled::before'
+  );
+  for (const [value, sides] of [
+    ["{{ utils.bem('group', [direction]) }}", ['after']],
+    ["{{ utils.bem('group', [state ? 'vertical' : 'compact']) }}", []],
+    ["{{ utils.bem('choice', [{ disabled }, 'round']) }}", ['before']],
+    ["{{ utils.bem('choice', [{ checked }, 'round']) }}", []],
+  ]) {
+    const evidence = possibleRootClasses('leaf', classFacts(value), components, new Map());
+    assert.deepEqual(rootPseudoDecision(root, evidence, rules).sides, sides, value);
+  }
+});
+
+test('an external alias forwards bounded BEM, ternary and template classes to a leaf', () => {
+  const binding = classBindings([
+    {
+      component: 'outer',
+      file: 'outer/index.wxml',
+      markup: '<middle line-class="{{ useLine ? utils.bem(\'edge\', [direction]) : `marker-${position}` }}"/>',
+    },
+    { component: 'middle', file: 'middle/index.wxml', markup: '<leaf custom-class="line-class"/>' },
+  ], components);
+  const evidence = possibleRootClasses('leaf', classFacts('leaf custom-class'), components, binding);
+  for (const selector of ['.smart-edge--upper::after', '.marker-left::after']) {
+    const result = rootPseudoDecision(root, evidence, rootPseudoRules(selector + ', .unrelated::before'));
+    assert.deepEqual(result.sides, ['after']);
+    assert.deepEqual(result.styled.map(entry => entry.selector), [selector]);
+    assert.ok(result.styled[0].sources[0].startsWith('outer/index.wxml line-class='));
+  }
+});
+
+test('a fixed class followed by a ternary can emit a separate decoration class', () => {
+  const evidence = possibleRootClasses('leaf', classFacts("base{{ active ? ' decoration' : '' }}"), components, new Map());
+  const rules = rootPseudoRules('.decoration::after, .other::before');
+  assert.deepEqual(rootPseudoDecision(root, evidence, rules).sides, ['after']);
 });

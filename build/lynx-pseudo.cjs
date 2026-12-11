@@ -1,4 +1,5 @@
 const parseSelector = require('postcss-selector-parser');
+const { couldProduceClass } = require('./lynx-root-classes.cjs');
 
 const hostTags = new Set(['view', 'button', 'scroll-view']);
 const sides = ['before', 'after'];
@@ -29,33 +30,29 @@ function rootPseudoDecision(node, evidence, rules, isRoot = true, component) {
   const uncertain = evidence.flatMap(({ facts, source }) =>
     [...facts.uncertain].map(expression => ({ source, expression }))
   );
-  const matches = name => evidence.filter(({ facts }) => facts.classes.has(name));
-  const couldMatch = (name, localRule) => evidence.some(({ facts }) =>
-    facts.classes.has(name) ||
-    [...facts.prefixes].some(prefix => name.startsWith(prefix)) ||
-    facts.patterns.some(pattern => pattern.test(name)) ||
-    localRule && facts.opaque
-  );
+  const opaque = evidence.filter(({ facts }) => facts.opaque).map(({ source }) => source);
   const styled = [];
   const applicable = new Set();
   for (const rule of rules) {
     if ((rule.tag && rule.tag !== node.name) ||
       !rule.attributes.every(name => Object.hasOwn(node.attribs, name))) continue;
     const localRule = !rule.style || rule.style.split('/', 1)[0] === component;
-    if (!isRoot && rule.classes.every(name => couldMatch(name, localRule)))
-      applicable.add(rule.side);
-    if (!rule.classes.every(name => matches(name).length)) continue;
+    const matches = rule.classes.map(name => evidence.filter(({ facts }) =>
+      couldProduceClass(facts, name) || !isRoot && localRule && facts.opaque
+    ));
+    if (!matches.every(sources => sources.length)) continue;
     applicable.add(rule.side);
     styled.push({
       selector: rule.selector,
       side: rule.side,
       style: rule.style,
-      sources: [...new Set(rule.classes.flatMap(name => matches(name).map(hit => hit.source)))],
+      sources: [...new Set(matches.flatMap(hits => hits.map(hit => hit.source)))],
     });
   }
   return {
-    sides: isRoot && uncertain.length ? sides : sides.filter(side => applicable.has(side)),
+    sides: isRoot && opaque.length ? sides : sides.filter(side => applicable.has(side)),
     uncertain,
+    opaque,
     styled,
   };
 }

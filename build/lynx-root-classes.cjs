@@ -3,12 +3,32 @@ const ts = require('typescript');
 const { parseDocument } = require('htmlparser2');
 
 const classValuePattern = /\{\{([\s\S]*?)\}\}/g;
+const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const transparent = new Set(['block', 'template']);
+
+function parseClassExpression(expression) {
+  const source = ts.createSourceFile('class.ts', '(' + expression + ')', ts.ScriptTarget.Latest, true);
+  const statement = source.statements[0];
+  if (source.parseDiagnostics.length || !statement || !ts.isExpressionStatement(statement)) return;
+  return statement.expression;
+}
+
+function literalClassChoices(node) {
+  if (!node) return;
+  if (ts.isParenthesizedExpression(node)) return literalClassChoices(node.expression);
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isConditionalExpression(node)) {
+    const whenTrue = literalClassChoices(node.whenTrue);
+    const whenFalse = literalClassChoices(node.whenFalse);
+    if (whenTrue && whenFalse) return [...whenTrue, ...whenFalse];
+  }
+}
 
 function classFacts(value, classCalls = new Map()) {
   const classes = new Set();
   const uncertain = new Set();
   const prefixes = new Set();
+  const patterns = [];
   let opaque = false;
   const add = text => text.split(/\s+/).filter(Boolean).forEach(token => classes.add(token));
 
@@ -40,10 +60,21 @@ function classFacts(value, classCalls = new Map()) {
     } else unknownModifier(base, expression);
   }
 
+  function addPattern(pieces, expression) {
+    const pattern = pieces.map(piece => piece === null ? '.*' : escapePattern(piece)).join('');
+    patterns.push(new RegExp('^' + pattern + '$'));
+    uncertain.add(expression.trim());
+  }
+
   function read(node, expression) {
     if (ts.isParenthesizedExpression(node)) read(node.expression, expression);
     else if (ts.isStringLiteralLike(node)) add(node.text);
-    else if (ts.isConditionalExpression(node)) {
+    else if (ts.isTemplateExpression(node)) {
+      const pieces = [node.head.text, ...node.templateSpans.flatMap(span => [null, span.literal.text])];
+      if (pieces.some(piece => piece && /\s/.test(piece)) || !pieces.some(Boolean))
+        unknownClass(expression);
+      else addPattern(pieces, expression);
+    } else if (ts.isConditionalExpression(node)) {
       read(node.whenTrue, expression);
       read(node.whenFalse, expression);
     } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
@@ -69,7 +100,6 @@ function classFacts(value, classCalls = new Map()) {
     expressions.push(expression);
     return `\u0000${expressions.length - 1}\u0000`;
   }).split(/\s+/).filter(Boolean);
-  const patterns = [];
   for (const token of tokens) {
     const template = /\u0000(\d+)\u0000/g;
     const parts = [...token.matchAll(template)];
@@ -80,18 +110,24 @@ function classFacts(value, classCalls = new Map()) {
     const [part] = parts;
     const expression = expressions[Number(part[1])];
     if (part[0] !== token) {
-      const pattern = token.split(template).map((piece, i) =>
-        i % 2 ? '.*' : piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      ).join('');
-      patterns.push(new RegExp('^' + pattern + '$'));
-      for (const entry of parts) uncertain.add(expressions[Number(entry[1])].trim());
+      const mixed = parts.map(entry => expressions[Number(entry[1])]);
+      const alternatives = mixed.map(value => literalClassChoices(parseClassExpression(value)));
+      const pieces = token.split(template);
+      if (alternatives.every(Boolean)) {
+        let expanded = [pieces[0]];
+        for (const [index, choices] of alternatives.entries())
+          expanded = expanded.flatMap(head => choices.map(choice => head + choice + pieces[2 * index + 2]));
+        expanded.forEach(text => add(text));
+      } else if (alternatives.some(choices => choices?.some(text => /\s/.test(text)))) {
+        unknownClass(mixed.join(' '));
+      } else {
+        addPattern(pieces.map((piece, index) => index % 2 ? null : piece), mixed.join(' '));
+      }
       continue;
     }
-    const source = ts.createSourceFile('class.ts', '(' + expression + ')', ts.ScriptTarget.Latest, true);
-    const statement = source.statements[0];
-    if (source.parseDiagnostics.length || !statement || !ts.isExpressionStatement(statement))
-      unknownClass(expression);
-    else read(statement.expression, expression);
+    const node = parseClassExpression(expression);
+    if (node) read(node, expression);
+    else unknownClass(expression);
   }
   return { classes, uncertain, prefixes, patterns, opaque };
 }
@@ -170,9 +206,15 @@ function externalClassNames(script, config) {
   return names;
 }
 
+function couldProduceClass(facts, name) {
+  return facts.classes.has(name) ||
+    [...facts.prefixes].some(prefix => name.startsWith(prefix)) ||
+    facts.patterns.some(pattern => pattern.test(name));
+}
+
 function classBindings(templates, components) {
   const byTarget = new Map();
-  for (const { component, file, markup } of templates) {
+  for (const { component, file, markup, queryClasses = classFacts } of templates) {
     const parent = components.get(component);
     if (!parent) continue;
     for (const node of templateNodes(markup)) {
@@ -181,7 +223,7 @@ function classBindings(templates, components) {
       const bindings = byTarget.get(target) || [];
       for (const [name, value] of Object.entries(node.attrs)) {
         if (name !== 'class' && name !== 'external-classes' && !components.get(target).external.has(name)) continue;
-        bindings.push({ component, file, name, value, facts: classFacts(value) });
+        bindings.push({ component, file, name, value, facts: queryClasses(value) });
       }
       if (node.root) bindings.push({
         component, file, name: 'class', value: '[outer class]',
@@ -205,17 +247,17 @@ function possibleRootClasses(
       if (!keys.has(binding.name) || visited.has(binding)) continue;
       visited.add(binding);
       const { component: parent, facts, file, name, value } = binding;
-      const forwarded = new Set([...facts.classes].filter(token => components.get(parent).external.has(token)));
+      const forwarded = new Set([...components.get(parent).external].filter(token => couldProduceClass(facts, token)));
       if (binding.outerClass) forwarded.add('class');
       evidence.push({ facts, source: file + ' ' + name + '="' + value + '"' });
       receive(parent, forwarded);
     }
   }
   const keys = new Set(isRoot ? ['class', 'external-classes'] : []);
-  for (const token of own.classes)
-    if (components.get(component)?.external.has(token)) keys.add(token);
+  for (const token of components.get(component)?.external || [])
+    if (couldProduceClass(own, token)) keys.add(token);
   receive(component, keys);
   return evidence;
 }
 
-module.exports = { classFacts, templateClassFacts, externalClassNames, classBindings, possibleRootClasses };
+module.exports = { classFacts, couldProduceClass, templateClassFacts, externalClassNames, classBindings, possibleRootClasses };

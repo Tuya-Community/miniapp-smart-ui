@@ -641,21 +641,21 @@ async function prepare(styleCache = createStyleCache(styles)) {
     ]));
   }
   write(path.join(staged, 'lynx-runtime/component-registry.ts'), registrySource(components));
-  const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => ({
-    file: path.relative(staged, file),
-    component: path.relative(staged, file).split(path.sep)[0],
-    markup: fs.readFileSync(file, 'utf8'),
-  }));
-  const bindings = classBindings(templates, components);
-  const audit = [];
-  const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
-  for (const { file, component, markup } of templates) {
+  const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => {
+    const markup = fs.readFileSync(file, 'utf8');
     const queryClasses = templateClassFacts(markup, request => {
-      const module = path.resolve(staged, path.dirname(file), request);
+      const module = path.resolve(path.dirname(file), request);
       return module.startsWith(staged + path.sep) && fs.existsSync(module)
         ? fs.readFileSync(module, 'utf8')
         : null;
     });
+    const rel = path.relative(staged, file);
+    return { file: rel, component: rel.split(path.sep)[0], markup, queryClasses };
+  });
+  const bindings = classBindings(templates, components);
+  const audit = [];
+  const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
+  for (const { file, component, markup, queryClasses } of templates) {
     const output = template(markup, rootRules, {
       possibleClasses: (facts, isRoot) => possibleRootClasses(component, facts, components, bindings, isRoot),
       audit: decision => audit.push({ component, file, ...decision }),
