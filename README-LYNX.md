@@ -24,6 +24,12 @@ Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内
 
 iPhone Duo 的部分底部 Popup 宽度与留白适配依赖 `:has()` 排除业务键盘弹层，这些规则在 Lynx 页面不生效，对应场景沿用未套用这些规则时的手机布局。
 
+## 宿主安全区
+
+- NavBar 的内容高度优先取业务设置的 `--nav-bar-height`，其次取宿主的 `--app-device-navbar-height`，缺失时使用组件默认的 `46px`。启用顶部安全区时，外框和固定占位额外计入宿主的 `--app-device-status-height`，缺失时使用 `20px`。
+- GoodsAction、Tabbar 在启用底部安全区时，从 `env(safe-area-inset-bottom)` 取得 padding 和外框补偿。底栏保持原有内容高度，宿主没有底部安全区时不增加高度。
+- 底部 Popup 使用屏幕高度减去系统上报的安全区底边，再加 `16px`，并满足调用方指定的最小间距。屏幕高度缺失时使用窗口高度，缺少可用的高度或安全区底边时只使用基础间距。当前 Lynx 真机无法解析 Popup 使用的嵌套 `max()` 和 `env()`，因此由适配层在窗口变化时更新具体像素值。
+
 ## 包和仓库的关系
 
 本仓库当前包名是 `@tuya/miniapp-smart-ui`，提供小程序组件；业务使用的

@@ -5,11 +5,26 @@ module.exports = function applyLayout(change) {
     button: `.smart-button { flex-direction:row; align-self:flex-start; }
 .smart-button--large, .smart-button--block { align-self:stretch; }`,
     tag: '.smart-tag { flex-direction:row; align-self:flex-start; }',
-    'nav-bar': `.smart-nav-bar__content, .smart-nav-bar__left { flex-direction:row; }
+    'nav-bar': `.smart-nav-bar, .smart-nav-bar__placeholder {
+  --smart-lynx-nav-content-height:var(--nav-bar-height, var(--app-device-navbar-height, @nav-bar-height));
+  height:calc(var(--smart-lynx-nav-content-height) + var(--smart-nav-bar-top-inset, 0px));
+}
+.smart-nav-bar__placeholder--safe { --smart-nav-bar-top-inset:var(--app-device-status-height, 20px); }
+.smart-nav-bar--round, .smart-nav-bar__placeholder--round {
+  min-height:calc(var(--nav-bar-round-min-height, @nav-bar-round-min-height) + var(--smart-nav-bar-top-inset, 0px));
+}
+.smart-nav-bar__content { height:var(--smart-lynx-nav-content-height); }
+.smart-nav-bar__content, .smart-nav-bar__left { flex-direction:row; }
 .smart-nav-bar__title, .smart-nav-bar__text, .smart-nav-bar__centered-left-text { min-width:0; flex-shrink:1; overflow:hidden; }
 .smart-nav-bar__left--title { flex-shrink:0; }
 .smart-nav-bar__label--android-left-title { width:max-content; white-space:nowrap; overflow:hidden; }
 .smart-nav-bar__label { max-width:100%; text-overflow:ellipsis; }`,
+    'goods-action': `.smart-goods-action--safe {
+  height:calc(var(--goods-action-height, @goods-action-height) + env(safe-area-inset-bottom));
+}`,
+    tabbar: `.smart-tabbar--safe {
+  height:calc(var(--tabbar-height, @tabbar-height) + env(safe-area-inset-bottom));
+}`,
     info: `.smart-info { flex-direction:row; }
 .smart-info > .smart-lynx-text { flex-shrink:0; }`,
     'sidebar-item': `.smart-sidebar-item__text { align-self:flex-start; }

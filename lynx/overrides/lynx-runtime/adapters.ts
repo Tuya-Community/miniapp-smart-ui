@@ -504,9 +504,9 @@ function popup(options: Options) {
   options.methods.refreshLynxPopupInsets = function (this: any) {
     const host = typeof ty !== 'undefined' ? ty : wx;
     const info = host.getSystemInfoSync?.() || {};
-    // Android's navigation area may already be outside the drawable viewport.
-    const height = Number(info.useableWindowHeight ?? info.screenHeight ?? info.windowHeight);
-    const safeBottom = Number(info.safeArea?.bottom);
+    // The safe-area bottom is screen-relative, including when the page starts below the navigation bar.
+    const height = Number(info.screenHeight ?? info.windowHeight);
+    const safeBottom = Number(info.safeArea?.bottom ?? NaN);
     const inset =
       Number.isFinite(height) && Number.isFinite(safeBottom) ? Math.max(0, height - safeBottom) : 0;
     const minimum = Number(this.data.safeAreaInsetBottomMin) || 0;
