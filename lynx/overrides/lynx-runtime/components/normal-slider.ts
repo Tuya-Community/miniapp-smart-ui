@@ -1,6 +1,6 @@
-import { extend, Options } from './extend';
-import { point, endsTouch, snap, clamp, thumbPattern } from './model';
-import { getRect } from '../common/utils';
+import { extend, Options } from '../extend';
+import { point, endsTouch, snap, clamp, thumbPattern } from '../model';
+import { getRect } from '../../common/utils';
 
 function normalDisplay(data: Record<string, any>) {
   const value = snap(+data.value, +data.min, +data.max, +data.step);
@@ -39,7 +39,9 @@ function normalDisplay(data: Record<string, any>) {
   };
 }
 
-export function normalSlider(options: Options) {
+export const cancelMethod = 'onNormalCancel';
+
+export function apply(options: Options) {
   extend(options, {
     lifetimes: {
       created() {

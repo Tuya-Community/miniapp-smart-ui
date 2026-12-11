@@ -8,7 +8,8 @@ function sourceModule(file, imports = {}, globals = {}) {
 }
 function loadSource(file, imports, globals, cache) {
   if (cache.has(file)) return cache.get(file);
-  const source = fs.readFileSync(path.join(root, 'overrides', file), 'utf8');
+  const generated = file === 'lynx-runtime/component-registry.ts';
+  const source = fs.readFileSync(path.join(root, generated ? '.generated/packages' : 'overrides', file), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
@@ -20,7 +21,7 @@ function loadSource(file, imports, globals, cache) {
       if (Object.hasOwn(imports, name)) return imports[name];
       const local = path.posix.normalize(path.posix.join(path.posix.dirname(file), name + '.ts'));
       if (name.startsWith('.') && local.startsWith('lynx-runtime/') &&
-          fs.existsSync(path.join(root, 'overrides', local))) {
+          (local === 'lynx-runtime/component-registry.ts' || fs.existsSync(path.join(root, 'overrides', local)))) {
         return loadSource(local, imports, globals, cache);
       }
       throw Error('Unmocked module ' + name + ' from ' + file);
@@ -43,10 +44,15 @@ function adapterRuntime({
   palettes = {},
   globals = {},
 } = {}) {
-  return sourceModule('lynx-runtime/adapters.ts', {
+  const imports = {
     '../common/utils': { getRect },
+    '../../common/utils': { getRect },
     './palettes': { palettes },
-  }, { Behavior: lifecycle => lifecycle, ...globals });
+  };
+  const runtimeGlobals = { Behavior: lifecycle => lifecycle, ...globals };
+  const cache = new Map();
+  const load = name => loadSource('lynx-runtime/' + name + '.ts', imports, runtimeGlobals, cache);
+  return { ...load('adapters'), ...load('palette'), ...load('refresh') };
 }
 
 module.exports = { sourceModule, model, adapterRuntime };

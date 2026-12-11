@@ -5,15 +5,12 @@ const {
 } = require('../../build/lynx-template-contract.cjs');
 
 const shared = commonFields('options.properties = { ...options.properties, lynxIndex: Number } as any');
-const adapters = adapterFields(`
+const adapters = new Map([['image', adapterFields(`
   function decorate(options) {
     options.data = { ...options.data, lynxTint: null };
     options.methods.onLynxStart = function () { this.setData({ lynxDragging: true }); };
   }
-  export function adapt(name, options) {
-    const adapters = { image: decorate };
-  }
-`);
+`)]]);
 
 test('templates may use shared props, staged register options and fields from their adapter', () => {
   const definition = componentDefinition(`

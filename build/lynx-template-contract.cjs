@@ -59,65 +59,31 @@ function commonFields(text) {
 }
 
 function adapterFields(text) {
-  const source = script(text);
-  const functions = new Map();
-  let adapters;
-  for (const statement of source.statements) {
-    if (!ts.isFunctionDeclaration(statement) || !statement.name || !statement.body) continue;
-    functions.set(statement.name.text, statement.body);
-    if (statement.name.text === 'adapt') {
-      for (const item of statement.body.statements) {
-        if (!ts.isVariableStatement(item)) continue;
-        adapters = item.declarationList.declarations.find(declaration =>
-          key(declaration.name) === 'adapters'
-        )?.initializer || adapters;
+  const fields = new Set();
+  walk(script(text), node => {
+    if (assignment(node)) {
+      const target = /^(?:options\.(data|props|methods)|methods)(?:\.(\w+))?$/.exec(node.left.getText());
+      if (target?.[2]) fields.add(target[2]);
+      else if (target) addKeys(fields, node.right);
+    }
+    if (!ts.isCallExpression(node)) return;
+    if (node.expression.getText() === 'this.setData') addKeys(fields, node.arguments[0]);
+    if (node.expression.getText() === 'extend' && ts.isObjectLiteralExpression(node.arguments[1])) {
+      const methods = node.arguments[1].properties.find(property => key(property.name) === 'methods');
+      if (methods && ts.isObjectLiteralExpression(methods.initializer)) {
+        for (const group of methods.initializer.properties) addKeys(fields, group.initializer);
       }
     }
-  }
-
-  const byKind = new Map();
-  if (!adapters || !ts.isObjectLiteralExpression(adapters)) throw new Error('Missing Lynx adapter registry');
-  for (const entry of adapters.properties) {
-    const kind = key(entry.name);
-    const value = ts.isShorthandPropertyAssignment(entry) ? entry.name
-      : ts.isPropertyAssignment(entry) ? entry.initializer : undefined;
-    const implementation = value && ts.isIdentifier(value) ? functions.get(value.text) : value;
-    const fields = new Set();
-    byKind.set(kind, fields);
-    if (!implementation) continue;
-    walk(implementation, node => {
-      if (assignment(node)) {
-        const target = /^(?:options\.(data|props|methods)|methods)(?:\.(\w+))?$/.exec(node.left.getText());
-        if (target?.[2]) fields.add(target[2]);
-        else if (target) addKeys(fields, node.right);
-      }
-      if (!ts.isCallExpression(node)) return;
-      if (node.expression.getText() === 'this.setData') addKeys(fields, node.arguments[0]);
-      if (node.expression.getText() === 'extend' && ts.isObjectLiteralExpression(node.arguments[1])) {
-        const methods = node.arguments[1].properties.find(property => key(property.name) === 'methods');
-        if (methods && ts.isObjectLiteralExpression(methods.initializer)) {
-          for (const group of methods.initializer.properties) addKeys(fields, group.initializer);
-        }
-      }
-      if (node.expression.getText() !== 'batchRefresh') return;
-      const callback = node.arguments[2];
-      if (!callback || !ts.isArrowFunction(callback)) return;
-      addKeys(fields, callback.body);
-      walk(callback.body, child => {
-        if (ts.isReturnStatement(child)) addKeys(fields, child.expression);
-      });
+    if (node.expression.getText() !== 'batchRefresh') return;
+    const callback = node.arguments[2];
+    if (!callback || !ts.isArrowFunction(callback)) return;
+    addKeys(fields, callback.body);
+    walk(callback.body, child => {
+      if (ts.isReturnStatement(child)) addKeys(fields, child.expression);
     });
-  }
-  return byKind;
+  });
+  return fields;
 }
-
-// These fields are written through a shared refresh callback or a parent relation.
-const dynamicFields = {
-  circle: ['lynxCircleSvg'],
-  'picker-column': ['lynxOffset', 'lynxRows', 'lynxTextColor', 'lynxTextWeight'],
-  col: ['lynxTrackWidth'],
-  'grid-item': ['lynxTrackWidth'],
-};
 
 function templateFields(markup) {
   const fields = new Set();
@@ -150,7 +116,6 @@ function verifyTemplateContract(file, markup, definition, shared, adapters) {
     ...shared,
     ...definition.fields,
     ...(adapters.get(definition.kind) || []),
-    ...(Object.hasOwn(dynamicFields, definition.kind) ? dynamicFields[definition.kind] : []),
   ]);
   const missing = [...templateFields(markup)].filter(name => !available.has(name)).sort();
   if (missing.length) {

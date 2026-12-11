@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule } = require('./helpers.cjs');
+const { adapterRuntime } = require('./helpers.cjs');
 
 function setup() {
   let current = { '--host-color': 'day' };
@@ -14,14 +14,8 @@ function setup() {
       offThemeChange() { listener = undefined; },
     },
   };
-  const refresh = sourceModule('lynx-runtime/refresh.ts', {}, globals);
-  const palette = sourceModule('lynx-runtime/palette.ts', {
-    './refresh': refresh,
-    './palettes': { palettes: { light: { '--icon-color': 'palette' } } },
-  }, globals);
   return {
-    ...refresh,
-    ...palette,
+    ...adapterRuntime({ palettes: { light: { '--icon-color': 'palette' } }, globals }),
     reads: () => reads,
     setHost(color) {
       current = { '--host-color': color };
@@ -33,7 +27,7 @@ function setup() {
 test('consumers share palette work by provider chain and refresh after a provider or host change', () => {
   const runtime = setup();
   const options = {};
-  runtime.configProvider(options);
+  runtime.adapt('config-provider', options);
   const update = provider => options.watch['theme,themeVars'].call(provider);
   const outer = { data: { themeVars: { iconColor: 'outer', loadingColor: 'loading' } }, getRelationNodes: () => [] };
   const inner = {
@@ -77,9 +71,9 @@ test('consumers share palette work by provider chain and refresh after a provide
 });
 
 test('linking a theme consumer refreshes only the new consumer', () => {
-  const { configProvider } = setup();
+  const { adapt } = setup();
   const options = {};
-  configProvider(options);
+  adapt('config-provider', options);
   const calls = [];
   const first = { refreshLynxIcon: () => calls.push('first') };
   const second = { refreshLynxIcon: () => calls.push('second') };
@@ -92,9 +86,9 @@ test('linking a theme consumer refreshes only the new consumer', () => {
 });
 
 test('provider updates refresh only their branch, including nested consumers', () => {
-  const { configProvider, paletteConsumer } = setup();
+  const { adapt, paletteConsumer } = setup();
   const options = {};
-  configProvider(options);
+  adapt('config-provider', options);
   const callbacks = [];
   const outerIcon = { refreshLynxIcon: () => callbacks.push('outer') };
   const innerIcon = { refreshLynxIcon: () => callbacks.push('inner') };

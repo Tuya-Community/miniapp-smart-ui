@@ -33,7 +33,8 @@ test('forwarded slot metadata is a sorted string and tracks conditional slot occ
   );
   const output = template(
     '<view><smart-cell><view slot="right-icon"/><view slot="right-icon"/>' +
-      '<slot name="title" slot="title"/></smart-cell><smart-cell/></view>'
+      '<slot name="title" slot="title"/></smart-cell><smart-cell/></view>',
+    [], { registeredTags: new Map([['smart-cell', {}]]) }
   );
   const doc = parseDocument(output, { xmlMode: true });
   const [forwarded, empty] = DomUtils.findAll(node => node.name === 'smart-cell', doc.children);
@@ -46,6 +47,26 @@ test('forwarded slot metadata is a sorted string and tracks conditional slot occ
   assert.equal(empty.attribs['lynx-slot-names'], "{{''}}");
   assert.equal(style.exports.slot('left%2Cright', 'right', false), false);
   assert.equal(style.exports.slot('left%2Cright', 'left,right', false), true);
+});
+
+test('slot metadata and private attributes follow local component registrations', () => {
+  const { parseDocument } = require('htmlparser2');
+  const { componentTags } = require('../../build/lynx-component-units.cjs');
+  const tags = componentTags('parent', new Map([
+    ['parent', { usingComponents: { dialogAlias: '../popup/index' } }],
+    ['popup', { nativePropAliases: { position: 'lynxPosition' } }],
+  ]));
+  const markup = template(
+    '<view><dialogAlias position="bottom"><view slot="title"/></dialogAlias><smart-unregistered position="absolute"/></view>',
+    [], { registeredTags: tags }
+  );
+  const doc = parseDocument(markup, { xmlMode: true });
+  const [alias, native] = doc.children.find(node => node.name === 'view').children;
+  assert.equal(alias.attribs['lynx-position'], 'bottom');
+  assert.equal(alias.attribs.position, undefined);
+  assert.ok(alias.attribs['lynx-slot-names'].includes("'title'"));
+  assert.equal(native.attribs.position, 'absolute');
+  assert.equal(native.attribs['lynx-slot-names'], undefined);
 });
 
 test('implicit template text drops formatting newlines without touching explicit multiline text', () => {

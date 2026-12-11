@@ -3,11 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const { sourceModule, model } = require('./helpers.cjs');
-const normal = sourceModule('lynx-runtime/normal-slider.ts', {
-  './model': model,
-  '../common/utils': { getRect: async () => ({}) },
-});
+const { adapterRuntime } = require('./helpers.cjs');
 function style(value) {
   if (Array.isArray(value))
     return value
@@ -49,17 +45,7 @@ function create(info, props = {}, { canUnsubscribe = true } = {}) {
     onWindowResize(fn) { registrations++; resize.add(fn); },
   };
   if (canUnsubscribe) host.offWindowResize = fn => resize.delete(fn);
-  const adapters = sourceModule(
-    'lynx-runtime/adapters.ts',
-    {
-      './model': model,
-      './tracks': {},
-      './normal-slider': normal,
-      './palette': { themeVars: () => ({}), paletteConsumer() {}, configProvider() {} },
-      '../common/utils': { getRect: async () => ({}) },
-    },
-    { ty: host, wx: host }
-  );
+  const adapters = adapterRuntime({ globals: { ty: host, wx: host } });
   const options = adapters.adapt('popup', {
     props: { safeAreaInsetBottom: Boolean, safeAreaInsetBottomMin: Number },
     data: {},

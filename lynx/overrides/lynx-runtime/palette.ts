@@ -1,6 +1,7 @@
 import { extend, Options } from './extend';
 import { palettes } from './palettes';
-import { hostThemeVersion } from './refresh';
+import { hostThemeVersion, subscribeHostTheme } from './refresh';
+import { resolveColor } from './icon-visual';
 
 declare const ty: any;
 
@@ -85,16 +86,7 @@ export function paletteConsumer(options: Options, method: string) {
   });
 }
 
-const consumers = {
-  '../icon/index': 'refreshLynxIcon',
-  '../image/index': 'refreshLynxImage',
-  '../loading/index': 'refreshLynxLoading',
-  '../circle/index': 'refresh',
-  '../picker-column/index': 'refreshLynxPickerTheme',
-  '../picker/index': 'refreshLynxPicker',
-};
-
-function refreshConsumers(provider: any, refreshed = new Set<object>()) {
+function refreshConsumers(consumers: Record<string, string>, provider: any, refreshed = new Set<object>()) {
   Object.entries(consumers).forEach(([relation, method]) => {
     (provider.getRelationNodes(relation) || []).forEach(child => {
       if (!refreshed.has(child) && !detached.has(child)) {
@@ -105,25 +97,25 @@ function refreshConsumers(provider: any, refreshed = new Set<object>()) {
   });
 }
 
-function refreshBranch(provider: any) {
+function refreshBranch(consumers: Record<string, string>, provider: any) {
   const providers = new Set([provider]);
   const refreshed = new Set<object>();
   for (const current of providers) {
     if (detached.has(current)) continue;
-    refreshConsumers(current, refreshed);
+    refreshConsumers(consumers, current, refreshed);
     (current.getRelationNodes(innerRelation) || []).forEach(child => providers.add(child));
   }
 }
 
-export function configProvider(options: Options) {
+export function configProvider(options: Options, consumers: Record<string, string>) {
   const refreshLinks = function (this: any) {
-    refreshBranch(this);
+    refreshBranch(consumers, this);
   };
   extend(options, {
     watch: {
       'theme,themeVars'() {
         providerRevisions.set(this, (providerRevisions.get(this) || 0) + 1);
-        refreshBranch(this);
+        refreshBranch(consumers, this);
       },
     },
     relations: {
@@ -136,7 +128,7 @@ export function configProvider(options: Options) {
               if (!detached.has(child)) child[method]?.();
             },
             linkChanged(this: any) {
-              refreshConsumers(this);
+              refreshConsumers(consumers, this);
             },
           },
         ])
@@ -151,4 +143,22 @@ export function configProvider(options: Options) {
     },
     relationMixin: relationLifecycle(),
   });
+}
+
+export function theme(options: Options, method: string) {
+  paletteConsumer(options, method);
+  extend(options, {
+    lifetimes: {
+      created() {
+        this._unsubscribeLynxTheme = subscribeHostTheme(() => this[method]?.());
+        this[method]();
+      },
+      destroyed() {
+        this._unsubscribeLynxTheme?.();
+      },
+    },
+  });
+}
+export function color(owner: any, value: string, fallback?: string) {
+  return resolveColor(value, themeVars(owner), fallback);
 }

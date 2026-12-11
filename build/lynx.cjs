@@ -9,7 +9,8 @@ const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
-const { componentDefinition, commonFields, adapterFields, verifyTemplateContract } = require('./lynx-template-contract.cjs');
+const { commonFields, adapterFields, verifyTemplateContract } = require('./lynx-template-contract.cjs');
+const { readUnits, readComponents, registrySource, componentTags } = require('./lynx-component-units.cjs');
 const { collectEmptyClasses } = require('./lynx-empty.cjs');
 const { SourcePatch } = require('./lynx-source-patch.cjs');
 const { fontWeightRules } = require('./lynx-font-weight.cjs');
@@ -23,7 +24,6 @@ const target = path.join(root, 'lynx');
 const generated = path.join(target, '.generated');
 const staged = path.join(generated, 'packages');
 const componentInventory = path.join(generated, 'components.json');
-const nativeLayoutProps = ['position', 'direction'];
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const inherited = {
   color: '#323233',
@@ -92,6 +92,7 @@ function template(input, rules = [], {
   possibleClasses = (facts, isRoot) => [{ facts, source: isRoot ? 'root class' : 'nested class' }],
   audit = () => {},
   component,
+  registeredTags = new Map(),
   emptyClasses = new Set(),
   queryClasses = classFacts,
 } = {}) {
@@ -213,17 +214,12 @@ function template(input, rules = [], {
       if (needsEmptyMarker || hostTags.has(node.name)) facts = queryClasses(cls);
       if (needsEmptyMarker && [...facts.classes].some(name => emptyClasses.has(name)))
         joinClass(node, `{{(${childrenPresent(original)}) ? '' : 'smart-lynx-empty'}}`);
-      if (
-        node.name.startsWith('smart-') ||
-        ['picker-column', 'month', 'month-list', 'year-list', 'header', 'loading'].includes(
-          node.name
-        )
-      ) {
-        // Lynx treats these names as native integer layout attributes.
-        // Forward component strings under private names to avoid 1301 and a host SIGSEGV.
-        for (const key of nativeLayoutProps) {
-          if (Object.prototype.hasOwnProperty.call(node.attribs, key)) {
-            node.attribs['lynx-' + key] = node.attribs[key];
+      const aliases = registeredTags.get(node.name);
+      if (aliases) {
+        for (const [key, alias] of Object.entries(aliases)) {
+          if (Object.hasOwn(node.attribs, key)) {
+            const attribute = alias.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+            node.attribs[attribute] = node.attribs[key];
             delete node.attribs[key];
           }
         }
@@ -495,32 +491,6 @@ async function prepare(styleCache = createStyleCache(styles)) {
     const rel = path.relative(path.join(target, 'overrides'), file);
     write(path.join(staged, rel), fs.readFileSync(file));
   }
-  // Decorate the unchanged logic only inside the isolated compilation tree.
-  for (const name of [
-    'row',
-    'col',
-    'grid',
-    'grid-item',
-    'picker-column',
-    'stepper',
-    'picker',
-    'slider',
-    'normal-slider',
-    'bottom-sheet',
-    'popup',
-    'icon',
-    'image',
-    'loading',
-    'circle',
-    'config-provider',
-    'calendar',
-    'calendar-month',
-  ]) {
-    const file = path.join(staged, name, 'index.ts');
-    const patch = new SourcePatch(name + '/index.ts', fs.readFileSync(file, 'utf8'));
-    const text = patch.replace(/\}\);\s*$/, `}, '${name}');\n`);
-    write(file, text.toString());
-  }
   const component = path.join(staged, 'common/component.ts');
   let registration = new SourcePatch(
     'common/component.ts',
@@ -538,10 +508,13 @@ async function prepare(styleCache = createStyleCache(styles)) {
     'smartOptions: SmartComponentOptions<Data, Props, Methods>): void {',
     'smartOptions: SmartComponentOptions<Data, Props, Methods>, lynxKind?: string): void {\n  smartOptions = adapt(lynxKind, smartOptions);'
   );
+  const units = readUnits(target);
   // The span or grid width belongs to the row's flex item, not an inner view.
   registration = registration.replace(
     '    multipleSlots: true,',
-    "    multipleSlots: true,\n    virtualHost: lynxKind === 'col' || lynxKind === 'grid-item',"
+    '    multipleSlots: true,\n    virtualHost: ' +
+      [...units].filter(([, unit]) => unit.virtualHost)
+        .map(([name]) => `lynxKind === '${name}'`).join(' || ') + ','
   );
   write(component, registration.toString());
   const iconDir = path.dirname(require.resolve('@tuya-miniapp/icons/package.json'));
@@ -624,9 +597,7 @@ async function prepare(styleCache = createStyleCache(styles)) {
     if (!value) throw new Error(`Missing ${prop} for ${selector} in ${rel}`);
     return value;
   };
-  for (const name of fs.readdirSync(path.join(target, 'components')).sort()) {
-    await require(path.join(target, 'components', name))({ change, declared });
-  }
+  for (const { patch } of units.values()) await patch?.({ change, declared });
   change('wxs/utils.wxs', s =>
     s
       .replace(/function queryComponent[\s\S]*?\};/, '')
@@ -662,20 +633,23 @@ async function prepare(styleCache = createStyleCache(styles)) {
       })));
     });
   }
-  const components = new Map();
-  for (const name of fs.readdirSync(staged)) {
-    const configPath = path.join(staged, name, 'index.json');
-    const scriptPath = path.join(staged, name, 'index.ts');
-    if (!fs.existsSync(configPath) || !fs.existsSync(scriptPath)) continue;
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    if (!config.component) continue;
-    const script = fs.readFileSync(scriptPath, 'utf8');
-    components.set(name, {
-      definition: componentDefinition(script),
-      usingComponents: config.usingComponents || {},
-      external: externalClassNames(script, config),
-    });
+  const components = readComponents(staged, units);
+  const adapters = new Map();
+  for (const [name, component] of components) {
+    const { adapter, config, script, definition, nativePropAliases, virtualHost, fields } = component;
+    component.usingComponents = config.usingComponents || {};
+    component.external = externalClassNames(script, config);
+    const adapterPath = adapter || (name === 'popup' ? path.join(staged, 'lynx-runtime/adapters.ts') : null);
+    if (adapter || virtualHost || Object.keys(nativePropAliases).length) {
+      change(name + '/index.ts', source => source.replace(/\}\);\s*$/, `}, '${name}');\n`));
+      definition.kind = name;
+    }
+    adapters.set(name, new Set([
+      ...(fields || []),
+      ...(adapterPath ? adapterFields(fs.readFileSync(adapterPath, 'utf8')) : []),
+    ]));
   }
+  write(path.join(staged, 'lynx-runtime/component-registry.ts'), registrySource(components));
   const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => ({
     file: path.relative(staged, file),
     component: path.relative(staged, file).split(path.sep)[0],
@@ -684,7 +658,6 @@ async function prepare(styleCache = createStyleCache(styles)) {
   const bindings = classBindings(templates, components);
   const audit = [];
   const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
-  const adapters = adapterFields(fs.readFileSync(path.join(staged, 'lynx-runtime/adapters.ts'), 'utf8'));
   for (const { file, component, markup } of templates) {
     const queryClasses = templateClassFacts(markup, request => {
       const module = path.resolve(staged, path.dirname(file), request);
@@ -696,6 +669,7 @@ async function prepare(styleCache = createStyleCache(styles)) {
       possibleClasses: (facts, isRoot) => possibleRootClasses(component, facts, components, bindings, isRoot),
       audit: decision => audit.push({ component, file, ...decision }),
       component,
+      registeredTags: componentTags(component, components),
       emptyClasses,
       queryClasses,
     });
@@ -707,8 +681,8 @@ async function prepare(styleCache = createStyleCache(styles)) {
   return {
     base,
     components: inventory(base),
-    nativeLayoutComponents: [...components].filter(([, { definition }]) =>
-      nativeLayoutProps.some(prop => definition.props.has(prop))
+    nativeLayoutComponents: [...components].filter(([, { nativePropAliases }]) =>
+      Object.keys(nativePropAliases).length
     ).map(([name]) => name).sort(),
   };
 }

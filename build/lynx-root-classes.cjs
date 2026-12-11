@@ -1,4 +1,4 @@
-const path = require('path');
+const { componentTarget } = require('./lynx-component-units.cjs');
 const ts = require('typescript');
 const { parseDocument } = require('htmlparser2');
 
@@ -176,10 +176,7 @@ function classBindings(templates, components) {
     const parent = components.get(component);
     if (!parent) continue;
     for (const node of templateNodes(markup)) {
-      const targetPath = parent.usingComponents[node.tag];
-      if (typeof targetPath !== 'string' || !/^[./]/.test(targetPath)) continue;
-      const local = targetPath.startsWith('/') ? targetPath.slice(1) : path.posix.join(component, targetPath);
-      const target = path.posix.normalize(local).split('/')[0];
+      const target = componentTarget(component, parent.usingComponents[node.tag]);
       if (!components.has(target)) continue;
       const bindings = byTarget.get(target) || [];
       for (const [name, value] of Object.entries(node.attrs)) {
