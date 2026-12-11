@@ -1,12 +1,6 @@
 # Smart UI Lynx 适配
 
-> 2026-11-23：Ray 包装层已新增 withSmartUI / SmartUIPage 的源码候选，业务无需自行生成 bridge；新接法见 [当前引入指南](GUIDE-LYNX-WEBVIEW.md)。本页后续本地适配器说明为历史实现记录，不代表新包的接入要求；新候选尚未发布 npm。
-
 Ray 项目接入见 [接入指南](GUIDE-LYNX-WEBVIEW.md)。
-
-本地分支：`codex/lynx-smart-ui`。基线为 `origin/main` 的
-`45e7e1e30529f79f86f4876f1af42523286c76a1`，原包版本 `2.13.7`。
-
 
 ## 同行排列按钮和标签
 
@@ -23,6 +17,19 @@ Lynx 没有 WebView 的 inline 流式布局。Button、Tag 等组件可以按内
 其中 `flex-wrap: wrap` 用于空间不足时换行。只需单行时可以省略。
 
 iPhone Duo 的部分底部 Popup 宽度与留白适配依赖 `:has()` 排除业务键盘弹层，这些规则在 Lynx 页面不生效，对应场景沿用未套用这些规则时的手机布局。
+
+### 让动态文字保持同行
+
+在 Ray JSX 中，`<View>内容 {n}</View>` 里的固定文字和表达式会生成相邻的文本节点。Lynx 可能把这两段文字排成两行。需要同行显示时，可以用模板字符串生成一个文本值，或把整段文字放进同一个 `Text`：
+
+```tsx
+import { Text, View } from '@ray-js/ray';
+
+const withTemplate = <View>{`内容 ${n}`}</View>;
+const withText = <View><Text>内容{n}</Text></View>;
+```
+
+需要保留固定文字与变量之间的空格时，推荐模板字符串。
 
 ## Picker 的 WebView 遮罩重置
 
@@ -77,7 +84,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 - Icon：普通图片仍用 Image；图标库名称、SVG URI、SVG path 转成完整 SVG 片段，用现有 `svg-render` / `SvgRender`。
 - Loading：真实节点绘制圆环 / 八段旋转，不依赖 WebKit mask。
 - Switch：保留属性及事件，统一圆点定位，补齐 border-box 的实际总尺寸。
-- Picker / DatetimePicker：真实文字、有限可见行、禁用项、循环、单位、程序设置、父子列接口；去掉 WXS DOM 修改和三维伪元素文字。选中框改成实际边缘节点。 Lynx列通过`pan-intercept-direction=1`/`pan-intercept-scope=1`隔离祖先纵向原生滚动；禁用/空列不拦截。当前MiniApp会把数组原生属性转为JSON字符串，不能用`consume-slide-event`模板属性存在当作生效证据，实测见[嵌套滚动记录](lynx/evidence/picker-nested-scroll-2026-10-28.md)。
+- Picker / DatetimePicker：真实文字、有限可见行、禁用项、循环、单位、程序设置、父子列接口；去掉 WXS DOM 修改和三维伪元素文字。选中框改成实际边缘节点。Lynx 列通过 `pan-intercept-direction=1` 和 `pan-intercept-scope=1` 隔离祖先纵向原生滚动。禁用列和空列不拦截。
 - Slider / NormalSlider：独立逻辑层手势，保留范围、步长、方向和事件；处理取消、多指、异步测量、页面隐藏与销毁。React 单值 Slider 继续使用已适配的 TySlider。
 - Popup / Overlay / Dialog / ActionSheet / BottomSheet / Toast：遮罩低于内容；快速切换清理旧动画；嵌套原生锁按持有者计数；关闭、隐藏和销毁清理。
 - Circle：用现有 SvgRender 替换 RJS canvas，保留模式、进度、渐变、颜色、圆角线帽和线宽。
@@ -88,8 +95,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 
 ## 本地构建与检查
 
-集成编译使用 Node `>=24.11`（本机 `24.19.0`）和 MiniPack `5.0.0-alpha39.0`。
-默认构建现在同时生成 WebView 与 Lynx 产物，并核对 npm 归档清单：
+请先安装锁定的依赖。`yarn build` 生成 WebView 与 Lynx 产物并核对 npm 归档清单。Lynx 构建会校验已生成的 WebView 文件。
 
 ```bash
 yarn build
@@ -99,8 +105,7 @@ yarn test:lynx
 yarn test:lynx:render
 ```
 
-原版回归使用 `yarn test --runInBand`。新增测试分为逻辑 / 生命周期、属性插槽保留、
-真实小程序组件挂载。挂载测试的 SvgRender 是测试替身，只证明传参，不算真机 SVG 验收。
+WebView 回归使用 `yarn test --runInBand`。`test:lynx` 会先重建 Lynx 产物。挂载测试用 SvgRender 替身校验传参，实际 SVG 绘制由真机验证。
 
 真实编译完整 70 组件树：
 
@@ -110,77 +115,33 @@ SMART_UI_MINIPACK_ROOT=/本机/node_modules/@tuya-miniapp/minipack yarn build:ly
 
 工程和输出在 `lynx/.generated/`，独立于原示例目录。命令不推包、不操作设备、不调用设备 DP。
 
-## 原生小程序插槽
+## 原生小程序接入
+
+在页面 JSON 的 `usingComponents` 中指定本页渲染器对应的组件路径。比如 Lynx 页面使用以下配置。
+
+```json
+{
+  "usingComponents": {
+    "smart-popup": "@tuya/miniapp-smart-ui/lynx/lib/popup/index",
+    "smart-picker": "@tuya/miniapp-smart-ui/lynx/lib/picker/index"
+  }
+}
+```
+
+WebView 页面使用 `@tuya/miniapp-smart-ui/lib/<组件>/index`。工程仍需声明页面的渲染器，组件属性和事件沿用组件文档。
 
 原生小程序直接引用 Lynx 入口时，如组件包含默认 / 具名插槽，可传
 `lynx-has-default-slot`、`lynx-slot-names` 帮助判断空内容；不传时保留内容，避免误删。
-React 适配器和库内部组件调用会补充这些元数据。
+Ray 包装层和库内部组件调用会补充这些元数据。
 
-## 当前验收边界
+## 扩展构建与适配
 
-源码、类型、原版回归、逻辑回归、挂载与实际编译分别记录，均不替代真机验收。
-70 项的运行状态仍为 `IMPLEMENTED_RUNTIME_PENDING`，不能据此宣称所有主题、设备和交互已通过。
+- `lynx*` 模板契约。构建会检查 Lynx WXML 插值里的 `lynx*` 标识符及模板绑定的 Lynx 事件处理方法。新增引用时，在对应组件的最终注册定义中声明数据、属性或方法，或使用公共注入、对应 adapter 的声明。构建在写入模板前报告缺失字段。
+- 原生布局属性冲突。Smart UI 的 `position` 和 `direction` 与 Lynx 原生布局属性同名，直接传递会触发 Lynx 1301 错误，随后可能发生原生 SIGSEGV。Lynx 构建改用 `lynxPosition`、`lynxDirection`，并生成 `lynx/native-layout-props.json` 供 Ray 构建使用。业务组件继续接收原公开属性。
+- Icon 绘制。`lynx/overrides/lynx-runtime/icon-visual.ts` 同时编译为 `icon/visual.wxs`。代码应使用 WXS 可执行的 ES5 子集。正则使用 `new RegExp(...)`，构建会改为 WXS 的 `getRegExp(...)`，并检查替换次数。修改供 WXS 调用的函数时，同步更新构建的导出映射。
 
-仍需重点核验：
+## 宿主兼容性与排查
 
-1. iOS / Android、深浅主题切换、大屏、长文案、首次显示、退出重进。
-2. SvgRender 实际绘制、图片 tint-color 实际生效；编译保留属性不等于客户端已绘制正确。
-3. Picker 循环、惯性、窗口化大列、单位对齐、列联动、确认 / 取消；与业务原有绕过组件逐项回接。
-4. 嵌套弹层、播放器 / 地图等原生层命中、滚动与所有关闭路径。
-5. 当前编译器会过滤 `text-align:justify`、`white-space:pre-wrap`、`word-wrap:break-word` 等浏览器排版声明；Dialog 两端对齐、Toast 连续空格 / 长单词暂不能标为一致。Overlay 保留原有半透明降级背景，不依赖 `@supports` 毛玻璃分支。
-6. 自定义字体式 classPrefix、远程 / Base64 SVG、复杂自定义样式算式等扩展用法，不能仅凭默认示例认定全部兼容。
-
-正式 npm 版本号、打包和发布由维护者决定；本轮没有修改 IPC 业务的 Smart UI 依赖、
-没有替换已经固定的 Slider / DirectionControl 版本，也没有推送手机。
-
-参考实现依据：本机安装包的 Ray SvgRender 声明
-`@ray-js/adapter/esm/hostComponents/SvgRender` 公开映射为 `svg-render`、属性为 `source`；
-[涂鸦 Image 迁移说明](https://lynx-dev.fast-daily.tuya-inc.cn/development/migration/image.html)区分位图 Mask、SVG 渲染及原生 tint-color，Smart UI Image 的着色按资源格式分流；
-[Lynx Text](https://lynxjs.org/4.0/zh/api/elements/built-in/text.html)说明真实文本与多行限制。
-
-## 本轮验证记录（2026-10-27）
-
-门禁与运行验收分开记录，详见 [验证记录](lynx/evidence/README.md) 和
-[机器可读结果](lynx/evidence/validation-2026-10-27.json)。本地新增源码 ESLint、
-26 项逻辑/分流检查、8 项组件挂载、React 模式类型冒烟、原版 1094 项测试 / 51 个快照、
-70 组件 MiniPack 编译及 npm dry-run 均已执行；真机状态保留待验收。
-
-## 已登记的真机细节（2026-10-28）
-
-植物 TV 灯光循环时间：用户确认本轮 Picker 显示/位置正常，但文案首帧出现有延迟，待优化。本轮按要求仅记录，未量化延迟，不能据此声明所有 Picker 场景已通过；详见 `lynx/evidence/picker-time-color-2026-10-27.md`。
-
-## Smart UI Slider 包装层（2026-10-28）
-
-消费方保留 import { Slider } from @ray-js/smart-ui 及原 Slider JSX。本地 IPC 接入按页面上下文分流；组件库显式入口仍由 renderMode 选择，默认 WebView 语义不变。
-
-- 单值 Slider 底层仍为独立 @ray-js/components-ty-slider@0.3.10-beta.3，只透传 Lynx 模式，不复制其绘制或手势实现。
-- 默认 minTrackRadius=inherit 在包装层解析为 trackStyle.borderRadius，其次 maxTrackRadius，最后原默认 4px。显式半径（含 0）、barStyle 覆盖优先级保持，业务无需额外传默认圆角。
-- value/min/max/step、onChange/onAfterChange、事件通道和自定义样式保持原值与回调身份，不修改事件 detail 格式。
-- Slider.RangeSlider 保留 Smart UI 范围组件和数组/事件合同；原生 normal-slider 保持独立 Lynx 入口。
-- WebView 原源码/产物 SHA 保持不变。ESM 助手引用 dist，CommonJS 引用 lib。
-
-44 项逻辑/产物、11 项模板挂载、70 组件 WebView 隔离校验通过。实际回接验收见 lynx/evidence/smart-ui-slider-wrapper-2026-10-28.md。PerfText 是另一业务依赖，其真实 Text 修正不归 Slider 内部绘制负责。
-
-
-## 提交前复核（2026-10-29）
-
-本轮提交独立 Lynx 源码、构建工具、组件清单、隔离基线及验证记录；生成的
-`lynx/dist`、`lynx/lib`、联编适配器和 fixture 不进入 Git，由对应构建命令重建。
-原 `packages`、`dist`、`lib` 保持不变。仅将颜色解析函数的声明移到调用之前，
-消除 ESLint 的声明顺序错误，不改变运行逻辑。
-
-本轮检查及验收边界见 [提交前验证记录](lynx/evidence/precommit-2026-10-29.md)。
-提交与推送不包含 npm 发布，版本仍为 `2.13.7`；此前记录的 Picker 首帧文案延迟
-仍待优化，70 组件的全量真机验收状态保持待验证。
-
-## 2026-11-12 默认构建与发布归档门禁
-
-`yarn build` 依次执行原有WebView的buildEs/buildLib/buildExample、独立build:lynx和verify:package；平台的preMinipackBuild统一调用同一build。原构建命令中的旧NODE_OPTIONS=--no-experimental-fetch已移除，避免Node24拒绝该选项；dev启动命令本轮未调整。
-
-prepublishOnly先执行verify:package，再保留原CSS变量/图片JSON后处理。它不会自动补编译；未先构建、缺少Lynx产物或实际npm文件清单漏文件时直接失败，防止发布只有lynx/package.json的空入口。verify:package调用既有70组件/WebView哈希隔离校验，再检查npm真实pack清单，覆盖全部lynx/dist、lynx/lib、公共运行时和入口元数据，并排除开发目录、构建回执及demo。
-
-发布files采用正向白名单：显式纳入lynx/package.json、lynx/dist和lynx/lib。WebView按组件文件及非demo子目录纳入，不使用以!开头的files条目。本机Yarn1.22.22在原配置下会将这些条目再次转成反选规则，实际归档包含源码及开发目录；调整后npm和Yarn归档均带齐1135个Lynx文件，且原有1200个WebView文件路径/字节一致。实现依据可对照[Yarn1 pack源码](https://github.com/yarnpkg/yarn/blob/v1.22.22/src/cli/commands/pack.js)。
-
-本轮Node24.19完整构建通过；归档校验也在Node22.14/npm10.9.2上通过。npm10可能在JSON前输出prepare日志，校验器会识别真正的文件清单，保留ignore-scripts参数且不执行发布。
-
-这只修复编译/发布产物遗漏，不改变组件业务逻辑、不生成或发布依赖消费方版本的Ray分流适配器。业务仍需正确引用独立Lynx入口。未修改版本号、未发布npm；验收详见[本轮记录](lynx/evidence/publish-build-2026-11-12.md)。
+- Picker 或 DatetimePicker 时间列不可见时，检查页面渲染器、组件入口和业务全局遮罩规则。
+- Lynx 构建会过滤 `text-align: justify` 等宿主不支持的声明。Dialog 的两端对齐、Toast 的连续空格或长单词、复杂业务样式等，请按目标宿主验收。
+- 首次接入在目标 iOS 和 Android 宿主分别检查深浅主题、长文案、大屏、首次显示和退出重进，以及 SVG、位图着色、滚轮惯性和弹层的关闭路径。含播放器或地图的页面还需检查原生层遮挡与触摸。

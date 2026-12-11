@@ -1,5 +1,17 @@
 # 更新日志
 
+## Lynx 预览版变更
+
+- 退役业务本地生成的 React bridge。Ray 包装层通过页面配置和 Context 选择组件实现。原生入口继续提供独立的 Lynx 产物。
+- 组件清单改为本地构建产物。Picker 列的稳定类名 `smart-lynx-picker-columns` 可用于隔离 WebView 遮罩重置。
+
+### 早期适配记录
+
+- 2026-10-27：引入独立 Lynx 构建、逻辑与挂载测试，并记录 MiniPack 组件树编译和归档检查。见 [门禁记录](lynx/evidence/validation-2026-10-27.json)。
+- 2026-10-28：早期 Ray Slider 包装层透传 Lynx 模式并解析默认圆角，保留公开属性和事件。另登记 Picker 首帧文案延迟。见 [Slider 记录](lynx/evidence/smart-ui-slider-wrapper-2026-10-28.md)及 [Picker 记录](lynx/evidence/picker-time-color-2026-10-27.md)。
+- 2026-10-29：核对 Lynx 生成目录与 WebView 哈希隔离。见 [提交校验记录](lynx/evidence/precommit-2026-10-29.md)。
+- 2026-11-12：将 Lynx 构建和归档验证接入默认构建，检查包入口、组件闭包和原 WebView 文件。见 [构建与归档记录](lynx/evidence/publish-build-2026-11-12.md)。
+
 ## v2.13.8 (2026-12-8)
 
 ### Features ✨

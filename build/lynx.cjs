@@ -395,12 +395,12 @@ function styles(input) {
       if (d.prop === 'border-left' && rule.selector === '.smart-sidebar-item') {
         d.cloneBefore({
           prop: 'border-left-width',
-          value: 'var(--smart-lynx-sidebar-border-width, 3px)',
+          value: '3px',
         });
         d.cloneBefore({ prop: 'border-left-style', value: 'solid' });
         d.cloneBefore({
           prop: 'border-left-color',
-          value: 'var(--smart-lynx-sidebar-border-color, transparent)',
+          value: 'transparent',
         });
         d.remove();
       }
@@ -460,20 +460,12 @@ function styles(input) {
           ['top', 'right', 'bottom', 'left'].forEach((side, i) =>
             d.cloneBefore({
               prop: `border-${side}-${d.prop.slice(7)}`,
-              value:
-                d.prop === 'border-width'
-                  ? `var(--smart-lynx-border-${side}-width, ${sides[i]})`
-                  : sides[i],
+              value: sides[i],
             })
           );
           d.remove();
         }
       }
-      if (
-        /^border-(top|right|bottom|left)-width$/.test(d.prop) &&
-        !d.value.startsWith('var(--smart-lynx-')
-      )
-        d.value = `var(--smart-lynx-${d.prop}, ${d.value})`;
     });
   });
   const textDefaults = [
