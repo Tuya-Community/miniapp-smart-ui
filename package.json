@@ -27,8 +27,7 @@
     "test:package": "node --test build/verify-package.test.cjs",
     "inventory:lynx": "node build/lynx.cjs inventory",
     "test:lynx:render": "TZ=Asia/Shanghai jest --config jest.lynx.config.cjs --runInBand",
-    "build:lynx:fixture": "node build/lynx-fixture.cjs",
-    "build:lynx:ray": "node build/lynx-ray.cjs"
+    "build:lynx:fixture": "node build/lynx-fixture.cjs"
   },
   "files": [
     "dist/*.*",
@@ -44,8 +43,7 @@
     "lynx/dist",
     "lynx/lib",
     "README-LYNX.md",
-    "GUIDE-LYNX-WEBVIEW.md",
-    "GUIDE-LYNX-WEBVIEW-DETAILS.md"
+    "GUIDE-LYNX-WEBVIEW.md"
   ],
   "husky": {
     "hooks": {

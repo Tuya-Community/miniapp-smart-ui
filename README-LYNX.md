@@ -2,7 +2,7 @@
 
 > 2026-11-23：Ray 包装层已新增 withSmartUI / SmartUIPage 的源码候选，业务无需自行生成 bridge；新接法见 [当前引入指南](GUIDE-LYNX-WEBVIEW.md)。本页后续本地适配器说明为历史实现记录，不代表新包的接入要求；新候选尚未发布 npm。
 
-新项目接入请先阅读 [四步快速接入](GUIDE-LYNX-WEBVIEW.md)；原生小程序、CI 与排查说明见 [详细附录](GUIDE-LYNX-WEBVIEW-DETAILS.md)。
+Ray 项目接入见 [接入指南](GUIDE-LYNX-WEBVIEW.md)。
 
 本地分支：`codex/lynx-smart-ui`。基线为 `origin/main` 的
 `45e7e1e30529f79f86f4876f1af42523286c76a1`，原包版本 `2.13.7`。
@@ -42,10 +42,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 
 ## 包和仓库的关系
 
-本仓库当前包名是 `@tuya/miniapp-smart-ui`，提供小程序组件；业务使用的
-`@ray-js/smart-ui` 是另一层 React 包装，当前 IPC 工程安装的是 `2.13.3`。
-本次修改底层库源码，并提供可生成的本地 React 接入适配器，不修改 `node_modules`，
-不代替 React 包装层的正式源码发版。
+本仓库发布 `@tuya/miniapp-smart-ui`，提供小程序组件。Ray 业务使用 `@ray-js/smart-ui`，由包装层按页面选择组件产物。
 
 ## 双端隔离
 
@@ -54,7 +51,6 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 | 源码 | `packages/`，保持 main 原样 | `lynx/overrides/` + 独立构建转换 |
 | 产物 | 原有 `dist/`、`lib/` | `lynx/dist/`、`lynx/lib/` |
 | 原构建 | 原 `build/compiler.js` 不变 | `yarn build:lynx` |
-| React 本地接入 | `renderMode` 默认 `webview` | 显式 `renderMode="lynx"` |
 | 小程序直接接入 | 原路径不变 | 显式引用 `/lynx/lib/<组件>/index` |
 
 `build/lynx.cjs` 先从原目录构建独立工作副本，再应用 Lynx 专用实现；不原地改写
@@ -104,32 +100,7 @@ SMART_UI_MINIPACK_ROOT=/本机/node_modules/@tuya-miniapp/minipack yarn build:ly
 
 工程和输出在 `lynx/.generated/`，独立于原示例目录。命令不推包、不操作设备、不调用设备 DP。
 
-## React 本地接入
-
-从业务当前安装的包装层生成可复现适配器，原包装层只读。推荐输出在业务仓库内，使 React、lodash-es 等依赖沿用业务解析环境：
-
-```bash
-SMART_UI_RAY_WRAPPER_ROOT=/业务工程/node_modules/@ray-js/smart-ui \
-SMART_UI_RAY_OUTPUT_ROOT=/业务工程/.local-pkg-build/smart-ui-lynx \
-yarn build:lynx:ray
-```
-
-生成指定的业务联编目录（未指定输出目录时为 `lynx/ray/`），包含默认 WebView 与显式 Lynx 的 React 分流、原事件 / 插槽转换、
-类型导出，以及包装层版本和原文件摘要。隔离底层组件会一并物理复制；Lynx Slider 校验并定向使用业务安装的 `0.3.10-beta.3`，避免本地库自己的旧依赖覆盖它。此目录仅供本地联调；它是构建产物，
-不是已经发布的新版 `@ray-js/smart-ui`。
-
-本地业务可以将 `@ray-js/smart-ui` 的解析别名指向该目录，但仍需在业务包装层按
-当前页面 renderer 显式传模式，不能全局固定成 Lynx：
-
-```tsx
-<Switch renderMode={isLynxPage ? 'lynx' : 'webview'} checked={checked} />
-<Picker renderMode={isLynxPage ? 'lynx' : 'webview'} columns={columns} />
-```
-
-AutoImport 的根入口和按组件入口均保留。Slider.RangeSlider 单独分流；普通 Slider
-的 Lynx 分支向 `@ray-js/components-ty-slider@0.3.10-beta.3` 传 `renderMode="lynx"`。
-默认 ToastInstance / DialogInstance / NotifyInstance 保持 WebView；Lynx 页面使用
-对应的 `LynxToastInstance` / `LynxDialogInstance` / `LynxNotifyInstance`，并绑定相同页面的组件。
+## 原生小程序插槽
 
 原生小程序直接引用 Lynx 入口时，如组件包含默认 / 具名插槽，可传
 `lynx-has-default-slot`、`lynx-slot-names` 帮助判断空内容；不传时保留内容，避免误删。
