@@ -91,7 +91,10 @@ module.exports = function applyLayout(change) {
   );
   change('stepper/index.less', source => source.replace('border-width: 1px 0;', 'border-width: 0;'));
   change('info/index.wxml', source =>
-    source.replace("{{ dot ? '' : info }}", "<text text-maxline=\"1\">{{ dot ? '' : info }}</text>")
+    '<wxs src="./badge.wxs" module="badgeStyle" />\n' +
+    source
+      .replace('style="{{ customStyle }}"', 'style="{{ badgeStyle.minWidth(info, dot) + customStyle }}"')
+      .replace("{{ dot ? '' : info }}", "<text text-maxline=\"1\">{{ dot ? '' : info }}</text>")
   );
   change('sidebar-item/index.wxml', source =>
     source.replace(/<smart-info[\s\S]*?\/>/, badge =>

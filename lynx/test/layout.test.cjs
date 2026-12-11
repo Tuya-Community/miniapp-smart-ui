@@ -163,6 +163,7 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('icon', 'wxml'), /class="smart-icon__badge-host[^{"]*/);
   assert.equal(declarations('info', '.smart-info')['flex-direction'], 'row');
   assert.equal(declarations('info', '.smart-info > .smart-lynx-text')['flex-shrink'], '0');
+  assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
 });
 
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
