@@ -62,6 +62,15 @@ test('NavBar keeps right actions in their original visual order', () => {
   assert.equal(declarations('nav-bar', '.smart-nav-bar__right')['flex-direction'], 'row-reverse');
 });
 
+test('NavBar preserves the WebView width limit for a left-aligned title', () => {
+  const leftTitle = declarations('nav-bar', '.smart-nav-bar__left--title');
+  assert.equal(leftTitle['max-width'], 'var(--nav-bar-title-max-width, calc(100% - 98px - 16px))');
+  assert.equal(leftTitle['flex-shrink'], '0');
+  assert.equal(declarations('nav-bar', '.smart-nav-bar__title')['min-width'], '0');
+  assert.equal(declarations('nav-bar', '.smart-nav-bar__right--max').width,
+    'var(--nav-bar-side-width-max, var(--nav-bar-side-width, 105px))');
+});
+
 test('Circle scales the SVG to the final container including custom dimensions', () => {
   const css = declarations('circle', '.smart-progress-circle__image');
   assert.equal(css.width, '100%');

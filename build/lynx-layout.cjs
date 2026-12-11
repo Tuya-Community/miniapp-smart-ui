@@ -7,6 +7,7 @@ module.exports = function applyLayout(change) {
     tag: '.smart-tag { flex-direction:row; align-self:flex-start; }',
     'nav-bar': `.smart-nav-bar__content, .smart-nav-bar__left { flex-direction:row; }
 .smart-nav-bar__title, .smart-nav-bar__text, .smart-nav-bar__centered-left-text { min-width:0; flex-shrink:1; overflow:hidden; }
+.smart-nav-bar__left--title { flex-shrink:0; }
 .smart-nav-bar__label { max-width:100%; text-overflow:ellipsis; }`,
     'index-bar': '.smart-index-bar__sidebar { top:50vh; min-width:36px; align-items:stretch; }',
     stepper: `.smart-stepper { flex-direction:row; align-self:flex-start; }
