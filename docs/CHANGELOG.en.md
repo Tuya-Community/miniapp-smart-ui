@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.13.9 (2026-12-11)
+
+### Bug Fixes 🐛
+
+- nav-bar: Fix build failures caused by Duo capsule-alignment selectors that older minipack versions cannot parse, preserving existing layouts and interactions on Duo and other devices.
+
 ## v2.13.8 (2026-12-8)
 
 ### Features ✨
