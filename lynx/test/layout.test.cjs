@@ -29,6 +29,36 @@ test('Row and Grid arrange percentage-width items across wrapping rows', () => {
   assert.equal(declarations('col', '.smart-col--offset-6')['margin-left'], '25%');
 });
 
+test('Calendar month and year choices keep four columns and a full-width tap target', () => {
+  for (const list of ['calendar-month-list', 'calendar-year-list']) {
+    const row = declarations(list, '.calendar-choice-row');
+    assert.equal(row['flex-direction'], 'row');
+    assert.equal(row['flex-wrap'], 'wrap');
+    assert.equal(row.width, '100%');
+    const column = declarations(list, '.col_item');
+    assert.equal(column.width, '25%');
+    assert.equal(column['flex-shrink'], '0');
+    assert.match(declarations(list, '.item').width, /52px/);
+    assert.equal(declarations(list, '.item')['flex-shrink'], '0');
+
+    const doc = parseDocument(read(list, 'wxml'), { xmlMode: true });
+    const choices = DomUtils.findAll(node => node.attribs['data-index'], doc.children);
+    assert.equal(choices.length, 3);
+    for (const choice of choices) {
+      const columnNode = choice.parent;
+      assert.equal(columnNode.name, 'view');
+      assert.match(columnNode.attribs.class, /\bcol_item\b/);
+      assert.equal(columnNode.parent.name, 'view');
+      assert.match(columnNode.parent.attribs.class, /\bcalendar-choice-row\b/);
+      if (choice.attribs.class.includes('item_disabled')) {
+        assert.equal(choice.attribs.bindtap, undefined);
+      } else {
+        assert.equal(choice.attribs.bindtap, 'onClick');
+      }
+    }
+  }
+});
+
 test('Compact button and tag roots shrink to content while block buttons span the row', () => {
   for (const name of ['button', 'tag']) {
     const css = declarations(name, '.smart-' + name);

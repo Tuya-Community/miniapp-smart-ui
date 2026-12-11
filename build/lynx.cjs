@@ -745,6 +745,28 @@ async function prepare() {
         'getDayStyle(item.type, index, lynxMonthDate,'
       )
   );
+  // Keep the four-column layout inside the list's native flex container.
+  for (const list of ['calendar-month-list', 'calendar-year-list']) {
+    change(list + '/index.wxml', s =>
+      s
+        .replace('<smart-row>', '<view class="calendar-choice-row">')
+        .replace('</smart-row>', '</view>')
+        .replace('<smart-col ', '<view ')
+        .replace('span="6" custom-class="col_item"', 'class="col_item"')
+        .replace('</smart-col>', '</view>')
+    );
+    change(list + '/index.less', s => s + `
+.calendar-choice-row { display:flex; flex-direction:row; flex-wrap:wrap; width:100%; }
+.col_item { flex-direction:row; flex-shrink:0; width:25%; }
+.item { flex-shrink:0; }
+`);
+    change(list + '/index.json', s => {
+      const config = JSON.parse(s);
+      delete config.usingComponents['smart-row'];
+      delete config.usingComponents['smart-col'];
+      return JSON.stringify(config);
+    });
+  }
   // Switch uses a single positioning mechanism and explicit border-box totals.
   change(
     'switch/index.less',
