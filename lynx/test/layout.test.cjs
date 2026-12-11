@@ -211,6 +211,10 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
 });
 
+test('Lynx Icon does not allocate unused root pseudo-element views', () => {
+  assert.doesNotMatch(read('icon', 'wxml'), /<view class="smart-lynx-(before|after)"/);
+});
+
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
   const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
   assert.equal(tab['flex-shrink'], '0');

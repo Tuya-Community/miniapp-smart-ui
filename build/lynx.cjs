@@ -104,7 +104,7 @@ function inventory() {
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses) {
+function template(input, pseudoClasses, defaultRootPseudo = true) {
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
   const masked = input.replace(
@@ -285,7 +285,7 @@ function template(input, pseudoClasses) {
     }
     const pseudoHost =
       !pseudoClasses ||
-      !nested ||
+      (defaultRootPseudo && !nested) ||
       [...pseudoClasses].some(name => {
         if (attr.includes(name)) return true;
         const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
@@ -893,8 +893,11 @@ async function prepare() {
           pseudoClasses.add(token.slice(1));
     });
   }
-  for (const file of files(staged).filter(f => f.endsWith('.wxml')))
-    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses));
+  for (const file of files(staged).filter(f => f.endsWith('.wxml'))) {
+    // Icons are often rendered in bulk and their root does not use pseudo-elements.
+    const defaultRootPseudo = file !== path.join(staged, 'icon/index.wxml');
+    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses, defaultRootPseudo));
+  }
   return inventory();
 }
 async function build() {
