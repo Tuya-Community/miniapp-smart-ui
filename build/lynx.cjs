@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const less = require('less');
+const { createStyleCache } = require('./lynx-style-cache.cjs');
 const postcss = require('postcss');
 const ts = require('typescript');
 const vm = require('vm');
@@ -484,7 +484,7 @@ function styles(input) {
     tree.toString()
   );
 }
-async function prepare() {
+async function prepare(styleCache = createStyleCache(styles)) {
   const base = baseline();
   fs.rmSync(generated, { recursive: true, force: true });
   for (const file of files(source).filter(f => !/\/(test|demo)\//.test(f))) {
@@ -835,7 +835,7 @@ async function prepare() {
     const file = path.join(staged, rel);
     let value;
     postcss
-      .parse((await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css)
+      .parse(await styleCache.less(file))
       .walkRules(rule => {
         if (rule.selector === selector)
           rule.walkDecls(prop, d => {
@@ -883,7 +883,7 @@ async function prepare() {
   const rootRules = [];
   const emptyClasses = new Set();
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
-    const css = (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css;
+    const css = await styleCache.less(file);
     postcss.parse(css).walkRules(rule => {
       if (/:empty\b/.test(rule.selector)) {
         const selector = nativeSelector(rule.selector);
@@ -949,7 +949,8 @@ async function prepare() {
   };
 }
 async function build() {
-  const { base, components, nativeLayoutComponents } = await prepare();
+  const styleCache = createStyleCache(styles);
+  const { base, components, nativeLayoutComponents } = await prepare(styleCache);
   for (const kind of ['dist', 'lib']) {
     const out = path.join(target, kind);
     fs.rmSync(out, { recursive: true, force: true });
@@ -984,9 +985,7 @@ async function build() {
     for (const file of files(staged)) {
       const rel = path.relative(staged, file);
       if (file.endsWith('.less')) {
-        const css = styles(
-          (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css
-        );
+        const css = await styleCache.css(file);
         const prefix =
           path.dirname(rel) === 'common'
             ? ''
