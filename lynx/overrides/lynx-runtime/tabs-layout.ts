@@ -12,6 +12,7 @@ type Layout = {
   detached: boolean;
   animationQueued?: boolean;
   scrollOffset?: number;
+  pendingViewportWidth?: number;
   geometry?: { start: number; end: number; viewport: number };
   transition?: ReturnType<typeof setTimeout>;
 };
@@ -34,11 +35,12 @@ function measure(owner: any, { titles, line, viewport }: Request) {
 }
 
 function measureLayout(owner: any, layout: Layout) {
-  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth } = owner.data;
+  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth, swipeThreshold } = owner.data;
   if (!owner.data.tabs[currentIndex]) return;
   const revision = layout.revision;
   const fixedTabs = scrollable && ellipsis;
   const line = type === 'line';
+  if (!line || !fixedTabs) layout.pendingViewportWidth = undefined;
   const current = () =>
     !layout.detached && !layout.hidden && layout.revision === revision &&
     owner.data.currentIndex === currentIndex;
@@ -55,6 +57,7 @@ function measureLayout(owner: any, layout: Layout) {
 
     const viewport = appliedViewport || result.viewportRect;
     if (fixedTabs && viewport?.width && viewport.width !== owner.data.lynxViewportWidth) {
+      if (line) layout.pendingViewportWidth = viewport.width;
       owner.setData({ lynxViewportWidth: viewport.width }, () => read(viewport, retry));
       return;
     }
@@ -63,6 +66,17 @@ function measureLayout(owner: any, layout: Layout) {
     const preceding = result.tabs?.slice(0, currentIndex);
     const ready = !!selected?.width && !!preceding?.every(tab => tab?.width > 0);
     const fixedReady = !fixedTabs || !!viewport?.width;
+    if (ready && viewport?.width && layout.pendingViewportWidth === viewport.width) {
+      // The setter can complete before the native widths defined in tabs/index.wxs.
+      const expected = viewport.width * 0.88 / swipeThreshold;
+      const stale = Number.isFinite(expected) && expected > 0 &&
+        [...preceding!, selected!].some(tab => Math.abs(tab.width - expected) > 1);
+      if (stale && retry) {
+        requestAnimationFrame(() => { void read(viewport, false); });
+        return;
+      }
+      layout.pendingViewportWidth = undefined;
+    }
     const lineReady = result.lineRect && (result.lineRect.width > 0 || !retry);
     const canPlaceIndicator = ready && fixedReady && (!line || lineReady);
     const canScroll = ready && !!viewport?.width;

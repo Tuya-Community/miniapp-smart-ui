@@ -296,6 +296,79 @@ test('fixed Tabs measure the viewport once and reuse the results for the line an
   assert.equal(queries.length, 0);
 });
 
+test('fixed Tabs accepts native rounding without an extra layout pass', async () => {
+  const { owner, frames, queries } = layoutFixture({
+    tabs: [{}, {}, {}, {}, {}, {}], swipeThreshold: 5, currentIndex: 0, lynxViewportWidth: 0,
+  });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([{ width: 345 }]);
+  await Promise.resolve();
+  const tabs = [60.67, 60.67, 60.67, 61, 60.67, 60.67].map(width => ({ width, height: 32 }));
+  queries.shift().done([tabs, { width: 16 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.lineOffsetLeft, 22.335);
+  assert.equal(frames.length, 0);
+  assert.equal(queries.length, 0);
+});
+
+test('fixed Tabs waits once for the new width before positioning the line and scrolling', async () => {
+  const { owner, writes, frames, queries } = layoutFixture({
+    tabs: [{}, {}, {}, {}, {}, {}], swipeThreshold: 5, currentIndex: 1, lynxViewportWidth: 0,
+  });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([{ width: 345 }]);
+  await Promise.resolve();
+  const line = { width: 16 };
+  const bars = [36.33, 38, 38.33, 38.67, 38.33, 38.33].map(width => ({ width, height: 47 }));
+  queries.shift().done([bars, line]);
+  await Promise.resolve();
+  assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
+  assert.equal(frames.length, 1);
+
+  frames.shift()();
+  assert.deepEqual(queries[0].selectors, ['.smart-tab', '.smart-tabs__line']);
+  const stable = [60.67, 60.67, 60.67, 61, 60.67, 60.67].map(width => ({ width, height: 32 }));
+  queries.shift().done([stable, line]);
+  await Promise.resolve();
+  assert.equal(writes.filter(patch => 'lineOffsetLeft' in patch).length, 1);
+  assert.ok(Math.abs(owner.data.lineOffsetLeft - 83.005) < 0.001);
+  assert.ok(Math.abs(owner.data.scrollLeft + 81.495) < 0.001);
+  assert.equal(frames.length, 0);
+});
+
+test('the new fixed width remains pending across a selection change and custom sizes can settle', async () => {
+  const { owner, writes, frames, queries } = layoutFixture({
+    tabs: [{}, {}, {}, {}, {}, {}], swipeThreshold: 5, currentIndex: 0, lynxViewportWidth: 0,
+  });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([{ width: 345 }]);
+  await Promise.resolve();
+  owner.data.currentIndex = 1;
+  owner.requestTabsLayout(true);
+  const line = { width: 16 };
+  const custom = [45, 80, 40, 65, 62, 45].map(width => ({ width, height: 32 }));
+  queries.shift().done([custom, line]);
+  await Promise.resolve();
+  assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
+
+  frames.shift()();
+  queries.shift().done([custom, line, { width: 345 }]);
+  await Promise.resolve();
+  assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
+  assert.equal(frames.length, 1);
+
+  frames.shift()();
+  queries.shift().done([custom, line]);
+  await Promise.resolve();
+  assert.equal(owner.data.lineOffsetLeft, 77);
+  assert.equal(owner.data.scrollLeft, -87.5);
+  assert.equal(frames.length, 0);
+  assert.equal(queries.length, 0);
+});
+
 test('a stale or detached layout cannot overwrite newer Tabs geometry', async () => {
   const { owner, writes, frames, queries, destroy } = layoutFixture({ lynxViewportWidth: 240 });
   owner.requestTabsLayout(true);
