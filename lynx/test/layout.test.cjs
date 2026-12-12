@@ -426,6 +426,34 @@ test('Scrollable native Tabs keeps the indicator track inside the clipping wrapp
   assert.equal(declarations('tabs', '.smart-tabs__wrap').overflow, 'hidden');
 });
 
+test('Scrollable line Tabs put their indicator in the native navigation flow', () => {
+  const doc = parseDocument(read('tabs', 'wxml'), { xmlMode: true });
+  const indicatorAnchor = DomUtils.findOne(
+    node => node.attribs.class?.split(/\s+/).includes('smart-tabs__line-anchor'), doc.children
+  );
+  assert.ok(indicatorAnchor);
+  assert.match(indicatorAnchor.attribs['wx:if'], /type === 'line' && scrollable/);
+  assert.match(indicatorAnchor.parent.attribs.class, /tabs__nav/);
+  assert.match(indicatorAnchor.parent.parent.attribs['scroll-x'], /scrollable/);
+  assert.equal(indicatorAnchor.attribs.flatten, '{{false}}');
+  const indicator = DomUtils.findOne(
+    node => node.attribs.class?.includes('smart-tabs__line '), indicatorAnchor.children
+  );
+  assert.ok(indicator);
+  const ordinaryIndicator = DomUtils.findOne(
+    node => node.attribs.class?.includes('smart-tabs__line ') && node.attribs['wx:elif'],
+    indicatorAnchor.parent.children
+  );
+  assert.match(ordinaryIndicator.attribs['wx:elif'], /type === 'line'/);
+  const anchor = declarations('tabs', '.smart-tabs__line-anchor');
+  assert.equal(anchor.width, '0');
+  assert.equal(anchor['flex-shrink'], '0');
+  assert.equal(anchor['align-self'], 'flex-end');
+  assert.equal(anchor.overflow, 'visible');
+  assert.equal(declarations('tabs', '.smart-tabs__line-anchor > .smart-tabs__line').position, 'relative');
+  assert.equal(declarations('tabs', '.smart-tabs__line').position, 'absolute');
+});
+
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
   const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
   assert.equal(tab['flex-shrink'], '0');

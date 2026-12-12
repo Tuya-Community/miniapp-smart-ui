@@ -2,10 +2,19 @@ module.exports = function ({ change }) {
   change('tabs/index.less', source => source + '\n' + `.smart-tabs__scroll { flex:1; min-width:0; }
 .smart-tabs__wrap--scrollable .smart-tabs__scroll--line { height:100%; }
 .smart-tabs__nav { flex-direction:row; min-width:100%; }
+.smart-tabs__line-anchor { width:0; flex-shrink:0; align-self:flex-end; overflow:visible; pointer-events:none; z-index:1; }
+.smart-tabs__line-anchor > .smart-tabs__line { position:relative; flex-shrink:0; }
 .smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; }
 .smart-tabs__track--animated { flex-direction:row; }` + '\n');
   change('tabs/index.wxml', source =>
     source
+      .replace(
+        /^( +)<view wx:if="{{ type === 'line' }}" (class="smart-tabs__line" style="[^"]+") \/>$/m,
+        (_, indent, attributes) => `${indent}<view wx:if="{{ type === 'line' && scrollable }}" class="smart-tabs__line-anchor" flatten="{{false}}">
+${indent}  <view ${attributes} />
+${indent}</view>
+${indent}<view wx:elif="{{ type === 'line' }}" ${attributes} />`
+      )
       .replace('navStyle(color, type)', 'navStyle(color, type, lynxViewportWidth, swipeThreshold, tabs.length, scrollable && ellipsis)')
       .replace('swipeThreshold, scrollable })', 'swipeThreshold, scrollable, lynxViewportWidth })')
   );
