@@ -19,6 +19,7 @@ function icon(data) {
     methods: {},
   });
   const writes = [];
+  let afterWrite;
   const providers = [];
   const instance = {
     data: { ...options.data, ...data },
@@ -26,6 +27,9 @@ function icon(data) {
     setData(patch) {
       writes.push(patch);
       Object.assign(this.data, patch);
+      const notify = afterWrite;
+      afterWrite = undefined;
+      notify?.();
     },
     setView(patch) { this.setData(patch); },
     ...options.methods,
@@ -36,6 +40,7 @@ function icon(data) {
   return {
     data: instance.data,
     writes,
+    afterWrite(callback) { afterWrite = callback; },
     change(props) {
       Object.assign(instance.data, props);
       for (const key of Object.keys(props)) options.props[key]?.observer?.call(instance);
@@ -56,40 +61,57 @@ function icon(data) {
   };
 }
 
-test('Icon supplies the host palette in the first render and skips native writes for ordinary props', async () => {
-  const comp = icon({ name: 'M0 0 L1 1 Z' });
-  assert.deepEqual({ ...comp.data.lynxIconTheme }, { '--icon-color': '#123456' });
+test('Icon coalesces a batch of glyph and tint changes, including a change during a write', async () => {
+  const a = 'M0 0 L1 1 Z';
+  const b = 'M0 0 L2 2 Z';
+  const comp = icon({ name: a, color: '#123456' });
   await Promise.resolve();
-  comp.change({ name: 'M0 0 L2 2 Z', color: '#abcdef', customStyle: 'width:30px' });
+  const paints = () => comp.writes.map(({ lynxIconFrame }) => [lynxIconFrame.name, lynxIconFrame.color]);
+  assert.deepEqual(paints(), [[a, '#123456']]);
+  comp.change({ name: b });
+  comp.change({ color: 'var(--custom-paint)' });
+  comp.change({ name: a });
+  comp.afterWrite(() => comp.change({ color: '#552244' }));
   await Promise.resolve();
-  assert.deepEqual(comp.writes, []);
+  await Promise.resolve();
+  assert.deepEqual(paints(), [[a, '#123456'], [a, '#226688'], [a, '#552244']]);
+  comp.change({ name: a, color: '#552244', customStyle: 'width:30px' });
+  await Promise.resolve();
+  assert.equal(comp.writes.length, 3);
 });
 
-test('Icon resolves an explicit variable once after the mount updates', async () => {
+test('Icon resolves the final scope and keeps expressions distinct even when they resolve to the same color', async () => {
   const comp = icon({ name: 'M0 0 L1 1 Z', customStyle: 'color:var(--custom-paint)' });
-  assert.equal(comp.data.lynxIconTint, null);
-  await Promise.resolve();
-  assert.equal(comp.writes.length, 1);
-  assert.equal(comp.data.lynxIconTint.value, '#226688');
-});
-
-test('Icon sends only the color when asynchronous theme context changes the drawing', async () => {
-  const comp = icon({ name: 'M0 0 L1 1 Z' });
-  await Promise.resolve();
-  comp.setTheme('#fedcba');
+  assert.equal(comp.data.lynxIconFrame, null);
   comp.linkProvider('#abcdef');
   await Promise.resolve();
-  comp.change({ customStyle: 'width:30px' });
+  assert.equal(comp.writes.length, 1);
+  assert.equal(comp.data.lynxIconFrame.color, '#abcdef');
+  comp.change({ color: 'var(--icon-color)' });
   await Promise.resolve();
-  comp.change({ color: 'var(--custom-paint)' });
-  await Promise.resolve();
+  assert.equal(comp.writes.length, 1);
+  comp.setTheme('#fedcba');
   comp.unlinkProvider();
   await Promise.resolve();
-  comp.change({ color: '' });
+  assert.deepEqual(comp.writes.map(value => value.lynxIconFrame.color), ['#abcdef', '#fedcba']);
+});
+
+test('Icon does not write when replaying equivalent inputs and samples the new scope after a clear', async () => {
+  const comp = icon({ name: 'Check' });
   await Promise.resolve();
-  assert.deepEqual(comp.writes.map(value => value.lynxIconTint.value), [
-    '#abcdef', '#abcdef', '#226688', '#fedcba',
-  ]);
+  comp.change({ name: 'Check' });
+  await Promise.resolve();
+  assert.equal(comp.writes.length, 1);
+  comp.change({ name: '' });
+  await Promise.resolve();
+  assert.equal(comp.writes[1].lynxIconFrame, null);
+  comp.linkProvider('#abcdef');
+  comp.setTheme('#fedcba');
+  await Promise.resolve();
+  assert.equal(comp.writes.length, 2);
+  comp.change({ name: 'Check' });
+  await Promise.resolve();
+  assert.equal(comp.data.lynxIconFrame.color, '#abcdef');
 });
 
 test('Field seeds only its left SVG color and still forwards scoped arrow color', async () => {
@@ -136,10 +158,12 @@ test('Field seeds only its left SVG color and still forwards scoped arrow color'
 
 test('Icon cancels pending theme work when destroyed', async () => {
   const comp = icon({ name: 'M0 0 L1 1 Z' });
+  await Promise.resolve();
   comp.setTheme('#fedcba');
   comp.destroy();
   await Promise.resolve();
-  assert.deepEqual(comp.writes, []);
+  assert.equal(comp.writes.length, 1);
+  assert.equal(comp.data.lynxIconFrame.color, '#123456');
 });
 
 test('Icon passes image sources through verbatim and leaves unknown names unloaded', () => {

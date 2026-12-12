@@ -29,7 +29,7 @@ const variants = {
   tag: 'plain="{{true}}" mark="{{true}}"',
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" icon="{{props.icon}}" is-link="{{props.isLink}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
-  rate: 'value="{{props.value}}" icon="{{props.icon}}" void-icon="{{props.voidIcon}}" count="{{props.count}}" allow-half="{{props.allowHalf}}" disabled="{{props.disabled}}"',
+  rate: 'value="{{props.value}}" icon="{{props.icon}}" void-icon="{{props.voidIcon}}" color="{{props.color || \'var(--app-M4)\'}}" void-color="{{props.voidColor || \'var(--app-B3-N7)\'}}" count="{{props.count}}" allow-half="{{props.allowHalf}}" disabled="{{props.disabled}}" bind:change="recordRateChange" bind:input="recordRateInput"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
@@ -68,7 +68,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.js'),
-  'Component({properties:{kind:String,props:Object},methods:{recordImageError(event){this.setData({imageError:event.detail});}}});'
+  'Component({properties:{kind:String,props:Object},methods:{recordImageError(event){this.setData({imageError:event.detail});},recordRateChange(event){this.setData({rateChange:event.detail});},recordRateInput(event){this.setData({rateInput:event.detail});}}});'
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.wxml'),
@@ -282,7 +282,7 @@ test('Lynx Icon preserves count and dot badges when its glyph changes', async ()
   expect(comp.querySelector('.smart-icon__image').dom.tagName.toLowerCase()).toBe('svg-render');
 });
 test('Lynx Icon replaces an SVG with an image and clears the image for unknown names', async () => {
-  const comp = mount('icon', { name: 'Left' });
+  const comp = mount('icon', { name: 'Left', color: '#323233' });
   const glyph = () => comp.querySelector('.smart-icon__image');
   expect(glyph().dom.tagName.toLowerCase()).toBe('svg-render');
 
@@ -1095,10 +1095,8 @@ test.each([false, true])('the first Tabs batch keeps its pane before the microta
 const checkPath = 'M0 0 L13 13 Z';
 const plusPath = 'M0 0 L24 24 Z';
 
-test.skip.each([
-  ['icon', 'name'],
-  ['grid-item', 'icon'],
-])('%s sends one complete SVG when the shape and expression change together', async (kind, name) => {
+for (const [kind, name, verify] of [['icon', 'name', test], ['grid-item', 'icon', test.skip]]) {
+verify(kind + ' sends one complete SVG when the shape and expression change together', async () => {
   mount(kind, { [name]: checkPath, color: 'var(--app-M1)', prefix: 'smart-icon' });
   await simulate.sleep(5);
   const offset = svgSourceEvents.length;
@@ -1109,11 +1107,10 @@ test.skip.each([
   expect(paintSequence(updates)).toEqual([[plusPath, '#1989FA']]);
   expect(updates[0].instance).toBe(instance);
 });
+}
 
-test.skip.each([
-  ['icon', 'name'],
-  ['grid-item', 'icon'],
-])('%s retains SVG content and identity as a literal tint becomes a variable', async (kind, name) => {
+for (const [kind, name, verify] of [['icon', 'name', test], ['grid-item', 'icon', test.skip]]) {
+verify(kind + ' retains SVG content and identity as a literal tint becomes a variable', async () => {
   mount(kind, { [name]: checkPath, color: '#223344', prefix: 'smart-icon' });
   await simulate.sleep(5);
   const offset = svgSourceEvents.length;
@@ -1127,9 +1124,13 @@ test.skip.each([
   expect(paintSequence(updates)).toEqual([[checkPath, '#1989FA'], [checkPath, '#223344']]);
   expect(updates.every(update => update.instance === instance)).toBe(true);
 });
+}
 
-test.skip('Rate publishes the selected shapes and tints directly on first mount and rating changes', async () => {
-  const props = { value: 2, count: 5, icon: plusPath, voidIcon: checkPath };
+test.each([
+  ['var(--app-M4)', 'var(--app-B3-N7)', '#1989FA', 'rgba(0, 0, 0, 0.1)'],
+  ['#1989FA', '#aabbcc', '#1989FA', '#aabbcc'],
+])('Rate publishes its first and updated drawings directly (%s, %s)', async (color, voidColor, painted, idle) => {
+  const props = { value: 2, count: 5, icon: plusPath, voidIcon: checkPath, color, voidColor };
   const start = svgSourceEvents.length;
   mount('rate', props);
   await simulate.sleep(5);
@@ -1137,11 +1138,11 @@ test.skip('Rate publishes the selected shapes and tints directly on first mount 
   const stars = initial.filter(event => event.source === 'attached').map(event => event.instance);
   expect(stars).toHaveLength(5);
   expect(stars.map(star => paintSequence(initial.filter(event => event.instance === star)))).toEqual([
-    [[plusPath, '#1989FA'], 'attached'],
-    [[plusPath, '#1989FA'], 'attached'],
-    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
-    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
-    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
+    [[plusPath, painted], 'attached'],
+    [[plusPath, painted], 'attached'],
+    [[checkPath, idle], 'attached'],
+    [[checkPath, idle], 'attached'],
+    [[checkPath, idle], 'attached'],
   ]);
   const offset = svgSourceEvents.length;
   const parent = created.at(-1);
@@ -1150,7 +1151,7 @@ test.skip('Rate publishes the selected shapes and tints directly on first mount 
   parent.setData({ 'props.value': 2 });
   await simulate.sleep(5);
   const updates = svgSourceEvents.slice(offset);
-  expect(paintSequence(updates)).toEqual([[plusPath, '#1989FA'], [checkPath, 'rgba(0, 0, 0, 0.1)']]);
+  expect(paintSequence(updates)).toEqual([[plusPath, painted], [checkPath, idle]]);
   expect(updates.every(event => event.instance === stars[2])).toBe(true);
 });
 
@@ -1175,9 +1176,37 @@ test.skip.each([
   expect(tile.dom.querySelectorAll('svg-render')).toHaveLength(1);
 });
 
-test.skip.each(['scoped-icon', 'scoped-grid'])('%s first receives a complete scoped drawing', async kind => {
+for (const [kind, verify] of [['scoped-icon', test], ['scoped-grid', test.skip]]) {
+verify(kind + ' first receives a complete scoped drawing', async () => {
   const offset = svgSourceEvents.length;
   mount(kind, { name: checkPath, icon: checkPath, vars: { brand: '#123456' }, color: 'var(--brand, #abadab)' });
   await simulate.sleep(5);
   expect(paintSequence(svgSourceEvents.slice(offset))).toEqual([[checkPath, '#123456'], 'attached']);
+});
+}
+
+
+test('Rate preserves half-score taps, disabled colors, and retained stars when count changes', async () => {
+  const props = { value: 2.5, count: 5, allowHalf: true, icon: plusPath, voidIcon: checkPath };
+  const rate = mount('rate', props);
+  await simulate.sleep(5);
+  const parent = created.at(-1);
+  expect(rate.querySelectorAll('.smart-rate__icon')).toHaveLength(10);
+  const thirdHalf = rate.querySelectorAll('.smart-rate__icon')[5];
+  const halfGlyph = thirdHalf.querySelector('.smart-icon__image');
+  expect(halfGlyph.data.source).toContain(plusPath);
+  halfGlyph.dispatchEvent('tap', {bubbles: true, composed: true});
+  await simulate.sleep(5);
+  expect([parent.data.rateInput, parent.data.rateChange]).toEqual([2.5, 2.5]);
+
+  parent.setData({ 'props.disabled': true, 'props.count': 3 });
+  await simulate.sleep(5);
+  expect(rate.querySelectorAll('.smart-rate__icon')).toHaveLength(6);
+  const remainingHalf = rate.querySelectorAll('.smart-rate__icon')[5];
+  expect(remainingHalf.instance).toBe(thirdHalf.instance);
+  expect(remainingHalf.querySelector('.smart-icon__image').data.source).toContain('rgba(0, 0, 0, 0.1)');
+  rate.querySelectorAll('.smart-rate__icon')[0].querySelector('.smart-icon__image')
+    .dispatchEvent('tap', {bubbles: true, composed: true});
+  await simulate.sleep(5);
+  expect([parent.data.rateInput, parent.data.rateChange]).toEqual([2.5, 2.5]);
 });

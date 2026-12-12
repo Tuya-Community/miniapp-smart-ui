@@ -111,6 +111,18 @@ function svgSource(uri: string) {
   return uri && uri.indexOf(prefix) === 0 ? svgMarkup(decodeSvg(uri.slice(prefix.length)) || '') : '';
 }
 
+function iconSourceKind(name: string) {
+  if (name.indexOf(svgUriPrefix) === 0) {
+    const comma = name.indexOf(',');
+    if (name.slice(0, comma).indexOf(';base64') !== -1) return 'bitmap';
+    const decoded = decodeSvg(name.slice(comma + 1));
+    if (decoded === null) return 'off';
+    return svgMarkup(decoded) ? 'svg' : 'encoded-fallback';
+  }
+  if (isPath(name)) return 'svg';
+  return name.indexOf('/') !== -1 ? 'bitmap' : 'off';
+}
+
 function iconVisual(name: string, color: string | null) {
   let svg = '';
   let src = '';
@@ -132,4 +144,4 @@ function iconVisual(name: string, color: string | null) {
   return { svg: svg, src: src };
 }
 
-export { escapeXml, iconColorInput, iconVisual, paintSvg, resolveColor, svgSource };
+export { escapeXml, iconColorInput, iconSourceKind, iconVisual, paintSvg, resolveColor, svgSource };
