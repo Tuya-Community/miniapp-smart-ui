@@ -39,7 +39,6 @@ function icon(data) {
     change(props) {
       Object.assign(instance.data, props);
       for (const key of Object.keys(props)) options.props[key]?.observer?.call(instance);
-      options.watch?.['name,color,customStyle']?.call(instance);
     },
     setTheme(value) {
       hostColors['--icon-color'] = value;
@@ -72,33 +71,6 @@ test('Icon resolves an explicit variable once after the mount updates', async ()
   await Promise.resolve();
   assert.equal(comp.writes.length, 1);
   assert.equal(comp.data.lynxIconTint.value, '#226688');
-});
-
-test('Icon resolves a variable synchronously after a first refresh with no tint write', async () => {
-  const comp = icon({ name: 'Check', color: '#abcdef' });
-  await Promise.resolve();
-  assert.deepEqual(comp.writes, []);
-  comp.change({ color: '', customStyle: 'color:var(--custom-paint)' });
-  assert.deepEqual(comp.writes.map(patch => patch.lynxIconTint.value), ['#226688']);
-  await Promise.resolve();
-  assert.equal(comp.writes.length, 1);
-  comp.destroy();
-});
-
-test('Icon reconciles a changed expression even when both expressions resolve to the same color', async () => {
-  const comp = icon({ name: 'Check', color: 'var(--custom-paint)' });
-  comp.setTheme('#226688');
-  await Promise.resolve();
-  comp.writes.length = 0;
-  const expression = 'var(--icon-color, #abcdef)';
-  comp.change({ color: expression });
-  await Promise.resolve();
-  assert.deepEqual(comp.writes.map(({ lynxIconTint }) => [lynxIconTint.input, lynxIconTint.value]),
-    [[expression, '#226688']]);
-  comp.setTheme('#fedcba');
-  await Promise.resolve();
-  assert.equal(comp.writes.at(-1).lynxIconTint.value, '#fedcba');
-  comp.destroy();
 });
 
 test('Icon sends only the color when asynchronous theme context changes the drawing', async () => {

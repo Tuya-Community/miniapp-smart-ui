@@ -10,7 +10,6 @@ export function apply(options: Options) {
     themeField: 'lynxIconTheme',
     tintField: 'lynxIconTint',
     props: ['color', 'customStyle'],
-    watchProps: ['name', 'color', 'customStyle'],
     input: ({ color, customStyle }) => iconColorInput(color, customStyle, ''),
   });
 }
