@@ -1,6 +1,6 @@
 const ts = require('typescript');
 
-function initialParentFields(source, fields) {
+function initialParentFields(source, fields, includeUnseeded = false) {
   const names = new Set(fields);
   return source.fragment(
     source.text.replace(/\{\{([\s\S]*?)\}\}/g, (_, binding) => {
@@ -20,7 +20,9 @@ function initialParentFields(source, fields) {
           if (!memberName && !propertyName) {
             const prefix = ts.isShorthandPropertyAssignment(parent) ? name + ': ' : '';
             const selected = `(lynxRelationData ? lynxRelationData.${name} : lynxParentProps.${name})`;
-            const value = `((lynxRelationData === false || !lynxParentProps) ? ${name} : ${selected})`;
+            const value = includeUnseeded
+              ? `(lynxRelationData ? lynxRelationData.${name} : ((lynxRelationData !== false && lynxParentProps) ? lynxParentProps.${name} : ${name}))`
+              : `((lynxRelationData === false || !lynxParentProps) ? ${name} : ${selected})`;
             replacements.push([node.getStart(tree) - 1, node.end - 1, prefix + value]);
           }
         }

@@ -2,36 +2,19 @@ const { inlineCheck } = require('../../build/lynx-inline-icon.cjs');
 const { initialParentFields } = require('../../build/lynx-relation-template.cjs');
 
 function patch({ change }) {
+  const checked = '(lynxRelationData ? lynxRelationData.checked : ' +
+    '((lynxRelationData !== false && lynxParentProps) ? lynxParentProps.value : value) === name)';
   change('radio/index.ts', source =>
     source
       .replace(/^import Check from [^\n]+\n/m, '')
       .replace(/^    icon: Check,\n/m, '')
       .replace(
         /^/,
-        "import { parentFields, syncParentProps } from '../lynx-runtime/relation-props';\n"
-      )
-      .replace(
-        '      if (!this.parent) {\n        return;\n      }',
-        `      const parent = this.parent;
-      if (!parent) {
-        syncParentProps(this, null);
-        return;
-      }`
-      )
-      .replace('} = this.parent.data;', '} = parent.data;')
-      .replace(
-        '      this.setData({\n        value,\n        direction,',
-        `      if (this.data.lynxParentProps) {
-        syncParentProps(this, { value, direction, parentDisabled, preventDefault });
-        return;
-      }
-      this.setView({
-        value,
-        direction,`
+        "import { parentFields } from '../lynx-runtime/relation-props';\n"
       )
       .replace(
         '      if (canIUseModel() && !this.properties.preventDefault) {',
-        `      const { preventDefault } = this.data.lynxParentProps ? parentFields(this.data) : this.properties;
+        `      const { preventDefault } = instance === this ? this.properties : instance.data;
       if (canIUseModel() && !preventDefault) {`
       )
       .replace('!this.data.parentDisabled', '!parentFields(this.data).parentDisabled')
@@ -42,7 +25,16 @@ function patch({ change }) {
       )
   );
   change('radio/index.wxml', source =>
-    initialParentFields(source, ['value', 'parentDisabled', 'direction'])
+    initialParentFields(
+      source.replace(/value === name/g, checked, 3)
+        .replace('parentDisabled, value, name', 'parentDisabled, checked: ' + checked),
+      ['parentDisabled', 'direction'],
+      true
+    )
+  );
+  change('radio/index.wxs', source => source.replace('data.value === data.name', 'data.checked'));
+  change('radio-group/index.ts', source =>
+    source.replace('    direction: String,', "    direction: { type: String, observer: 'updateChildren' },")
   );
   inlineCheck(change, 'radio');
 }

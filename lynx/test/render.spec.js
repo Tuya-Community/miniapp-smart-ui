@@ -82,6 +82,10 @@ fs.writeFileSync(
       <smart-radio-group id="group" value="selected"><smart-radio id="option" name="selected"/></smart-radio-group>
       <smart-grid id="grid" column-num="{{2}}"><smart-grid-item id="item" text="Tile"/></smart-grid>
     </view>` +
+    `<smart-radio-group wx:if="{{kind === 'radio-selection'}}" id="target" value="{{props.value}}">
+      <smart-radio id="first" name="{{props.name}}" lynx-parent-props="{{props.initial}}" checked-color="#da5480"/>
+      <smart-radio wx:if="{{props.showSecond}}" id="second" name="b"/>
+    </smart-radio-group>` +
     `<smart-dropdown-menu wx:if="{{kind === 'sparse-menu'}}" id="target">
       <smart-dropdown-item title="{{props.sibling}}"/>
       <smart-dropdown-item id="sparse-item" options="{{props.options}}" value="{{1}}"/>
@@ -411,17 +415,40 @@ test('Radio and GridItem forward only changed parent state', async () => {
   const option = holder.querySelector('#option');
   const grid = holder.querySelector('#grid');
   const item = holder.querySelector('#item');
-  expect(option.data.value).toBe('selected');
+  expect(option.querySelector('.smart-radio__icon--checked')).toBeTruthy();
   expect(item.data.columnNum).toBe(2);
   const radioWrite = jest.spyOn(option.instance, 'setData');
   const gridWrite = jest.spyOn(item.instance, 'setData');
   group.setData({ disabled: true });
   grid.setData({ gutter: 12 });
   await simulate.sleep(0);
-  expect(radioWrite.mock.calls.map(([patch]) => patch)).toEqual([{ parentDisabled: true }]);
+  expect(radioWrite.mock.calls.map(([patch]) => patch)).toEqual([
+    { lynxRelationData: expect.objectContaining({ checked: true, parentDisabled: true }) },
+  ]);
   expect(gridWrite.mock.calls.map(([patch]) => patch)).toEqual([{ gutter: 12 }]);
-  expect(option.data.parentDisabled).toBe(true);
+  expect(option.querySelector('.smart-radio__icon--disabled')).toBeTruthy();
   expect(item.data.gutter).toBe(12);
+});
+
+test('Radio redraws a renamed selection and a late option against the current value', async () => {
+  const props = {
+    value: 'a', name: 'a', showSecond: false,
+    initial: { value: 'a', direction: '', parentDisabled: false, preventDefault: false },
+  };
+  mount('radio-selection', props);
+  const host = created[created.length - 1];
+  const checked = id => host.querySelector(id)?.querySelector('.smart-radio__icon--checked');
+  expect(checked('#first').dom.style.backgroundColor).toBe('rgb(218, 84, 128)');
+
+  host.setData({ props: { ...props, value: 'b', showSecond: true } });
+  await simulate.sleep(0);
+  expect(checked('#first')).toBeFalsy();
+  expect(checked('#second')).toBeTruthy();
+
+  host.setData({ props: { ...props, value: 'b', name: 'b', showSecond: true } });
+  await simulate.sleep(0);
+  expect(checked('#first')).toBeTruthy();
+  expect(checked('#second')).toBeTruthy();
 });
 
 test('Image bitmap tint uses its native attribute and preserves load/error API', async () => {

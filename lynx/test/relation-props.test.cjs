@@ -126,6 +126,32 @@ test('matching parent fields require zero relation writes for each seeded compon
   assert.deepEqual([radio.writes, checkbox.writes, gridItem.writes], [[], [], []]);
 });
 
+test('ten Radio selection changes write at most two children each', () => {
+  const options = component('radio');
+  const { owner: group } = instance(component('radio-group'), { value: 'n0', direction: '' });
+  const radios = Array.from({ length: 100 }, (_, index) =>
+    instance(options, {
+      name: 'n' + index,
+      lynxParentProps: { value: 'n0', direction: '', parentDisabled: false, preventDefault: false },
+    })
+  );
+  group.children = radios.map(({ owner }) => owner);
+  for (const { owner } of radios) owner.parent = group;
+  const writes = () => radios.reduce((count, radio) => count + radio.writes.length, 0);
+
+  group.updateChildren();
+  assert.equal(writes(), 0);
+  for (let index = 1; index <= 10; index++) {
+    group.data.value = 'n' + index;
+    const before = writes();
+    group.updateChildren();
+    assert.equal(writes() - before, 2, 'only the old and new selections may write');
+  }
+  assert.equal(writes(), 20);
+  group.updateChildren();
+  assert.equal(writes(), 20);
+});
+
 test('a matched GridItem with gutter writes only its relation index', () => {
   const { owner, writes } = instance(component('grid-item'), {
     lynxParentProps: {
@@ -162,6 +188,7 @@ test('a matched GridItem with gutter writes only its relation index', () => {
 test('moving a seeded Radio uses the real parent, then unlink restores the standalone value', () => {
   const options = component('radio');
   const { owner, writes } = instance(options, {
+    name: 'new',
     value: 'standalone',
     lynxParentProps: {
       value: 'original',
@@ -175,13 +202,47 @@ test('moving a seeded Radio uses the real parent, then unlink restores the stand
     data: { value: 'new', direction: 'horizontal', disabled: false, preventDefault: true },
   };
   hooks.linkChanged.call(owner);
-  assert.equal(relation.parentFields(owner.data).value, 'new');
+  assert.equal(relation.parentFields(owner.data).checked, true);
   assert.equal(relation.parentFields(owner.data).parentDisabled, false);
   owner.parent = undefined;
   hooks.unlinked.call(owner);
   assert.equal(relation.parentFields(owner.data).value, 'standalone');
   assert.equal(relation.parentFields(owner.data).parentDisabled, false);
   assert.equal(writes.length, 2);
+});
+
+test('late and renamed Radios reconcile against the current group value', () => {
+  const options = component('radio');
+  const { owner, writes } = instance(options, {
+    name: 'b',
+    lynxParentProps: { value: 'a', direction: '', parentDisabled: false, preventDefault: false },
+  });
+  owner.parent = { data: { value: 'b', direction: '', disabled: false, preventDefault: false } };
+  options.relation.relations['../radio-group/index'].linked.call(owner);
+  assert.equal(writes[0].lynxRelationData.checked, true);
+  owner.data.name = 'a';
+  options.props.name.observer.call(owner, 'a', 'b');
+  assert.equal(writes[1].lynxRelationData.checked, false);
+});
+
+test('bare Radios update every duplicate that changes and distinguish numeric zero, string zero and empty names', () => {
+  const options = component('radio');
+  const { owner: group } = instance(component('radio-group'), { value: 0, direction: '' });
+  const radios = [0, 0, '0', ''].map(name => instance(options, { name }));
+  group.children = radios.map(({ owner }) => owner);
+  for (const { owner } of radios) owner.parent = group;
+
+  group.updateChildren();
+  const checks = () => radios.map(({ owner }) => owner.data.lynxRelationData.checked);
+  assert.deepEqual(checks(), [true, true, false, false]);
+  group.data.value = '0';
+  group.updateChildren();
+  assert.deepEqual(checks(), [false, false, true, false]);
+  assert.deepEqual(radios.map(({ writes }) => writes.length), [2, 2, 2, 1]);
+  group.data.value = '';
+  group.updateChildren();
+  assert.deepEqual(checks(), [false, false, false, true]);
+  assert.deepEqual(radios.map(({ writes }) => writes.length), [2, 2, 3, 2]);
 });
 
 test('isolated children keep their public props and defaults without writing', () => {
