@@ -45,4 +45,4 @@ function patch({ change }) {
   inlineCheck(change, 'checkbox');
 }
 
-module.exports = { patch, fields: ['lynxParentProps', 'lynxRelationData'] };
+module.exports = { patch, staticIcons: ['check'], fields: ['lynxParentProps', 'lynxRelationData'] };

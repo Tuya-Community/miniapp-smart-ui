@@ -59,7 +59,7 @@ fs.writeFileSync(
   JSON.stringify({
     component: true,
     usingComponents: Object.fromEntries(
-      [...Object.keys(variants), 'row', 'grid-item'].map(name => [
+      [...Object.keys(variants), 'row', 'grid-item', 'dropdown-menu'].map(name => [
         'smart-' + name, '/' + name + '/index',
       ])
     ),
@@ -82,12 +82,28 @@ fs.writeFileSync(
       <smart-radio-group id="group" value="selected"><smart-radio id="option" name="selected"/></smart-radio-group>
       <smart-grid id="grid" column-num="{{2}}"><smart-grid-item id="item" text="Tile"/></smart-grid>
     </view>` +
+    `<smart-dropdown-menu wx:if="{{kind === 'sparse-menu'}}" id="target">
+      <smart-dropdown-item title="{{props.sibling}}"/>
+      <smart-dropdown-item options="{{props.options}}" value="{{1}}"/>
+    </smart-dropdown-menu>` +
     `<view wx:if="{{kind === 'columns'}}" id="target">
       <smart-row><smart-col span="12">A</smart-col><smart-col span="12">B</smart-col></smart-row>
       <smart-grid column-num="{{2}}"><smart-grid-item text="C"/><smart-grid-item text="D"/></smart-grid>
     </view>`
 );
-const svgStub = simulate.load({ properties: { source: String }, template: '<view />' });
+const fills = [];
+const svgStub = simulate.load({
+  properties: {
+    source: {
+      type: String,
+      observer(source) {
+        const fill = source && source.match(/\bfill="([^"]+)"/);
+        if (fill) fills.push(fill[1]);
+      },
+    },
+  },
+  template: '<view />',
+});
 const inputStub = simulate.load({ properties: { value: null }, template: '<view />' });
 const holder = simulate.load(path.join(holderDir, 'index'), 'smart-ui-test-holder', {
   rootPath: root,
@@ -932,4 +948,46 @@ test('GridItem swaps one native glyph for the original Icon on fallback and back
   tile.querySelector('.smart-icon__image').dispatchEvent('tap', {bubbles: true, composed: true});
   await simulate.sleep(10);
   expect(emit.mock.calls).toEqual([['click']]);
+});
+
+test.each([
+  [{ color: 'var(--app-M1, #101010)' }, '#FF592A'],
+  [{ customStyle: 'color:var(--app-M1)' }, '#FF592A'],
+  [{ color: 'var(--icon-color, #ff00ff)' }, '#ff00ff'],
+])('the first SVG paint uses the resolved explicit Icon value %j', async (props, color) => {
+  fills.length = 0;
+  mount('icon', { name: 'Check', ...props });
+  await simulate.sleep(5);
+  expect(fills).toEqual([color]);
+});
+
+test('changing an attached Icon variable sends only the new paints to its SVG', async () => {
+  mount('icon', { name: 'Check', color: '#442233' });
+  fills.length = 0;
+  const parent = created.at(-1);
+  parent.setData({ 'props.color': 'var(--app-M1)' });
+  await simulate.sleep(5);
+  parent.setData({ 'props.color': 'var(--app-M4)' });
+  await simulate.sleep(5);
+  expect(fills).toEqual(['#FF592A', '#1989FA']);
+});
+
+test('a late GridItem SVG starts with the variable color already resolved', async () => {
+  mount('grid-item', { icon: '', color: 'var(--app-B4-N2, #abcdef)', prefix: 'smart-icon' });
+  fills.length = 0;
+  created.at(-1).setData({ 'props.icon': 'check' });
+  await simulate.sleep(5);
+  expect(fills).toEqual(['rgba(0, 0, 0, 0.7)']);
+});
+
+test('sparse option refresh keeps the other dropdown title and selects the first exact value', async () => {
+  const menu = mount('sparse-menu', { sibling: 'Before', options: [{ value: 1, text: 'Old' }] });
+  await simulate.sleep(10);
+  const options = [
+    { value: 0, text: 'Zero' }, , null, { value: '1', text: 'String' },
+    { value: 1, text: 'First' }, { value: 1, text: 'Duplicate' },
+  ];
+  created.at(-1).setData({ props: { sibling: 'Updated', options } });
+  await simulate.sleep(10);
+  expect(menu.data.itemListData.map(item => item.title)).toEqual(['Updated', 'First']);
 });

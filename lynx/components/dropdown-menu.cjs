@@ -4,7 +4,7 @@ module.exports = function ({ change }) {
       'itemListData: this.children.map(child => child.data),',
       `itemListData: this.children.map(({ data }) => {
           const { disabled, titleClass, showPopup, title, options, value } = data;
-          const selected = title ? undefined : options.find(option => option.value === value);
+          const selected = title ? undefined : options.find(option => option != null && option.value === value);
           return { disabled, titleClass, showPopup, title: title || (selected ? selected.text : '') };
         }),`
     )

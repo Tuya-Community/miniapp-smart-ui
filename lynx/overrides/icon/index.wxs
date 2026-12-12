@@ -7,10 +7,13 @@ function rootStyle(data) {
   var size = data.size === null || data.size === undefined || data.size === '' ? '1em' : addUnit(data.size);
   return 'width:' + size + ';height:' + size + ';' + (data.customStyle || '');
 }
-function visual(name, color, style, theme, tint) {
+function visual(name, color, style, theme, tint, atomic) {
   name = name || '';
   var input = drawing.colorInput(color, style);
-  var paint = tint && tint.input === input ? tint.value : drawing.resolveColor(input, theme);
+  var matched = tint && tint.input === input;
+  var pending = atomic && !matched && input.indexOf('var(') === 0 &&
+    input !== drawing.colorInput('', '');
+  var paint = matched ? tint.value : pending ? null : drawing.resolveColor(input, theme);
   var preset = named.test(name)
     ? names[name.replace(separators, '').toLowerCase()]
     : null;

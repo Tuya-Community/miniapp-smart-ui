@@ -95,21 +95,21 @@ function inlineGridIcon(change) {
         ])
       );
       fallback =
-        '<smart-icon wx:else="" ' +
+        '<smart-icon wx:elif="{{!glyph.pending}}" ' +
         Object.keys(props)
           .map(key => `${key}="{{${key === 'class-prefix' ? 'prefix' : key}}}"`)
           .join(' ') +
         '/>';
       return `<template wx:if="${icon['wx:if']}" is="gridItemIcon"
-          data="{{name: ${args.name}, color: ${args.color}, prefix: ${args.prefix}, dot: ${args.dot}, info: ${args.info}, size: ${args.size}, svg: inlineIcon.gridSvg(${args.name}, ${args.prefix}, ${args.dot}, ${args.info}, ${args.color}, lynxInlineIconTheme, lynxInlineIconTint)}}"/>`;
+          data="{{name: ${args.name}, color: ${args.color}, prefix: ${args.prefix}, dot: ${args.dot}, info: ${args.info}, size: ${args.size}, glyph: inlineIcon.gridGlyph(${args.name}, ${args.prefix}, ${args.dot}, ${args.info}, ${args.color}, lynxInlineIconTheme, lynxInlineIconTint)}}"/>`;
     });
     return inlined.fragment(
       wxs +
         inlined.text +
         `
 <template name="gridItemIcon">
-  <view wx:if="{{svg}}" class="smart-lynx-inline-icon-host">
-    ${drawing('size', "''", 'svg')}
+  <view wx:if="{{glyph.svg}}" class="smart-lynx-inline-icon-host">
+    ${drawing('size', "''", 'glyph.svg')}
   </view>
   ${fallback}
 </template>

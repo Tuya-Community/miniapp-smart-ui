@@ -6,7 +6,7 @@ export { themeMethod } from '../inline-icon';
 export function apply(options: Options) {
   applyInlineIconColors(
     options,
-    ({ options }) => (options?.some(option => option.icon) ? [decorativeIconColor] : []),
+    ({ options }) => (options?.some(option => option?.icon) ? [decorativeIconColor] : []),
     ['options']
   );
 }

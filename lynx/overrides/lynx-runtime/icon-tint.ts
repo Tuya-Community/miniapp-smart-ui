@@ -13,14 +13,17 @@ type Tint = {
 };
 
 export function applyIconTint(options: Options, { method, themeField, tintField, props, input }: Tint) {
-  const seed = seedIconColors([iconColorInput('', '')], themeVars(null));
+  const defaultInput = iconColorInput('', '');
+  const seed = seedIconColors([defaultInput], themeVars(null));
   options.data = { ...options.data, [themeField]: seed, [tintField]: null };
 
   function derive(owner: any) {
     const value = input(owner.data);
     if (!value?.startsWith('var(')) return;
     const tint = owner.data[tintField];
-    const shown = tint?.input === value ? tint.value : resolveColor(value, seed);
+    const shown = tint?.input === value
+      ? tint.value
+      : value === defaultInput ? resolveColor(value, seed) : undefined;
     const paint = color(owner, value);
     if (paint !== shown) return { [tintField]: { input: value, value: paint } };
   }

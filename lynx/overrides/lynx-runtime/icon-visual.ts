@@ -110,7 +110,7 @@ function svgSource(uri: string) {
   return uri && uri.indexOf(prefix) === 0 ? svgMarkup(decodeSvg(uri.slice(prefix.length)) || '') : '';
 }
 
-function iconVisual(name: string, color: string) {
+function iconVisual(name: string, color: string | null) {
   let svg = '';
   let src = '';
   if (name.indexOf(svgUriPrefix) === 0) {
@@ -119,12 +119,15 @@ function iconVisual(name: string, color: string) {
     else {
       const decoded = decodeSvg(name.slice(comma + 1));
       if (decoded === null) return { svg: svg, src: src };
+      if (color === null) return { svg: '', src: '', pending: true };
       const painted = paintSvg(decoded, color);
       svg = svgMarkup(painted);
       if (!svg) src = svgUriPrefix + ',' + encodeURIComponent(painted);
     }
-  } else if (isPath(name)) svg = pathSvg(name, color);
-  else if (name.indexOf('/') !== -1) src = name;
+  } else if (isPath(name)) {
+    if (color === null) return { svg: '', src: '', pending: true };
+    svg = pathSvg(name, color);
+  } else if (name.indexOf('/') !== -1) src = name;
   return { svg: svg, src: src };
 }
 
