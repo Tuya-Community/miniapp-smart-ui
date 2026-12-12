@@ -3,15 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { adapterRuntime } = require('./helpers.cjs');
+const { sourceModule } = require('./helpers.cjs');
 
-const runtime = adapterRuntime();
+const { apply: applyTabs } = sourceModule('lynx-runtime/components/tabs.ts', {
+  '../common/utils': { requestAnimationFrame() {}, nextTick: queueMicrotask },
+});
 
 function definition(name, utilities = {}) {
   let options;
   const module = { exports: {} };
   const dependencies = {
-    '../common/component': { SmartComponent(config, kind) { options = runtime.adapt(kind, config); } },
+    '../common/component': { SmartComponent(config, kind) {
+      if (kind === 'tabs') applyTabs(config);
+      options = config;
+    } },
     '../common/relation': {
       useChildren: (child, effect) => ({ relations: { [child]: { linked: effect, linkChanged: effect, unlinked: effect } } }),
       useParent: () => ({}),
@@ -135,4 +140,71 @@ test('detaching a Tabs instance cancels its pending relation update', async () =
   config.destroyed.call(parent.owner);
   await Promise.resolve();
   assert.deepEqual(parent.writes, []);
+});
+
+function layoutFixture(data) {
+  const frames = [];
+  const queries = [];
+  const selected = [];
+  const config = {};
+  const { applyTabsLayout } = sourceModule('lynx-runtime/tabs-layout.ts', {
+    '../common/utils': { requestAnimationFrame: callback => frames.push(callback), nextTick: queueMicrotask },
+  }, {
+    wx: {
+      createSelectorQuery() {
+        const query = {
+          in: () => query,
+          select(selector) { selected.push(selector); return query; },
+          selectAll(selector) { selected.push(selector); return query; },
+          boundingClientRect() { return query; },
+          exec(callback) { queries.push({ selectors: selected.splice(0), done: callback }); },
+        };
+        return query;
+      },
+    },
+  });
+  applyTabsLayout(config);
+  return {
+    ...mount(config, { tabs: [{}, {}], ellipsis: true, scrollable: true, type: 'line',
+      currentIndex: 1, skipTransition: false, ...data }),
+    frames,
+    queries,
+    destroy: config.destroyed,
+  };
+}
+
+test('fixed Tabs measure the viewport once and reuse the results for the line and scrolling', async () => {
+  const { owner, writes, frames, queries } = layoutFixture({ lynxViewportWidth: 0 });
+  owner.requestTabsLayout();
+  owner.requestTabsLayout(true);
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  assert.deepEqual(queries[0].selectors, ['.smart-tabs__scroll']);
+  queries.shift().done([{ width: 240 }]);
+  await Promise.resolve();
+  assert.deepEqual(queries[0].selectors, ['.smart-tab', '.smart-tabs__line']);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.lineOffsetLeft, 112);
+  assert.equal(owner.data.scrollLeft, 0);
+  assert.equal(writes[0].lynxViewportWidth, 240);
+  assert.equal(writes[1].lineOffsetLeft, 112);
+  assert.equal(writes[1].scrollLeft, 0);
+  assert.equal(queries.length, 0);
+});
+
+test('a stale or detached layout cannot overwrite newer Tabs geometry', async () => {
+  const { owner, writes, frames, queries, destroy } = layoutFixture({ lynxViewportWidth: 240 });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  owner.data.currentIndex = 0;
+  owner.requestTabsLayout(true);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 240 }]);
+  await Promise.resolve();
+  assert.equal(writes.length, 0);
+  frames.shift()();
+  destroy.call(owner);
+  queries.shift().done([[{ width: 80, height: 30 }, { width: 80 }], { width: 16 }, { width: 240 }]);
+  await Promise.resolve();
+  assert.equal(writes.length, 0);
 });

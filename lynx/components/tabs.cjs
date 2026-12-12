@@ -94,20 +94,38 @@ function tabStyle(data) {`)
         '          this.changeTabWhenApproved(index, false, children);'
       )
       .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
-      .replace('    resize() {', `    resize() {
-      this.measureLynxTabs();
+      .replace(/^  (getAllRect|getRect),\n/gm, '', 2)
+      .replace(
+        /    requestAnimationFrame\(\(\) => \{\n      this.swiping = true;[\s\S]+?\n    \}\);/,
+        `    this.swiping = true;
+    this.setData({
+      container: () => this.createSelectorQuery().select('.smart-tabs'),
+    });
+    this.requestTabsLayout(true);`
+      )
+      .replace(
+        '          this.resize();\n          this.scrollIntoView();',
+        '          this.requestTabsLayout(true);'
+      )
+      .replace(
+        '      requestAnimationFrame(() => {\n        this.resize();\n        this.scrollIntoView();\n      });',
+        '      this.requestTabsLayout(true);'
+      )
+      .replace(
+        '      this.setCurrentIndexByName(name, children);\n    },',
+        '      this.setCurrentIndexByName(name, children);\n      this.requestTabsLayout();\n    },'
+      )
+      .replace(
+        /    resize\(\) \{[\s\S]*?(?=    onTouchScroll\()/,
+        `    resize() {
+      this.requestTabsLayout();
     },
 
-    measureLynxTabs(viewportApplied = false) {`)
-      .replace('const { currentIndex, ellipsis, skipTransition, type } = this.data;',
-        'const { currentIndex, ellipsis, skipTransition, type, scrollable } = this.data;')
-      .replace(']).then(([rects = [], lineRect]) => {', `  !viewportApplied && scrollable && ellipsis ? getRect(this, '.smart-tabs__scroll') : Promise.resolve(null),
-      ]).then(([rects = [], lineRect, viewport]) => {
-        if (viewport?.width && viewport.width !== this.data.lynxViewportWidth) {
-          this.setData({ lynxViewportWidth: viewport.width }, () => this.measureLynxTabs(true));
-          return;
-        }
-`)
-      .replace("getRect(this, '.smart-tabs__nav')]).then", "getRect(this, '.smart-tabs__scroll')]).then")
+    scrollIntoView() {
+      this.requestTabsLayout(true);
+    },
+
+`
+      )
   );
 };

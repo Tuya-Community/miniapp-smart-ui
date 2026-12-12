@@ -1,4 +1,5 @@
 import { extend, Options } from '../extend';
+import { applyTabsLayout } from '../tabs-layout';
 
 type Selection = { name: unknown };
 
@@ -48,4 +49,5 @@ export function apply(options: Options) {
       },
     },
   });
+  applyTabsLayout(options);
 }
