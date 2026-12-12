@@ -42,6 +42,26 @@ async function patch({ change, declared }) {
       )
     );
   }
+  for (const name of ['cell-input', 'cell-textarea']) {
+    change(`field/${name}.wxml`, s =>
+      s.replace(
+        `<view class="{{ utils.bem('field__control', [inputAlign, 'custom']) }}"`,
+        `<view wx:if="{{ smartLynxStyle.slot(lynxSlotNames, 'input', lynxHasDefaultSlot) }}" class="{{ utils.bem('field__control', [inputAlign, 'custom']) }}"`
+      )
+    );
+  }
+  change('field/cell-input.wxml', s =>
+    s
+      .replace(
+        'class="smart-field__icon-container"',
+        `wx:if="{{ rightIcon || icon || smartLynxStyle.slot(lynxSlotNames, 'right-icon', lynxHasDefaultSlot) || smartLynxStyle.slot(lynxSlotNames, 'icon', lynxHasDefaultSlot) }}"
+        class="smart-field__icon-container"`
+      )
+      .replace(
+        '<view class="smart-field__button">',
+        `<view wx:if="{{ smartLynxStyle.slot(lynxSlotNames, 'button', lynxHasDefaultSlot) }}" class="smart-field__button">`
+      )
+  );
   change('field/index.wxml', s =>
     s.fragment('<wxs src="../lynx-runtime/inline-icon.wxs" module="inlineIcon"/>\n' + s.text)
   );
