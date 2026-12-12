@@ -434,32 +434,29 @@ test('Scrollable native Tabs keeps the indicator track inside the clipping wrapp
   assert.equal(declarations('tabs', '.smart-tabs__wrap').overflow, 'hidden');
 });
 
-test('Scrollable line Tabs put their indicator in the native navigation flow', () => {
+test('Scrollable line Tabs anchor their indicator to the active title', () => {
   const doc = parseDocument(read('tabs', 'wxml'), { xmlMode: true });
-  const indicatorAnchor = DomUtils.findOne(
-    node => node.attribs.class?.split(/\s+/).includes('smart-tabs__line-anchor'), doc.children
+  const titleIndicator = DomUtils.findOne(
+    node => node.attribs.class?.split(/\s+/).includes('smart-tabs__line--title'), doc.children
   );
-  assert.ok(indicatorAnchor);
-  assert.match(indicatorAnchor.attribs['wx:if'], /type === 'line' && scrollable/);
-  assert.match(indicatorAnchor.parent.attribs.class, /tabs__nav/);
-  assert.match(indicatorAnchor.parent.parent.attribs['scroll-x'], /scrollable/);
-  assert.equal(indicatorAnchor.attribs.flatten, '{{false}}');
-  const indicator = DomUtils.findOne(
-    node => node.attribs.class?.includes('smart-tabs__line '), indicatorAnchor.children
-  );
-  assert.ok(indicator);
+  assert.ok(titleIndicator);
+  assert.match(titleIndicator.attribs['wx:if'], /type === 'line' && scrollable && index === currentIndex/);
+  assert.equal(titleIndicator.attribs.flatten, '{{false}}');
+  assert.equal(titleIndicator.parent.attribs['data-index'], '{{ index }}');
+  assert.match(titleIndicator.parent.parent.attribs.class, /tabs__nav/);
+  assert.match(titleIndicator.parent.parent.parent.attribs['scroll-x'], /scrollable/);
   const ordinaryIndicator = DomUtils.findOne(
-    node => node.attribs.class?.includes('smart-tabs__line ') && node.attribs['wx:elif'],
-    indicatorAnchor.parent.children
+    node => node.attribs.class?.split(/\s+/).includes('smart-tabs__line'),
+    titleIndicator.parent.parent.children,
+    false
   );
-  assert.match(ordinaryIndicator.attribs['wx:elif'], /type === 'line'/);
-  const anchor = declarations('tabs', '.smart-tabs__line-anchor');
-  assert.equal(anchor.width, '0');
-  assert.equal(anchor['flex-shrink'], '0');
-  assert.equal(anchor['align-self'], 'flex-end');
-  assert.equal(anchor.overflow, 'visible');
-  assert.equal(declarations('tabs', '.smart-tabs__line-anchor > .smart-tabs__line').position, 'relative');
-  assert.equal(declarations('tabs', '.smart-tabs__line').position, 'absolute');
+  assert.match(ordinaryIndicator.attribs['wx:if'], /type === 'line' && !scrollable/);
+  const offset = declarations('tabs', '.smart-tabs__line--title');
+  assert.equal(offset.left, '50%');
+  assert.equal(offset.transform, 'translateX(-50%)');
+  assert.equal(offset['pointer-events'], 'none');
+  assert.match(titleIndicator.attribs.style, /titleRelative: true/);
+  assert.match(read('tabs', 'wxs'), /transform: data.titleRelative \? null : 'translateX/);
 });
 
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
