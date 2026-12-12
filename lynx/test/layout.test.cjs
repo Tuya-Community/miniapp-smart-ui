@@ -237,6 +237,13 @@ test('Duo Popup omits rules whose keyboard exclusions cannot be expressed', () =
 });
 
 
+test('Radio composites the disabled selected fill, border, and glyph as a group on iOS', () => {
+  const doc = parseDocument(read('radio', 'wxml'), { xmlMode: true });
+  const icon = DomUtils.findOne(node =>
+    node.attribs.class?.startsWith('smart-lynx-inline-icon-host '), doc.children);
+  assert.match(icon.attribs['overlap-ios'], /disabled.*parentDisabled.*&&.*lynxRelationData.checked/);
+});
+
 test('Stepper input uses the borderless WebView value field', () => {
   const input = declarations('stepper', '.smart-stepper__input');
   assert.equal(input['border-top-width'], undefined);

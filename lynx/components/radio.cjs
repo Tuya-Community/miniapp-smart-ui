@@ -37,6 +37,13 @@ function patch({ change }) {
     source.replace('    direction: String,', "    direction: { type: String, observer: 'updateChildren' },")
   );
   inlineCheck(change, 'radio');
+  change('radio/index.wxml', source => {
+    const overlap = initialParentFields(
+      source.fragment(`{{ (disabled || parentDisabled) && ${checked} }}`), ['parentDisabled'], true
+    ).text;
+    return source.replace('<view wx:else="" class="smart-lynx-inline-icon-host ',
+      `<view wx:else="" overlap-ios="${overlap}" class="smart-lynx-inline-icon-host `);
+  });
 }
 
 module.exports = { patch, staticIcons: ['check'], fields: ['lynxParentProps', 'lynxRelationData'] };
