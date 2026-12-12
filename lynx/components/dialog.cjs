@@ -6,8 +6,10 @@ module.exports = function ({ change }) {
     source
       .replace('icon === true ? warningIcon : icon', "icon === true ? 'warning' : icon")
       .replace(
-        'custom-class="smart-dialog__footer--round-button"',
-        'custom-class="smart-dialog__footer--round-button" safe-area-inset-bottom="{{false}}" lynx-root-style="position:relative;left:auto;right:auto;bottom:auto;height:auto;padding:8px 20px 16px;"'
+        '<smart-goods-action wx:if="{{ theme === \'round-button\' }}" custom-class="smart-dialog__footer--round-button">',
+        `<view wx:if="{{ theme === 'round-button' }}" style="padding:8px 20px 16px;--hairline-right-width:0;">
+    <smart-goods-action safe-area-inset-bottom="{{false}}" lynx-root-style="position:relative;left:auto;right:auto;bottom:auto;height:auto;">`
       )
+      .replace('</smart-goods-action>', '</smart-goods-action>\n  </view>')
   );
 };
