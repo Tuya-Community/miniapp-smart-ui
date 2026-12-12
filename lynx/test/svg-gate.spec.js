@@ -35,7 +35,7 @@ const holder = path.join(root, '__gate');
 fs.mkdirSync(holder);
 fs.writeFileSync(path.join(holder, 'index.json'), JSON.stringify({
   component: true,
-  usingComponents: Object.fromEntries(['icon', 'grid', 'grid-item', 'rate', 'config-provider', 'tabs', 'tab', 'dropdown-menu', 'dropdown-item']
+  usingComponents: Object.fromEntries(['icon', 'grid', 'grid-item', 'rate', 'search', 'config-provider', 'tabs', 'tab', 'dropdown-menu', 'dropdown-item']
     .map(name => ['smart-' + name, '/' + name + '/index'])),
 }));
 fs.writeFileSync(path.join(holder, 'index.js'), 'Component({properties:{kind:String,p:Object},methods:{recordRateInput(e){this.setData({rateInput:e.detail});},recordRateChange(e){this.setData({rateChange:e.detail});}}});');
@@ -53,6 +53,11 @@ fs.writeFileSync(path.join(holder, 'index.wxml'), `
     </smart-grid-item></smart-grid>
     <smart-rate wx:if="{{kind === 'scoped-rate'}}" id="target" count="{{p.count}}" allow-half="{{p.half}}"
       value="{{p.value}}" color="var(--brand, #abadab)" void-color="var(--app-B3-N7)"/>
+  </smart-config-provider>
+  <smart-config-provider wx:if="{{kind === 'search'}}" theme="{{p.theme}}" theme-vars="{{p.vars}}">
+    <smart-search id="target" disabled="{{p.disabled}}" use-left-icon-slot="{{p.useSlot}}">
+      <smart-icon wx:if="{{p.useSlot}}" name="M0 0 L13 13 Z" color="#778899" slot="left-icon"/>
+    </smart-search>
   </smart-config-provider>
   <smart-dropdown-menu wx:if="{{kind === 'sparse-menu'}}" id="target">
     <smart-dropdown-item title="{{p.sibling}}"/>
@@ -137,6 +142,19 @@ const orange = '#FF592A';
 const gray = 'rgba(0, 0, 0, 0.1)';
 const scoped = { name: check, color: 'var(--brand, #abadab)', vars: { brand: '#123456' } };
 const trace = process.env.SVG_GATE_KNOWN === '1' ? test : test.skip;
+
+test.each([
+  ['light', {}, false, 'rgba(0, 0, 0, 0.3)', false],
+  ['dark', {}, true, 'rgba(255, 255, 255, 0.3)', false],
+  ['light', { searchLeftIconColor: '#123456' }, false, '#123456', false],
+  ['light', { searchLeftIconColor: '#123456' }, false, '#778899', true],
+])('Search paints the magnifier for %s with vars %o, disabled %s and fill %s', async (theme, vars, disabled, fill, useSlot) => {
+  const parent = mount('search', { theme, vars, disabled, useSlot });
+  await settle();
+  expect(target(parent).dom.querySelectorAll('svg-render')).toHaveLength(1);
+  const relevant = useSlot ? paints().filter(([shape]) => shape === check) : paints();
+  expect(relevant.at(-1)?.[1]).toBe(fill);
+});
 
 test.each([
   [{ color: 'var(--app-M1, #101010)' }, orange],
