@@ -82,6 +82,9 @@ fs.writeFileSync(
       <text slot="title">Custom title</text>
     </smart-calendar>` +
     `<smart-stepper wx:if="{{kind === 'stepper-value'}}" id="target" value="{{props.value}}" disabled="{{props.disabled}}" disable-input="{{props.disableInput}}"/>` +
+    `<smart-toast wx:if="{{kind === 'slotted-toast'}}" id="target" show="{{true}}" message="Saved">
+      <view id="toast-slot">Extra information</view>
+    </smart-toast>` +
     `<smart-stepper wx:if="{{kind === 'slotted-stepper'}}" id="target"><view slot="plus">Custom</view></smart-stepper>` +
     `<view wx:if="{{kind === 'relation-updates'}}" id="target">
       <smart-radio-group id="group" value="selected"><smart-radio id="option" name="selected"/></smart-radio-group>
@@ -925,6 +928,21 @@ test.each([
   expect(source).toContain('viewBox="0 0 18 6"');
   expect(source).toContain('d="M5 6 L9 0 L13 6 Z"');
   expect(source).not.toContain('stroke="purple"');
+});
+
+test('Toast preserves projected text while switching between text and icon modes', async () => {
+  const comp = mount('slotted-toast');
+  const content = () => comp.dom.querySelector('.smart-toast--smart-toast__body');
+  const count = () => (content().textContent.match(/Extra information/g) || []).length;
+  const hasTextLimits = () => content().classList.contains('smart-toast--smart-toast__text-content');
+  await simulate.sleep(40);
+  expect(count()).toBe(1);
+  expect(hasTextLimits()).toBe(true);
+
+  comp.setData({ type: 'loading' });
+  await simulate.sleep(15);
+  expect(count()).toBe(1);
+  expect(hasTextLimits()).toBe(false);
 });
 
 test('Duo Toast applies its rewritten class selector rules', async () => {

@@ -8,6 +8,19 @@ module.exports = function ({ change }) {
     s
       .replace('z-index: {{ zIndex }}"', 'z-index: {{ zIndex + 1 }}"')
       .replace(
+        `style="{{ width ? ('width: ' + width + 'px') : '' }}"`,
+        `style="{{ type !== 'text' && type !== 'html' && width ? ('width: ' + width + 'px') : '' }}"`
+      )
+      .replace(
+        /    (<!-- text only -->[\s\S]*?    <slot \/>)/,
+        (_, content) => `    <view
+      class="smart-toast__body {{ type === 'text' || type === 'html' ? 'smart-toast__text-content' : '' }}"
+      style="{{ (type === 'text' || type === 'html') && width ? ('width: ' + width + 'px') : '' }}"
+    >
+      ${content.replace(/\n    /g, '\n      ')}
+    </view>`
+      )
+      .replace(
         "type === 'success' ? success : type === 'fail' ? error : type === 'warn' ? warn : success",
         "type === 'fail' ? 'close' : type === 'warn' ? 'warning' : 'checkmarkcircle'"
       )
@@ -22,5 +35,20 @@ module.exports = function ({ change }) {
       .replace('transform: translateY(30vh) translate(-50%, -50%);', 'transform: translateY(30vh) translateY(-50%);')
       .replace('display: flex;\n    width: auto;', 'display: flex;\n    flex-direction: row;\n    width: auto;')
       .replace('box-sizing: content-box;', 'box-sizing: content-box;\n  pointer-events: auto;')
+      .replace(
+        /    (min-width: var\(--toast-text-min-width,[^\n]*\n    max-width: var\(--toast-text-max-width,[^\n]*\n)/,
+        `    max-width: 100%;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    align-self: stretch;
+  }
+
+  &__text-content {
+$1`
+      )
   );
 };
