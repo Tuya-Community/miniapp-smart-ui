@@ -104,3 +104,61 @@ test('Icon passes image sources through verbatim and leaves unknown names unload
   assert.equal(missing.src, '');
   assert.equal(missing.svg, '');
 });
+
+test('Grid uses the Icon instance for mismatched theme scopes and resumes inline host refresh', async () => {
+  let listener;
+  let hostColor = '#113355';
+  const host = {
+    getThemeInfo: () => ({ '--icon-color': hostColor }),
+    onThemeChange: callback => { listener = callback; },
+    offThemeChange: () => { listener = undefined; },
+  };
+  const { adapt } = adapterRuntime({ globals: { ty: host } });
+  const options = adapt('grid-item', {
+    props: { icon: String, iconColor: String, iconPrefix: String, dot: Boolean,
+      badge: null, info: null, useSlot: Boolean },
+    data: {},
+  });
+  const writes = [];
+  const providers = [];
+  const tile = {
+    ...options.methods,
+    data: { ...options.data, icon: 'check', iconPrefix: 'smart-icon' },
+    getRelationNodes: () => providers,
+    setData(data) { writes.push(data); Object.assign(this.data, data); },
+    parent: {},
+  };
+  options.created.call(tile);
+  await Promise.resolve();
+  assert.equal(tile.data.lynxInlineIconTheme['--icon-color'], '#113355');
+  assert.deepEqual(writes, []);
+
+  const relation = options.relation.relations['../config-provider/index'];
+  providers.push({ data: { themeVars: { iconColor: '#334477' } } });
+  relation.linked.call(tile);
+  await Promise.resolve();
+  assert.deepEqual(writes, []);
+  tile.data.lynxTrackWidth = 359;
+  options.watch.lynxTrackWidth.call(tile);
+  await Promise.resolve();
+  assert.equal(tile.data.lynxInlineIconScope, 'var(--icon-color, var(--app-B4-N1, #323233))');
+  assert.equal(tile.data.lynxInlineIconTint, null);
+
+  tile.data.badge = 8;
+  providers.pop();
+  hostColor = '#558877';
+  listener();
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+
+  tile.data.badge = null;
+  tile.data.icon = 'data:image/svg+xml;utf8,%3Csvg%3E%3C%2Fsvg%3E';
+  options.props.badge.observer.call(tile);
+  await Promise.resolve();
+  assert.equal(tile.data.lynxInlineIconScope, '');
+  assert.equal(tile.data.lynxInlineIconTint.value, '#558877');
+  assert.equal(writes.length, 2);
+
+  options.destroyed.call(tile);
+  assert.equal(listener, undefined);
+});

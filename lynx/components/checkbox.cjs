@@ -1,3 +1,4 @@
+const { inlineCheck } = require('../../build/lynx-inline-icon.cjs');
 const { initialParentFields } = require('../../build/lynx-relation-template.cjs');
 
 function patch({ change }) {
@@ -39,6 +40,7 @@ function patch({ change }) {
       }`
       )
   );
+  inlineCheck(change, 'checkbox');
 }
 
 module.exports = { patch, fields: ['lynxParentProps', 'lynxRelationData'] };

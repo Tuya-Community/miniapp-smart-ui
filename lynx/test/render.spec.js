@@ -14,8 +14,10 @@ const variants = {
   'dropdown-item': '',
   'normal-slider': 'value="{{20}}"',
   notify: '',
-  radio: 'name="test"',
+  radio: 'name="test" value="{{props.value}}"',
   'radio-group': '',
+  'grid-item': 'icon="{{props.icon}}" icon-color="{{props.color}}" icon-prefix="{{props.prefix}}" info="{{props.info}}" badge="{{props.badge}}" dot="{{props.dot}}"',
+  checkbox: 'value="{{props.value}}"',
   transition: 'show="{{true}}"',
 
   dialog: 'show="{{true}}" show-confirm-button="{{true}}"',
@@ -828,4 +830,56 @@ test('initially hidden Toast does not flash an empty container', async () => {
   comp.setData({ show: false });
   await simulate.sleep(360);
   expect(comp.dom.querySelector('.smart-toast')).toBeNull();
+});
+
+test.each([['radio', {name: 'test', value: 'test'}], ['checkbox', {value: true}]])(
+  '%s draws its built-in check inside the existing icon box without an Icon instance',
+  async (kind, props) => {
+    const comp = mount(kind, props);
+    await simulate.sleep(10);
+    expect(comp.dom.querySelector('smart-icon')).toBeNull();
+    const box = comp.querySelector('.smart-lynx-inline-icon-host').dom;
+    expect(box.className).toContain('smart-' + kind + '__icon--checked');
+    const glyph = comp.querySelector('.smart-icon__image');
+    expect(glyph.dom.tagName.toLowerCase()).toBe('svg-render');
+
+    const emit = jest.spyOn(comp.instance, '$emit');
+    glyph.dispatchEvent('tap', {bubbles: true, composed: true});
+    await simulate.sleep(10);
+    const value = kind === 'radio' ? 'test' : false;
+    expect(emit.mock.calls).toEqual([['input', value], ['change', value]]);
+  }
+);
+
+test('GridItem swaps one native glyph for the original Icon on fallback and back', async () => {
+  const parent = simulate.render(holder, { kind: 'grid-item', props: {} });
+  parent.attach(document.createElement('host'));
+  created.push(parent);
+  const cases = [
+    [{ icon: 'Check_Mark' }, true],
+    [{ icon: 'M0 0 L22 22 Z' }, true],
+    [{ icon: 'data:image/svg+xml,%3Csvg%3E%3Cpath%20d%3D%22M0%200%22%2F%3E%3C%2Fsvg%3E' }, true],
+    [{ icon: 'data:image/svg+xml;utf8,%3Csvg%3E%3Cpath%20d%3D%22M0%200%22%2F%3E%3C%2Fsvg%3E' }, true],
+    [{ icon: 'data:image/svg+xml,%ZZ' }, false],
+    [{ icon: '/public/a.svg' }, false],
+    [{ icon: 'data:image/svg+xml;base64,PHN2Zz4=' }, false],
+    [{ icon: 'missing_shape' }, false],
+    [{ icon: 'check', prefix: 'business' }, false],
+    [{ icon: 'check', dot: true }, false],
+    [{ icon: 'check', info: '' }, false],
+    [{ icon: 'check', info: 0 }, false],
+    [{ icon: 'check', badge: 8, info: 9 }, false],
+    [{ icon: 'check', badge: 0, info: null }, true],
+  ];
+  for (const [props, inline] of cases) {
+    parent.setData({props: {prefix:'smart-icon', dot:false, info:null, badge:null, ...props}});
+    await simulate.sleep(10);
+    expect(parent.dom.querySelectorAll('[class*="smart-lynx-inline-icon-host"] svg-render')).toHaveLength(inline ? 1 : 0);
+    expect(parent.dom.querySelectorAll('smart-icon')).toHaveLength(inline ? 0 : 1);
+  }
+  const tile = parent.querySelector('#target');
+  const emit = jest.spyOn(tile.instance, '$emit');
+  tile.querySelector('.smart-icon__image').dispatchEvent('tap', {bubbles: true, composed: true});
+  await simulate.sleep(10);
+  expect(emit.mock.calls).toEqual([['click']]);
 });

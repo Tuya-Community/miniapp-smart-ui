@@ -1,0 +1,14 @@
+var icon = require('../icon/index.wxs');
+var drawing = require('../icon/visual.wxs');
+
+function check(name, color) {
+  return icon.visual(name, color, '', null, null).svg;
+}
+
+function gridSvg(name, prefix, dot, info, color, theme, tint, scope) {
+  if (prefix !== 'smart-icon' || dot || (info !== null && info !== undefined)) return '';
+  if (scope && scope === drawing.colorInput(color, '')) return '';
+  return icon.visual(name, color, '', theme, tint).svg;
+}
+
+module.exports = { rootStyle: icon.rootStyle, check: check, gridSvg: gridSvg };

@@ -1,3 +1,4 @@
+const { inlineGridIcon } = require('../../build/lynx-inline-icon.cjs');
 const { initialParentFields } = require('../../build/lynx-relation-template.cjs');
 
 const fields = [
@@ -57,10 +58,18 @@ function patch({ change }) {
       "data.lynxTrackWidth && data.columnNum ? addUnit(Math.floor(data.lynxTrackWidth / data.columnNum)) : 100 / data.columnNum + '%'"
     )
   );
+  inlineGridIcon(change);
 }
 
 module.exports = {
   patch,
   virtualHost: true,
-  fields: ['lynxTrackWidth', 'lynxParentProps', 'lynxRelationData'],
+  fields: [
+    'lynxTrackWidth',
+    'lynxParentProps',
+    'lynxRelationData',
+    'lynxInlineIconTheme',
+    'lynxInlineIconTint',
+    'lynxInlineIconScope',
+  ],
 };

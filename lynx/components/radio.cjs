@@ -1,3 +1,4 @@
+const { inlineCheck } = require('../../build/lynx-inline-icon.cjs');
 const { initialParentFields } = require('../../build/lynx-relation-template.cjs');
 
 function patch({ change }) {
@@ -41,6 +42,7 @@ function patch({ change }) {
   change('radio/index.wxml', source =>
     initialParentFields(source, ['value', 'parentDisabled', 'direction'])
   );
+  inlineCheck(change, 'radio');
 }
 
 module.exports = { patch, fields: ['lynxParentProps', 'lynxRelationData'] };
