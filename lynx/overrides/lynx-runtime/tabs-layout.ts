@@ -3,7 +3,7 @@ import { extend, Options } from './extend';
 import { setChangedData } from './refresh';
 
 type Rect = WechatMiniprogram.BoundingClientRectCallbackResult;
-type Request = { titles: boolean; line: boolean; viewport: boolean };
+type Request = { titles: boolean; line: boolean; viewport: boolean; nav: boolean };
 type Layout = {
   revision: number;
   queued: boolean;
@@ -17,29 +17,34 @@ type Layout = {
   transition?: ReturnType<typeof setTimeout>;
 };
 
-function measure(owner: any, { titles, line, viewport }: Request) {
-  return new Promise<{ tabs?: Rect[]; lineRect?: Rect; viewportRect?: Rect }>(resolve => {
+function measure(owner: any, { titles, line, viewport, nav }: Request) {
+  return new Promise<{ tabs?: Rect[]; lineRect?: Rect; viewportRect?: Rect; navRect?: Rect }>(resolve => {
     const query = wx.createSelectorQuery().in(owner);
     if (titles) query.selectAll('.smart-tab').boundingClientRect();
     if (line) query.select('.smart-tabs__line').boundingClientRect();
     if (viewport) query.select('.smart-tabs__scroll').boundingClientRect();
+    if (nav) query.select('.smart-tabs__nav').boundingClientRect();
     query.exec((results = []) => {
       let index = 0;
       resolve({
         tabs: titles ? results?.[index++] : undefined,
         lineRect: line ? results?.[index++] : undefined,
-        viewportRect: viewport ? results?.[index] : undefined,
+        viewportRect: viewport ? results?.[index++] : undefined,
+        navRect: nav ? results?.[index] : undefined,
       });
     });
   });
 }
 
 function measureLayout(owner: any, layout: Layout) {
-  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth, swipeThreshold } = owner.data;
+  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth, swipeThreshold, lineWidth } =
+    owner.data;
   if (!owner.data.tabs[currentIndex]) return;
   const revision = layout.revision;
   const fixedTabs = scrollable && ellipsis;
   const line = type === 'line';
+  const titleLine = line && scrollable;
+  const navRelative = titleLine && typeof lineWidth === 'string' && lineWidth.trim().endsWith('%');
   if (!line || !fixedTabs) layout.pendingViewportWidth = undefined;
   const current = () =>
     !layout.detached && !layout.hidden && layout.revision === revision &&
@@ -50,8 +55,9 @@ function measureLayout(owner: any, layout: Layout) {
     const needsWidth = fixedTabs && !appliedViewport && !lynxViewportWidth;
     const result = await measure(owner, {
       titles: !needsWidth,
-      line: line && !needsWidth,
+      line: line && !titleLine,
       viewport: !appliedViewport && scrollable,
+      nav: navRelative && !needsWidth,
     });
     if (!current()) return;
 
@@ -77,7 +83,10 @@ function measureLayout(owner: any, layout: Layout) {
       }
       layout.pendingViewportWidth = undefined;
     }
-    const lineReady = result.lineRect && (result.lineRect.width > 0 || !retry);
+    const navWidth = result.navRect?.width;
+    const lineReady = titleLine
+      ? !navRelative || (navWidth !== undefined && Number.isFinite(navWidth) && navWidth > 0)
+      : result.lineRect && (result.lineRect.width > 0 || !retry);
     const canPlaceIndicator = ready && fixedReady && (!line || lineReady);
     const canScroll = ready && !!viewport?.width;
     const patch: Record<string, unknown> = {};
@@ -85,13 +94,17 @@ function measureLayout(owner: any, layout: Layout) {
     if (ready && fixedReady) {
       const start = preceding!.reduce((sum, tab) => sum + tab.width, 0);
       if (canPlaceIndicator) {
-        const offset = line ? (selected!.width - result.lineRect!.width) / 2 + (ellipsis ? 0 : 8) : 0;
-        Object.assign(patch, {
-          lineOffsetLeft: start + offset,
-          inited: true,
-          cardWidth: selected!.width,
-          cardHeight: selected!.height,
-        });
+        patch.inited = true;
+        if (titleLine) {
+          if (navRelative) patch.lynxNavWidth = navWidth;
+        } else {
+          const offset = line ? (selected!.width - result.lineRect!.width) / 2 + (ellipsis ? 0 : 8) : 0;
+          Object.assign(patch, {
+            lineOffsetLeft: start + offset,
+            cardWidth: selected!.width,
+            cardHeight: selected!.height,
+          });
+        }
       }
       if (scrollable && canScroll) {
         const end = start + selected!.width;

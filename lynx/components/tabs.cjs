@@ -20,7 +20,7 @@ module.exports = function ({ change }) {
               wx:if="{{ type === 'line' && scrollable && index === currentIndex }}"
               class="smart-tabs__line smart-tabs__line--title"
               flatten="{{false}}"
-              style="{{ computed.lineStyle({ color, lineHeight, skipTransition, duration, lineWidth, inited, titleRelative: true }) }}"
+              style="{{ computed.lineStyle({ color, lineHeight, skipTransition, duration, lineWidth, inited, titleRelative: true, navWidth: lynxNavWidth }) }}"
             />
             <view class="smart-tab-content">`
       )
@@ -34,6 +34,18 @@ module.exports = function ({ change }) {
     '-webkit-transform': 'translateX(' + data.lineOffsetLeft + 'px)',`,
         `    transform: data.titleRelative ? null : 'translateX(' + data.lineOffsetLeft + 'px)',
     '-webkit-transform': data.titleRelative ? null : 'translateX(' + data.lineOffsetLeft + 'px)',`
+      )
+      .replace(
+        "function lineStyle(data) {\n  return style({\n    width: utils.addUnit(data.lineWidth),",
+        () => `var percentageWidth = getRegExp('^[+-]?([0-9]+([.][0-9]+)?|[.][0-9]+)([eE][+-]?[0-9]+)?%$');
+
+function lineStyle(data) {
+  var width = data.lineWidth;
+  if (data.titleRelative && typeof width === 'string' && percentageWidth.test(width.trim())) {
+    width = parseFloat(width) / 100 * data.navWidth;
+  }
+  return style({
+    width: utils.addUnit(width),`
       )
       .replace('function tabStyle(data) {', `function tabWidth(viewportWidth, swipeThreshold) {
   return viewportWidth * 0.88 / swipeThreshold;
@@ -131,7 +143,7 @@ function tabStyle(data) {`)
         /          this.onBeforeChange\(index\)\n            .then\(\(\) => this.setCurrentIndex\(index\)\)\n            .catch\(err => \{\}\);/,
         '          this.changeTabWhenApproved(index, false, children);'
       )
-      .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
+      .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,\n    lynxNavWidth: 0,')
       .replace(/^  (getAllRect|getRect|nextTick),\n/gm, '', 3)
       .replace(
         /    requestAnimationFrame\(\(\) => \{\n      this.swiping = true;[\s\S]+?\n    \}\);/,

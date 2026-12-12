@@ -117,7 +117,7 @@ fs.writeFileSync(
       <smart-dropdown-item title="{{props.sibling}}"/>
       <smart-dropdown-item id="sparse-item" options="{{props.options}}" value="{{1}}"/>
     </smart-dropdown-menu>` +
-    `<smart-tabs wx:if="{{kind === 'first-tabs-link'}}" id="target" active="{{props.active}}">
+    `<smart-tabs wx:if="{{kind === 'first-tabs-link'}}" id="target" active="{{props.active}}" line-width="{{props.lineWidth || 16}}">
       <smart-tab wx:for="{{props.names}}" wx:key="*this" id="{{item}}" name="{{item}}" title="{{item}}"><text>{{item}}</text></smart-tab>
     </smart-tabs>` +
     `<smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid'}}" id="target" theme-vars="{{props.vars}}">
@@ -1675,6 +1675,78 @@ test.each([false, true])('the first Tabs batch keeps its pane before the microta
   expect(tabs.instance.children.map(child => [
     child.data.title, !!child.data.active, !!child.data.shouldShow,
   ])).toEqual([['A', false, false], ['B', true, true], ['C', false, false]]);
+});
+
+test('the visible scrollable Tabs line uses the navigation width across selection and resize', async () => {
+  let viewport = 345;
+  let nav = 364.32;
+  let title = 60.72;
+  const measured = [];
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    const selectors = [];
+    const chain = {
+      in: () => chain,
+      select: selector => { selectors.push(selector); return chain; },
+      selectAll: selector => { selectors.push(selector); return chain; },
+      boundingClientRect: () => chain,
+      exec: callback => {
+        const rects = {
+          '.smart-tabs__scroll': { width: viewport },
+          '.smart-tabs__nav': { width: nav },
+          '.smart-tab': Array.from({ length: 6 }, () => ({ width: title, height: 32 })),
+          '.smart-tabs__line': { width: 12.14 },
+        };
+        measured.push(...selectors);
+        callback(selectors.map(selector => rects[selector]));
+      },
+    };
+    return chain;
+  });
+
+  try {
+    const tabs = mount('first-tabs-link', { active: 'B', names: ['A', 'B', 'C', 'D', 'E', 'F'], lineWidth: '20%' });
+    const expectIndicator = (label, width) => {
+      const lines = tabs.querySelectorAll('.smart-tabs__line');
+      expect(lines).toHaveLength(1);
+      const { dom } = lines[0];
+      const style = getComputedStyle(dom);
+      expect(dom.parentElement.textContent.trim()).toBe(label);
+      expect(style.opacity).toBe('1');
+      expect(style.width).toMatch(/px$/);
+      expect(parseFloat(style.width)).toBeCloseTo(width, 3);
+      expect(style.left).toBe('50%');
+      expect(style.transform).toBe('translateX(-50%)');
+    };
+    await simulate.sleep(60);
+    expectIndicator('B', 72.864);
+
+    tabs.querySelectorAll('.smart-tab')[4].dispatchEvent('tap');
+    await simulate.sleep(60);
+    expectIndicator('E', 72.864);
+
+    viewport = 420;
+    nav = 443.52;
+    title = 73.92;
+    tabs.instance.resize();
+    await simulate.sleep(60);
+    expectIndicator('E', 88.704);
+    expect(measured).toContain('.smart-tabs__nav');
+
+    const parent = created.at(-1);
+    parent.setData({ 'props.lineWidth': '25%' });
+    await simulate.sleep(60);
+    expectIndicator('E', 110.88);
+
+    expect(measured).not.toContain('.smart-tabs__line');
+    measured.length = 0;
+    parent.setData({ 'props.lineWidth': 16 });
+    await simulate.sleep(60);
+    expectIndicator('E', 16);
+    expect(measured).not.toContain('.smart-tabs__nav');
+    expect(measured).not.toContain('.smart-tabs__line');
+  } finally {
+    query.mockRestore();
+  }
 });
 
 test.each([

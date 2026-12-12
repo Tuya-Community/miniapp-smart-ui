@@ -285,14 +285,13 @@ test('fixed Tabs measure the viewport once and reuse the results for the line an
   assert.deepEqual(queries[0].selectors, ['.smart-tabs__scroll']);
   queries.shift().done([{ width: 240 }]);
   await Promise.resolve();
-  assert.deepEqual(queries[0].selectors, ['.smart-tab', '.smart-tabs__line']);
-  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }]);
+  assert.deepEqual(queries[0].selectors, ['.smart-tab']);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }]]);
   await Promise.resolve();
-  assert.equal(owner.data.lineOffsetLeft, 112);
+  assert.equal(owner.data.inited, true);
   assert.equal(owner.data.scrollLeft, 0);
   assert.equal(writes[0].lynxViewportWidth, 240);
-  assert.equal(writes[1].lineOffsetLeft, 112);
-  assert.equal(writes[1].scrollLeft, 0);
+  assert.deepEqual(writes[1], { inited: true, scrollLeft: 0 });
   assert.equal(queries.length, 0);
 });
 
@@ -305,9 +304,9 @@ test('fixed Tabs accepts native rounding without an extra layout pass', async ()
   queries.shift().done([{ width: 345 }]);
   await Promise.resolve();
   const tabs = [60.67, 60.67, 60.67, 61, 60.67, 60.67].map(width => ({ width, height: 32 }));
-  queries.shift().done([tabs, { width: 16 }]);
+  queries.shift().done([tabs]);
   await Promise.resolve();
-  assert.equal(owner.data.lineOffsetLeft, 22.335);
+  assert.equal(owner.data.inited, true);
   assert.equal(frames.length, 0);
   assert.equal(queries.length, 0);
 });
@@ -320,20 +319,18 @@ test('fixed Tabs waits once for the new width before positioning the line and sc
   frames.shift()();
   queries.shift().done([{ width: 345 }]);
   await Promise.resolve();
-  const line = { width: 16 };
   const bars = [36.33, 38, 38.33, 38.67, 38.33, 38.33].map(width => ({ width, height: 47 }));
-  queries.shift().done([bars, line]);
+  queries.shift().done([bars]);
   await Promise.resolve();
   assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
   assert.equal(frames.length, 1);
 
   frames.shift()();
-  assert.deepEqual(queries[0].selectors, ['.smart-tab', '.smart-tabs__line']);
+  assert.deepEqual(queries[0].selectors, ['.smart-tab']);
   const stable = [60.67, 60.67, 60.67, 61, 60.67, 60.67].map(width => ({ width, height: 32 }));
-  queries.shift().done([stable, line]);
+  queries.shift().done([stable]);
   await Promise.resolve();
-  assert.equal(writes.filter(patch => 'lineOffsetLeft' in patch).length, 1);
-  assert.ok(Math.abs(owner.data.lineOffsetLeft - 83.005) < 0.001);
+  assert.equal(owner.data.inited, true);
   assert.ok(Math.abs(owner.data.scrollLeft + 81.495) < 0.001);
   assert.equal(frames.length, 0);
 });
@@ -348,22 +345,21 @@ test('the new fixed width remains pending across a selection change and custom s
   await Promise.resolve();
   owner.data.currentIndex = 1;
   owner.requestTabsLayout(true);
-  const line = { width: 16 };
   const custom = [45, 80, 40, 65, 62, 45].map(width => ({ width, height: 32 }));
-  queries.shift().done([custom, line]);
+  queries.shift().done([custom]);
   await Promise.resolve();
   assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
 
   frames.shift()();
-  queries.shift().done([custom, line, { width: 345 }]);
+  queries.shift().done([custom, { width: 345 }]);
   await Promise.resolve();
   assert.deepEqual(writes, [{ lynxViewportWidth: 345 }]);
   assert.equal(frames.length, 1);
 
   frames.shift()();
-  queries.shift().done([custom, line]);
+  queries.shift().done([custom]);
   await Promise.resolve();
-  assert.equal(owner.data.lineOffsetLeft, 77);
+  assert.equal(owner.data.inited, true);
   assert.equal(owner.data.scrollLeft, -87.5);
   assert.equal(frames.length, 0);
   assert.equal(queries.length, 0);
@@ -375,12 +371,12 @@ test('a stale or detached layout cannot overwrite newer Tabs geometry', async ()
   frames.shift()();
   owner.data.currentIndex = 0;
   owner.requestTabsLayout(true);
-  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 240 }]);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 240 }]);
   await Promise.resolve();
   assert.equal(writes.length, 0);
   frames.shift()();
   destroy.call(owner);
-  queries.shift().done([[{ width: 80, height: 30 }, { width: 80 }], { width: 16 }, { width: 240 }]);
+  queries.shift().done([[{ width: 80, height: 30 }, { width: 80 }], { width: 240 }]);
   await Promise.resolve();
   assert.equal(writes.length, 0);
 });
@@ -395,57 +391,66 @@ test('geometry changes only reclaim scroll when the active tab would leave the v
     const { selectors, done } = queries.shift();
     done(selectors.map(selector => {
       if (selector === '.smart-tab') return [firstWidth, 80, 80, 80, 80].map(width => ({ width, height: 30 }));
-      return { width: selector === '.smart-tabs__line' ? 16 : 240 };
+      return { width: 240 };
     }));
     await Promise.resolve();
   }
   await measure(80, true);
   assert.equal(owner.data.scrollLeft, 80);
   await measure(320);
-  assert.equal(owner.data.lineOffsetLeft, 440);
   assert.equal(owner.data.scrollLeft, 320);
   owner.recordTabsScroll(5);
   await measure(320);
   assert.equal(owner.data.scrollLeft, 320);
 });
 
-test('missing line geometry does not prevent valid scrolling', async () => {
-  const { owner, frames, queries } = layoutFixture({
+test('a late navigation width delays only a percentage indicator', async () => {
+  const { owner, writes, frames, queries } = layoutFixture({
     tabs: [{}, {}, {}, {}, {}], currentIndex: 4, ellipsis: false,
-    lineOffsetLeft: 200, scrollLeft: 80,
+    lineWidth: '20%', lynxNavWidth: 0, inited: false, scrollLeft: 80,
   });
   owner.requestTabsLayout(true);
   frames.shift()();
-  queries.shift().done([Array(5).fill({ width: 80, height: 30 }), null, { width: 240 }]);
+  assert.deepEqual(queries[0].selectors, ['.smart-tab', '.smart-tabs__scroll', '.smart-tabs__nav']);
+  const titles = Array(5).fill({ width: 80, height: 30 });
+  queries.shift().done([titles, { width: 240 }, { width: 0 }]);
   await Promise.resolve();
   assert.equal(owner.data.scrollLeft, 240);
-  assert.equal(owner.data.lineOffsetLeft, 200);
+  assert.equal(owner.data.inited, false);
+  assert.equal(frames.length, 1);
+
+  frames.shift()();
+  queries.shift().done([titles, { width: 240 }, { width: 440 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.inited, true);
+  assert.equal(owner.data.lynxNavWidth, 440);
+  assert.equal(writes.some(patch => 'lineOffsetLeft' in patch || 'cardWidth' in patch || 'cardHeight' in patch), false);
+  assert.equal(frames.length, 0);
 });
 
-test('a zero-width line gets another measurement after scrollable Tabs lay out', async () => {
-  const { owner, frames, queries } = layoutFixture({ ellipsis: false, scrollLeft: 0, inited: false });
+test('a zero-width line gets another measurement after non-scrollable Tabs lay out', async () => {
+  const { owner, frames, queries } = layoutFixture({ scrollable: false, inited: false });
   const titles = [{ width: 80 }, { width: 80, height: 30 }];
   owner.requestTabsLayout(true);
   frames.shift()();
-  queries.shift().done([titles, { width: 0 }, { width: 240 }]);
+  queries.shift().done([titles, { width: 0 }]);
   await Promise.resolve();
   assert.equal(owner.data.inited, false);
   assert.equal(frames.length, 1);
   frames.shift()();
-  queries.shift().done([titles, { width: 16 }, { width: 240 }]);
+  queries.shift().done([titles, { width: 16 }]);
   await Promise.resolve();
   assert.equal(owner.data.inited, true);
-  assert.equal(owner.data.lineOffsetLeft, 120);
+  assert.equal(owner.data.lineOffsetLeft, 112);
   assert.equal(frames.length, 0);
 });
 
-test('missing scroll viewport does not prevent valid non-fixed line geometry', async () => {
+test('a fixed-size title indicator can appear while the scroll viewport is missing', async () => {
   const { owner, frames, queries } = layoutFixture({ ellipsis: false });
   owner.requestTabsLayout(true);
   frames.shift()();
-  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 0 }]);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 0 }]);
   await Promise.resolve();
-  assert.equal(owner.data.lineOffsetLeft, 120);
   assert.equal(owner.data.inited, true);
 });
 
@@ -453,7 +458,7 @@ test('a newer layout request does not discard animation after the first valid sc
   const { owner, frames, queries } = layoutFixture({ ellipsis: false });
   owner.requestTabsLayout(true);
   frames.shift()();
-  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 120 }]);
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 120 }]);
   await Promise.resolve();
   owner.requestTabsLayout();
   await Promise.resolve();
@@ -524,7 +529,7 @@ test('baseline layout reports the current width with the known repeated scroll t
     const { selectors, done } = queries.shift();
     done(selectors.map(selector => {
       if (selector === '.smart-tab') return widths.map(width => ({ width, height: 30 }));
-      return { width: selector === '.smart-tabs__line' ? 16 : 240 };
+      return { width: 240 };
     }));
     await Promise.resolve();
   }
@@ -533,7 +538,7 @@ test('baseline layout reports the current width with the known repeated scroll t
   owner.recordTabsScroll(0);
   writes.length = 0;
   await measure([40, 80, 160, 80, 80]);
-  assert.equal(owner.data.cardWidth, 160);
+  assert.equal(writes.length, 0);
   assert.equal(owner.data.scrollLeft, 80);
   assert.equal(writes.some(patch => Object.hasOwn(patch, 'scrollLeft')), false);
 });
@@ -548,7 +553,7 @@ test('resizing a fixed Tabs viewport remeasures both title geometry and scroll',
       const { selectors, done } = queries.shift();
       done(selectors.map(selector => selector === '.smart-tab'
         ? Array.from({ length: 5 }, () => ({ width: tabWidth, height: 30 }))
-        : { width: selector === '.smart-tabs__line' ? 16 : width }));
+        : { width }));
       await Promise.resolve();
     }
   }
@@ -560,7 +565,6 @@ test('resizing a fixed Tabs viewport remeasures both title geometry and scroll',
   frames.shift()();
   await feed(480, 211.2);
   assert.equal(owner.data.lynxViewportWidth, 480);
-  assert.ok(Math.abs(owner.data.cardWidth - 211.2) < 0.001);
   assert.ok(Math.abs(owner.data.scrollLeft - 288) < 0.001);
 });
 
