@@ -18,8 +18,15 @@ module.exports = function ({ change }) {
         'class="smart-bottom-sheet__content"\n      >',
         'class="smart-bottom-sheet__content" style="height:{{currentHeight || windowHeight / 2}}px;"\n      >'
       )
-      .replace('<scroll-view wx:else', '<scroll-view scroll-y="{{true}}" wx:else')
+      .replace(
+        '<scroll-view wx:else class="smart-bottom-sheet__content">',
+        '<scroll-view scroll-y="{{true}}" wx:else class="smart-bottom-sheet__content smart-bottom-sheet__scroll">'
+      )
   );
+  change('bottom-sheet/index.less', source => source + `
+.smart-bottom-sheet__header { flex-shrink: 0; }
+.smart-bottom-sheet__scroll { flex-shrink: 1; min-height: 0; }
+`);
   change(
     'bottom-sheet/index.wxs',
     s => s.replace(
