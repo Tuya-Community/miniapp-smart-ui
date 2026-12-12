@@ -29,6 +29,7 @@ const variants = {
   tag: 'plain="{{true}}" mark="{{true}}"',
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" icon="{{props.icon}}" is-link="{{props.isLink}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
+  rate: 'value="{{props.value}}" icon="{{props.icon}}" void-icon="{{props.voidIcon}}" count="{{props.count}}" allow-half="{{props.allowHalf}}" disabled="{{props.disabled}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
@@ -90,8 +91,8 @@ fs.writeFileSync(
       <smart-tab wx:for="{{props.names}}" wx:key="*this" id="{{item}}" name="{{item}}" title="{{item}}"><text>{{item}}</text></smart-tab>
     </smart-tabs>` +
     `<smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid'}}" id="target" theme-vars="{{props.vars}}">
-      <smart-icon wx:if="{{kind === 'scoped-icon'}}" name="Check" color="{{props.color}}"/>
-      <smart-grid wx:else><smart-grid-item icon="check" icon-color="{{props.color}}"/></smart-grid>
+      <smart-icon wx:if="{{kind === 'scoped-icon'}}" name="{{props.name || 'Check'}}" color="{{props.color}}"/>
+      <smart-grid wx:else><smart-grid-item icon="{{props.icon}}" icon-color="{{props.color}}" dot="{{props.dot}}"/></smart-grid>
     </smart-config-provider>` +
     `<view wx:if="{{kind === 'columns'}}" id="target">
       <smart-row><smart-col span="12">A</smart-col><smart-col span="12">B</smart-col></smart-row>
@@ -100,11 +101,22 @@ fs.writeFileSync(
 );
 const fills = [];
 const svgEvents = [];
+const svgSourceEvents = [];
+function svgDelivery(instance, source) {
+  svgSourceEvents.push({ instance, source });
+}
+function paintSequence(events) {
+  return events.map(({ source }) => {
+    if (!source || source === 'attached' || source === 'detached') return source;
+    return [source.match(/\bd="([^"]+)"/)?.[1], source.match(/\bfill="([^"]+)"/)?.[1]];
+  });
+}
 const svgStub = simulate.load({
   properties: {
     source: {
       type: String,
       observer(source) {
+        svgDelivery(this, source);
         const fill = source && source.match(/\bfill="([^"]+)"/);
         if (fill) {
           fills.push(fill[1]);
@@ -114,8 +126,8 @@ const svgStub = simulate.load({
     },
   },
   lifetimes: {
-    attached() { svgEvents.push('attached'); },
-    detached() { svgEvents.push('detached'); },
+    attached() { svgEvents.push('attached'); svgDelivery(this, 'attached'); },
+    detached() { svgEvents.push('detached'); svgDelivery(this, 'detached'); },
   },
   template: '<view />',
 });
@@ -989,7 +1001,7 @@ test('changing an attached Icon variable sends only the new paints to its SVG', 
 
 test.each(['scoped-icon', 'scoped-grid'])('a %s first receives the local palette color', async kind => {
   fills.length = 0;
-  mount(kind, { vars: { brand: '#123456' }, color: 'var(--brand, #abadab)' });
+  mount(kind, { icon: 'Check', vars: { brand: '#123456' }, color: 'var(--brand, #abadab)' });
   await simulate.sleep(5);
   expect(fills).toEqual(['#123456']);
 });
@@ -997,6 +1009,7 @@ test.each(['scoped-icon', 'scoped-grid'])('a %s first receives the local palette
 test.each(['scoped-icon', 'scoped-grid'])('an explicit default-shaped %s color still waits for its scope', async kind => {
   fills.length = 0;
   mount(kind, {
+    icon: 'Check',
     vars: { iconColor: '#552233' },
     color: 'var(--icon-color, var(--app-B4-N1, #323233))',
   });
@@ -1005,7 +1018,7 @@ test.each(['scoped-icon', 'scoped-grid'])('an explicit default-shaped %s color s
 });
 
 test.each(['scoped-icon', 'scoped-grid'])('a %s stays mounted while switching variables or returning to a previously used expression', async kind => {
-  mount(kind, { vars: { brand: '#123456', second: '#334466' }, color: 'var(--brand, #abadab)' });
+  mount(kind, { icon: 'Check', vars: { brand: '#123456', second: '#334466' }, color: 'var(--brand, #abadab)' });
   await simulate.sleep(5);
   svgEvents.length = 0;
   const parent = created.at(-1);
@@ -1077,4 +1090,94 @@ test.each([false, true])('the first Tabs batch keeps its pane before the microta
   expect(tabs.instance.children.map(child => [
     child.data.title, !!child.data.active, !!child.data.shouldShow,
   ])).toEqual([['A', false, false], ['B', true, true], ['C', false, false]]);
+});
+
+const checkPath = 'M0 0 L13 13 Z';
+const plusPath = 'M0 0 L24 24 Z';
+
+test.skip.each([
+  ['icon', 'name'],
+  ['grid-item', 'icon'],
+])('%s sends one complete SVG when the shape and expression change together', async (kind, name) => {
+  mount(kind, { [name]: checkPath, color: 'var(--app-M1)', prefix: 'smart-icon' });
+  await simulate.sleep(5);
+  const offset = svgSourceEvents.length;
+  const instance = svgSourceEvents.at(-1).instance;
+  created.at(-1).setData({ ['props.' + name]: plusPath, 'props.color': 'var(--app-M4)' });
+  await simulate.sleep(5);
+  const updates = svgSourceEvents.slice(offset);
+  expect(paintSequence(updates)).toEqual([[plusPath, '#1989FA']]);
+  expect(updates[0].instance).toBe(instance);
+});
+
+test.skip.each([
+  ['icon', 'name'],
+  ['grid-item', 'icon'],
+])('%s retains SVG content and identity as a literal tint becomes a variable', async (kind, name) => {
+  mount(kind, { [name]: checkPath, color: '#223344', prefix: 'smart-icon' });
+  await simulate.sleep(5);
+  const offset = svgSourceEvents.length;
+  const instance = svgSourceEvents.at(-1).instance;
+  const parent = created.at(-1);
+  parent.setData({ 'props.color': 'var(--app-M4)' });
+  await simulate.sleep(5);
+  parent.setData({ 'props.color': '#223344' });
+  await simulate.sleep(5);
+  const updates = svgSourceEvents.slice(offset);
+  expect(paintSequence(updates)).toEqual([[checkPath, '#1989FA'], [checkPath, '#223344']]);
+  expect(updates.every(update => update.instance === instance)).toBe(true);
+});
+
+test.skip('Rate publishes the selected shapes and tints directly on first mount and rating changes', async () => {
+  const props = { value: 2, count: 5, icon: plusPath, voidIcon: checkPath };
+  const start = svgSourceEvents.length;
+  mount('rate', props);
+  await simulate.sleep(5);
+  const initial = svgSourceEvents.slice(start);
+  const stars = initial.filter(event => event.source === 'attached').map(event => event.instance);
+  expect(stars).toHaveLength(5);
+  expect(stars.map(star => paintSequence(initial.filter(event => event.instance === star)))).toEqual([
+    [[plusPath, '#1989FA'], 'attached'],
+    [[plusPath, '#1989FA'], 'attached'],
+    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
+    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
+    [[checkPath, 'rgba(0, 0, 0, 0.1)'], 'attached'],
+  ]);
+  const offset = svgSourceEvents.length;
+  const parent = created.at(-1);
+  parent.setData({ 'props.value': 3 });
+  await simulate.sleep(5);
+  parent.setData({ 'props.value': 2 });
+  await simulate.sleep(5);
+  const updates = svgSourceEvents.slice(offset);
+  expect(paintSequence(updates)).toEqual([[plusPath, '#1989FA'], [checkPath, 'rgba(0, 0, 0, 0.1)']]);
+  expect(updates.every(event => event.instance === stars[2])).toBe(true);
+});
+
+test.skip.each([
+  ['clearing the icon', { icon: '' }],
+  ['a dot badge', { dot: true }],
+  ['a bitmap', { icon: '/photo.png' }],
+])('GridItem restores the current local tint after %s', async (_, exit) => {
+  const props = { icon: checkPath, color: 'var(--brand, #ababab)', vars: { brand: '#123456' } };
+  const tile = mount('scoped-grid', props);
+  await simulate.sleep(5);
+  const parent = created.at(-1);
+  parent.setData({ props: { ...props, ...exit } });
+  await simulate.sleep(5);
+  parent.setData({ 'props.vars': { brand: '#dddddd' } });
+  await simulate.sleep(5);
+  const offset = svgSourceEvents.length;
+  parent.setData({ props: { ...props, vars: { brand: '#dddddd' } } });
+  await simulate.sleep(5);
+  expect(paintSequence(svgSourceEvents.slice(offset).filter(event => event.source !== 'detached')))
+    .toEqual([[checkPath, '#dddddd'], 'attached']);
+  expect(tile.dom.querySelectorAll('svg-render')).toHaveLength(1);
+});
+
+test.skip.each(['scoped-icon', 'scoped-grid'])('%s first receives a complete scoped drawing', async kind => {
+  const offset = svgSourceEvents.length;
+  mount(kind, { name: checkPath, icon: checkPath, vars: { brand: '#123456' }, color: 'var(--brand, #abadab)' });
+  await simulate.sleep(5);
+  expect(paintSequence(svgSourceEvents.slice(offset))).toEqual([[checkPath, '#123456'], 'attached']);
 });
