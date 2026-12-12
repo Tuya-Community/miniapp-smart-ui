@@ -349,6 +349,23 @@ test('missing line geometry does not prevent valid scrolling', async () => {
   assert.equal(owner.data.lineOffsetLeft, 200);
 });
 
+test('a zero-width line gets another measurement after scrollable Tabs lay out', async () => {
+  const { owner, frames, queries } = layoutFixture({ ellipsis: false, scrollLeft: 0, inited: false });
+  const titles = [{ width: 80 }, { width: 80, height: 30 }];
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([titles, { width: 0 }, { width: 240 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.inited, false);
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  queries.shift().done([titles, { width: 16 }, { width: 240 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.inited, true);
+  assert.equal(owner.data.lineOffsetLeft, 120);
+  assert.equal(frames.length, 0);
+});
+
 test('missing scroll viewport does not prevent valid non-fixed line geometry', async () => {
   const { owner, frames, queries } = layoutFixture({ ellipsis: false });
   owner.requestTabsLayout(true);

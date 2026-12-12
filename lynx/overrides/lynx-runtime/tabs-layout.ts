@@ -63,7 +63,8 @@ function measureLayout(owner: any, layout: Layout) {
     const preceding = result.tabs?.slice(0, currentIndex);
     const ready = !!selected?.width && !!preceding?.every(tab => tab?.width > 0);
     const fixedReady = !fixedTabs || !!viewport?.width;
-    const canPlaceIndicator = ready && fixedReady && (!line || !!result.lineRect);
+    const lineReady = result.lineRect && (result.lineRect.width > 0 || !retry);
+    const canPlaceIndicator = ready && fixedReady && (!line || lineReady);
     const canScroll = ready && !!viewport?.width;
     const patch: Record<string, unknown> = {};
 
