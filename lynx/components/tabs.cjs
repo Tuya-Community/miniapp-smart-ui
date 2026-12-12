@@ -30,6 +30,69 @@ function tabStyle(data) {`)
   );
   change('tabs/index.ts', source =>
     source
+      .replace('    this.updateTabs();', '    this.requestTabsSync();')
+      .replace('        if (name !== this.getCurrentName()) {', `        if (this.flushTabsSync({ name })) return;
+        if (name !== this.getCurrentName()) {`)
+      .replace(
+        /    updateTabs\(\) \{[\s\S]*?\n    \},/,
+        `    updateTabs(this: TrivialInstance, children = this.children, selection?: { name: unknown }) {
+      this.cancelTabsSync();
+      const { data } = this;
+      this.setData({
+        tabs: children.map((child: TrivialInstance) => child.data),
+        scrollable: children.length > data.swipeThreshold || !data.ellipsis,
+      });
+
+      const name = selection ? selection.name : data.active || this.getCurrentName(children);
+      this.setCurrentIndexByName(name, children);
+    },`
+      )
+      .replace(
+        /    onTap\(event: WechatMiniprogram\.TouchEvent\) \{[\s\S]*?\n    \},/,
+        `    onTap(event: WechatMiniprogram.TouchEvent) {
+      const { index } = event.currentTarget.dataset;
+      const children = this.flushTabsSync() || this.children;
+      const child = children[index];
+      if (!child) return;
+
+      if (child.data.disabled) {
+        this.trigger('disabled', child);
+        return;
+      }
+
+      this.changeTabWhenApproved(index, true, children);
+    },
+
+    setApprovedTab(index, tapped, children) {
+      if (tapped) tyApi.selectionVibrate();
+      this.setCurrentIndex(index, children);
+      if (tapped) nextTick(() => this.trigger('click'));
+    },`
+      )
+      .replace(
+        /    setCurrentIndexByName\(name\) \{[\s\S]*?\n    \},/,
+        `    setCurrentIndexByName(this: TrivialInstance, name, children = this.children) {
+      const index = children.findIndex(
+        (child: TrivialInstance, index: number) => child.getComputedName(index) === name
+      );
+      if (index >= 0) this.setCurrentIndex(index, children);
+    },`
+      )
+      .replace(
+        '    setCurrentIndex(currentIndex) {\n      const { data, children = [] } = this;',
+        '    setCurrentIndex(this: TrivialInstance, currentIndex, children = this.children) {\n      const { data } = this;'
+      )
+      .replace(
+        '    getCurrentName() {\n      const activeTab = this.children[this.data.currentIndex];',
+        '    getCurrentName(this: TrivialInstance, children = this.children) {\n      const activeTab = children[this.data.currentIndex];'
+      )
+      .replace('return activeTab.getComputedName();', 'return activeTab.getComputedName(this.data.currentIndex);')
+      .replace('        const index = this.getAvaiableTab(deltaX);', `        const children = this.flushTabsSync() || this.children;
+        const index = this.getAvaiableTab(deltaX);`)
+      .replace(
+        /          this.onBeforeChange\(index\)\n            .then\(\(\) => this.setCurrentIndex\(index\)\)\n            .catch\(err => \{\}\);/,
+        '          this.changeTabWhenApproved(index, false, children);'
+      )
       .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
       .replace('    resize() {', `    resize() {
       this.measureLynxTabs();
