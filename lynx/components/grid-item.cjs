@@ -44,6 +44,11 @@ function patch({ change }) {
   change('grid-item/index.wxml', source =>
     initialParentFields(
       source
+        .replace("border ? 'smart-hairline--surround' : ''", "border ? 'smart-grid-item__content--bordered' : ''")
+        .replace(
+          '    </block>\n  </view>',
+          '    </block>\n    <view wx:if="{{ border }}" class="smart-grid-item__border" aria-hidden="true" />\n  </view>'
+        )
         .replace(
           'size="{{ iconSize }}"',
           'size="{{ iconSize || \'var(--grid-item-icon-size,26px)\' }}"'
@@ -57,7 +62,22 @@ function patch({ change }) {
       "'100%'"
     )
   );
-  change('grid-item/index.less', source => source + `
+  change('grid-item/index.less', source =>
+    source
+      .replace("@import '../common/style/var.less';", "@import '../common/style/mixins/hairline.less';")
+      .replace(
+        /^ {4}&::after \{/m,
+        `    &--bordered {
+      position: relative;
+    }
+
+    > .smart-grid-item__border {
+      .hairline();`
+      )
+      .replace(
+        '    &--surround {\n      &::after {',
+        '    &--surround {\n      > .smart-grid-item__border {'
+      ) + `
 :host {
   width: var(--smart-grid-track-width);
   flex-basis: var(--smart-grid-track-width);
@@ -66,7 +86,8 @@ function patch({ change }) {
   min-width: 0;
   box-sizing: border-box;
 }
-`);
+`
+  );
   inlineGridIcon(change);
 }
 

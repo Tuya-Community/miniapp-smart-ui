@@ -199,6 +199,23 @@ test.each([
   expect(sides).toEqual(expected);
 });
 
+test('GridItem draws a separator only while its Grid requests a border', async () => {
+  mount('relation-updates');
+  const holder = created[created.length - 1];
+  const grid = holder.querySelector('#grid');
+  const item = holder.querySelector('#item');
+  const separators = () => item.querySelector('.smart-grid-item__content')
+    .dom.querySelectorAll('[class~="smart-grid-item--smart-grid-item__border"], [class~="smart-grid-item--smart-lynx-after"]').length;
+  await simulate.sleep(0);
+  expect(separators()).toBe(1);
+  grid.setData({ border: false });
+  await simulate.sleep(0);
+  expect(separators()).toBe(0);
+  grid.setData({ border: true, gutter: 8 });
+  await simulate.sleep(0);
+  expect(separators()).toBe(1);
+});
+
 test('Lynx Sidebar passes the complete count to the badge text', async () => {
   const item = mount('sidebar-item', { badge: '99+' });
   await simulate.sleep(0);
