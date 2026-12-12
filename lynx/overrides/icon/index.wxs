@@ -7,15 +7,8 @@ function rootStyle(data) {
   var size = data.size === null || data.size === undefined || data.size === '' ? '1em' : addUnit(data.size);
   return 'width:' + size + ';height:' + size + ';' + (data.customStyle || '');
 }
-function visual(name, color, style, theme, tint, atomic) {
-  name = name || '';
-  var explicit = drawing.colorInput(color, style, '');
-  var input = explicit || drawing.colorInput('', '');
-  var variable = atomic && input.indexOf('var(') === 0;
-  var paint = variable && tint ? tint.value
-    : variable && explicit ? null
-    : drawing.resolveColor(input, theme);
-  return drawable(name, paint);
+function visual(name, color, style, theme) {
+  return drawable(name || '', drawing.resolveColor(drawing.colorInput(color, style), theme));
 }
 function drawable(name, paint) {
   var preset = named.test(name)

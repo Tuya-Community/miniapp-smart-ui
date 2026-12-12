@@ -28,7 +28,7 @@ export function resolveDrawing(
   return { name: glyph.name, color: resolveColor(expression, vars), expression, explicit: !!supplied };
 }
 
-type Frame = Record<string, string | boolean | number | null | undefined> | null;
+type Frame = Record<string, unknown> | null;
 
 type Drawing = {
   method: string;

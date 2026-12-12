@@ -1,22 +1,33 @@
 import { Options } from './extend';
-import { applyIconTint } from './icon-tint';
-import { iconColorInput } from './icon-visual';
+import { applyDrawing, resolveDrawing, selectIcon } from './icon-drawing';
 
 export const themeMethod = 'refreshLynxGridIcon';
 
 export function applyGridIcon(options: Options) {
-  applyIconTint(options, {
+  applyDrawing(options, {
     method: themeMethod,
-    themeField: 'lynxInlineIconTheme',
-    tintField: 'lynxInlineIconTint',
+    field: 'lynxGridIconFrame',
     props: ['icon', 'iconColor', 'iconPrefix', 'dot', 'badge', 'info', 'useSlot'],
-    input: ({ icon, iconColor, iconPrefix, dot, badge, info, useSlot }) => {
-      if (!icon || useSlot || iconPrefix !== 'smart-icon' || dot || (badge || info) != null) return;
-      if (icon.includes('/')) {
-        const header = icon.split(',', 1)[0];
-        if (!header.startsWith('data:image/svg+xml') || header.includes(';base64')) return;
+    draw(owner, initial) {
+      const { icon, iconColor, iconPrefix, dot, badge, info, useSlot } = owner.data;
+      if (useSlot) return { mode: 'content' };
+      if (!icon) return { mode: 'slot' };
+      const indicator = badge || info;
+      if (iconPrefix === 'smart-icon' && !dot && indicator == null) {
+        const glyph = selectIcon(icon);
+        if (glyph.kind === 'svg') {
+          const paint = resolveDrawing(owner, glyph, iconColor, '', initial);
+          return paint ? { mode: 'draw', ...paint } : undefined;
+        }
       }
-      return iconColorInput(iconColor, '', '');
+      return {
+        mode: 'delegate',
+        name: icon,
+        color: iconColor,
+        prefix: iconPrefix,
+        dot,
+        info: indicator ?? null,
+      };
     },
   });
 }

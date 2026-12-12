@@ -76,42 +76,26 @@ function removeRegistration(change, name) {
 
 function inlineGridIcon(change) {
   change('grid-item/index.wxml', source => {
-    let fallback;
-    const inlined = source.replace(/<smart-icon\s[^>]+\/>/, tag => {
-      const icon = attributes(tag, [
-        'wx:if',
-        'name',
-        'color',
-        'class-prefix',
-        'dot',
-        'info',
-        'size',
-      ]);
-      const props = Object.fromEntries(Object.entries(icon).filter(([key]) => key !== 'wx:if'));
-      const args = Object.fromEntries(
-        Object.entries(props).map(([key, value]) => [
-          key === 'class-prefix' ? 'prefix' : key,
-          expression(value),
-        ])
-      );
-      fallback =
-        '<smart-icon wx:else="" ' +
-        Object.keys(props)
-          .map(key => `${key}="{{${key === 'class-prefix' ? 'prefix' : key}}}"`)
-          .join(' ') +
-        '/>';
-      return `<template wx:if="${icon['wx:if']}" is="gridItemIcon"
-          data="{{name: ${args.name}, color: ${args.color}, prefix: ${args.prefix}, dot: ${args.dot}, info: ${args.info}, size: ${args.size}, glyph: inlineIcon.gridGlyph(${args.name}, ${args.prefix}, ${args.dot}, ${args.info}, ${args.color}, lynxInlineIconTheme, lynxInlineIconTint)}}"/>`;
-    });
+    const inlined = source
+      .replace('wx:if="{{ useSlot }}"', 'wx:if="{{ lynxGridIconFrame && lynxGridIconFrame.mode === \'content\' }}"')
+      .replace(/<smart-icon\s[^>]+\/>/, tag => {
+        const { size } = attributes(tag, ['wx:if', 'name', 'color', 'class-prefix', 'dot', 'info', 'size']);
+        return `<template wx:if="{{ lynxGridIconFrame && lynxGridIconFrame.mode === 'draw' }}" is="gridItemIcon"
+          data="{{size: ${expression(size)}, glyph: inlineIcon.confirmed(lynxGridIconFrame)}}" />
+        <smart-icon wx:elif="{{ lynxGridIconFrame && lynxGridIconFrame.mode === 'delegate' }}"
+          name="{{ lynxGridIconFrame.name }}" color="{{ lynxGridIconFrame.color }}"
+          class-prefix="{{ lynxGridIconFrame.prefix }}" dot="{{ lynxGridIconFrame.dot }}"
+          info="{{ lynxGridIconFrame.info }}" size="${size}" />`;
+      })
+      .replace('<slot wx:else name="icon">', '<slot wx:elif="{{ lynxGridIconFrame && lynxGridIconFrame.mode === \'slot\' }}" name="icon">');
     return inlined.fragment(
       wxs +
         inlined.text +
         `
 <template name="gridItemIcon">
-  <view wx:if="{{glyph.svg || glyph.pending}}" class="smart-lynx-inline-icon-host">
+  <view class="smart-lynx-inline-icon-host">
     ${drawing('size', "''", 'glyph.svg')}
   </view>
-  ${fallback}
 </template>
 `
     );

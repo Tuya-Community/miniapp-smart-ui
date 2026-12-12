@@ -205,43 +205,49 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
   };
   options.created.call(tile);
   await Promise.resolve();
-  assert.deepEqual({ ...tile.data.lynxInlineIconTheme }, { '--icon-color': '#113355' });
-  assert.deepEqual(writes, []);
+  const frame = () => tile.data.lynxGridIconFrame;
+  assert.equal(frame().color, '#113355');
+  assert.equal(writes.length, 1);
 
   const relation = options.relation.relations['../config-provider/index'];
   providers.push({ data: { themeVars: { iconColor: '#334477' } } });
   relation.linked.call(tile);
   await Promise.resolve();
-  assert.equal(writes.length, 1);
-  assert.equal(tile.data.lynxInlineIconTint.value, '#334477');
+  assert.equal(writes.length, 2);
+  assert.equal(frame().color, '#334477');
   hostColor = '#558877';
   listener();
   await Promise.resolve();
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
 
   tile.data.badge = 8;
+  options.props.badge.observer.call(tile);
   providers.pop();
   relation.unlinked.call(tile);
   await Promise.resolve();
-  assert.equal(writes.length, 1);
+  assert.equal(frame().mode, 'delegate');
+  assert.equal(frame().info, 8);
+  assert.equal(writes.length, 3);
 
   tile.data.badge = null;
   tile.data.icon = 'data:image/svg+xml;utf8,%3Csvg%3E%3C%2Fsvg%3E';
   options.props.badge.observer.call(tile);
   await Promise.resolve();
-  assert.equal(tile.data.lynxInlineIconTint.value, '#558877');
-  assert.equal(writes.length, 2);
+  assert.equal(frame().mode, 'draw');
+  assert.equal(frame().color, '#558877');
+  assert.equal(writes.length, 4);
 
   tile.data.icon = '';
+  options.props.icon.observer.call(tile);
   tile.data.iconColor = 'var(--custom-paint)';
   options.props.iconColor.observer.call(tile);
-  assert.equal(writes.length, 2);
   tile.data.icon = 'check';
   options.props.icon.observer.call(tile);
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 4);
   await Promise.resolve();
-  assert.equal(tile.data.lynxInlineIconTint.value, customPaint);
-  assert.equal(writes.length, 3);
+  assert.equal(frame().mode, 'draw');
+  assert.equal(frame().color, customPaint);
+  assert.equal(writes.length, 5);
 
   options.destroyed.call(tile);
   assert.equal(listener, undefined);
