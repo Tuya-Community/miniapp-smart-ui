@@ -17,9 +17,6 @@ module.exports = function ({ change }) {
 .smart-switch--label {
   width: calc(var(--switch-label-width, @switch-label-width) + var(--smart-lynx-switch-inset) * 2);
 }
-.smart-switch__label_active, .smart-switch__label_inactive {
-  width: calc(100% - var(--switch-node-size, @switch-node-size) + var(--smart-lynx-switch-inset));
-}
 .smart-switch__node { left:0; transform:none; }
 .smart-switch--on .smart-switch__node { left:calc(100% - var(--switch-node-size, @switch-node-size)); }
 `

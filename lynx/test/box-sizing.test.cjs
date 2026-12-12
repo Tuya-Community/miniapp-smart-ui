@@ -14,7 +14,7 @@ function declarations(component, selector) {
   return result;
 }
 
-test('Switch track and label dimensions include the same inset used for padding', () => {
+test('Switch expands the track by its inset and preserves the label width', () => {
   const track = declarations('switch', '.smart-switch');
   const inset = 'var(--smart-lynx-switch-inset)';
   assert.equal(track['--smart-lynx-switch-inset'], 'var(--switch-border, var(--switch-padding, 0.067em))');
@@ -28,6 +28,6 @@ test('Switch track and label dimensions include the same inset used for padding'
   for (const [state, side] of [['active', 'left'], ['inactive', 'right']]) {
     const label = declarations('switch', '.smart-switch__label_' + state);
     assert.equal(label['padding-' + side], inset);
-    assert.equal(label.width, `calc(100% - var(--switch-node-size, 0.867em) + ${inset})`);
+    assert.equal(label.width, 'calc(100% - var(--switch-node-size, 0.867em))');
   }
 });
