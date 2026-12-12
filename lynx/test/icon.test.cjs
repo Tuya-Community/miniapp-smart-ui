@@ -105,7 +105,7 @@ test('Icon passes image sources through verbatim and leaves unknown names unload
   assert.equal(missing.svg, '');
 });
 
-test('Grid uses the Icon instance for mismatched theme scopes and resumes inline host refresh', async () => {
+test('Grid inline SVG resolves scoped colors before track width is available', async () => {
   let listener;
   let hostColor = '#113355';
   const host = {
@@ -137,17 +137,16 @@ test('Grid uses the Icon instance for mismatched theme scopes and resumes inline
   providers.push({ data: { themeVars: { iconColor: '#334477' } } });
   relation.linked.call(tile);
   await Promise.resolve();
-  assert.deepEqual(writes, []);
-  tile.data.lynxTrackWidth = 359;
-  options.watch.lynxTrackWidth.call(tile);
+  assert.equal(writes.length, 1);
+  assert.equal(tile.data.lynxInlineIconTint.value, '#334477');
+  hostColor = '#558877';
+  listener();
   await Promise.resolve();
-  assert.equal(tile.data.lynxInlineIconScope, 'var(--icon-color, var(--app-B4-N1, #323233))');
-  assert.equal(tile.data.lynxInlineIconTint, null);
+  assert.equal(writes.length, 1);
 
   tile.data.badge = 8;
   providers.pop();
-  hostColor = '#558877';
-  listener();
+  relation.unlinked.call(tile);
   await Promise.resolve();
   assert.equal(writes.length, 1);
 
@@ -155,7 +154,6 @@ test('Grid uses the Icon instance for mismatched theme scopes and resumes inline
   tile.data.icon = 'data:image/svg+xml;utf8,%3Csvg%3E%3C%2Fsvg%3E';
   options.props.badge.observer.call(tile);
   await Promise.resolve();
-  assert.equal(tile.data.lynxInlineIconScope, '');
   assert.equal(tile.data.lynxInlineIconTint.value, '#558877');
   assert.equal(writes.length, 2);
 

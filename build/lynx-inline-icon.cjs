@@ -95,7 +95,7 @@ function inlineGridIcon(change) {
           .join(' ') +
         '/>';
       return `<template wx:if="${icon['wx:if']}" is="gridItemIcon"
-          data="{{name: ${args.name}, color: ${args.color}, prefix: ${args.prefix}, dot: ${args.dot}, info: ${args.info}, size: ${args.size}, svg: inlineIcon.gridSvg(${args.name}, ${args.prefix}, ${args.dot}, ${args.info}, ${args.color}, lynxInlineIconTheme, lynxInlineIconTint, lynxInlineIconScope)}}"/>`;
+          data="{{name: ${args.name}, color: ${args.color}, prefix: ${args.prefix}, dot: ${args.dot}, info: ${args.info}, size: ${args.size}, svg: inlineIcon.gridSvg(${args.name}, ${args.prefix}, ${args.dot}, ${args.info}, ${args.color}, lynxInlineIconTheme, lynxInlineIconTint)}}"/>`;
     });
     return inlined.fragment(
       wxs +

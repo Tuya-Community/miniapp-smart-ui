@@ -70,6 +70,5 @@ module.exports = {
     'lynxRelationData',
     'lynxInlineIconTheme',
     'lynxInlineIconTint',
-    'lynxInlineIconScope',
   ],
 };
