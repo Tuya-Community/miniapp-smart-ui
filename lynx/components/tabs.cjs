@@ -38,13 +38,14 @@ function tabStyle(data) {`)
         `    updateTabs(this: TrivialInstance, children = this.children, selection?: { name: unknown }) {
       this.cancelTabsSync();
       const { data } = this;
+      const name = selection ? selection.name : data.active || this.getCurrentName(children);
+      const selected = this.resolveTabsIndex(name, children);
       this.setData({
         tabs: children.map((child: TrivialInstance) => child.data),
         scrollable: children.length > data.swipeThreshold || !data.ellipsis,
       });
 
-      const name = selection ? selection.name : data.active || this.getCurrentName(children);
-      this.setCurrentIndexByName(name, children);
+      this.setCurrentIndex(selected, children);
     },`
       )
       .replace(
@@ -66,7 +67,7 @@ function tabStyle(data) {`)
     setApprovedTab(index, tapped, children) {
       if (tapped) tyApi.selectionVibrate();
       this.setCurrentIndex(index, children);
-      if (tapped) nextTick(() => this.trigger('click'));
+      if (tapped) this.queueTabEvents(index, children[index], ['click']);
     },`
       )
       .replace(
@@ -83,6 +84,10 @@ function tabStyle(data) {`)
         '    setCurrentIndex(this: TrivialInstance, currentIndex, children = this.children) {\n      const { data } = this;'
       )
       .replace(
+        /      nextTick\(\(\) => \{\n        this\.trigger\('input'\);[\s\S]*?\n      \}\);/,
+        `      this.queueTabEvents(currentIndex, children[currentIndex], shouldEmitChange ? ['input', 'change'] : ['input']);`
+      )
+      .replace(
         '    getCurrentName() {\n      const activeTab = this.children[this.data.currentIndex];',
         '    getCurrentName(this: TrivialInstance, children = this.children) {\n      const activeTab = children[this.data.currentIndex];'
       )
@@ -94,7 +99,7 @@ function tabStyle(data) {`)
         '          this.changeTabWhenApproved(index, false, children);'
       )
       .replace('    scrollLeft: 0,', '    scrollLeft: 0,\n    lynxViewportWidth: 0,')
-      .replace(/^  (getAllRect|getRect),\n/gm, '', 2)
+      .replace(/^  (getAllRect|getRect|nextTick),\n/gm, '', 3)
       .replace(
         /    requestAnimationFrame\(\(\) => \{\n      this.swiping = true;[\s\S]+?\n    \}\);/,
         `    this.swiping = true;
@@ -112,9 +117,10 @@ function tabStyle(data) {`)
         '      this.requestTabsLayout(true);'
       )
       .replace(
-        '      this.setCurrentIndexByName(name, children);\n    },',
-        '      this.setCurrentIndexByName(name, children);\n      this.requestTabsLayout();\n    },'
+        '      this.setCurrentIndex(selected, children);\n    },',
+        '      this.setCurrentIndex(selected, children);\n      this.requestTabsLayout();\n    },'
       )
+      .replace("      this.$emit('scroll', event.detail);", "      this.recordTabsScroll(event.detail?.scrollLeft);\n      this.$emit('scroll', event.detail);")
       .replace(
         /    resize\(\) \{[\s\S]*?(?=    onTouchScroll\()/,
         `    resize() {

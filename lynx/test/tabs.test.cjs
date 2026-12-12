@@ -7,6 +7,7 @@ const { sourceModule } = require('./helpers.cjs');
 
 const { apply: applyTabs } = sourceModule('lynx-runtime/components/tabs.ts', {
   '../common/utils': { requestAnimationFrame() {}, nextTick: queueMicrotask },
+  '../../common/utils': { nextTick: queueMicrotask },
 });
 
 function definition(name, utilities = {}) {
@@ -29,7 +30,7 @@ function definition(name, utilities = {}) {
       ...utilities,
     },
     '../common/validator': { isDef: value => value != null },
-    '../common/ty': { default: { selectionVibrate() {} } },
+    '../common/ty': { __esModule: true, default: { selectionVibrate() {} } },
     '../mixins/touch': { touch: {} },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../lib', name, 'index.js'), 'utf8'), {
@@ -75,7 +76,7 @@ test('a relation burst publishes its final title list once and keeps inactive wr
   let children = [first.owner];
   let reads = 0;
   Object.defineProperty(parent.owner, 'children', { get() { reads++; return children; } });
-  parent.owner.trigger = name => calls.push(name);
+  parent.owner.$emit = name => calls.push(name);
   const callbacks = config.relation.relations.tab;
   callbacks.linked.call(parent.owner);
   children = [first.owner, second.owner];
@@ -101,7 +102,7 @@ test('an explicit active update drains pending relations and preserves numeric z
   const first = mount(tab, { name: '', title: 'First' });
   const second = mount(tab, { name: 'second', title: 'Second', active: true });
   parent.owner.children = [first.owner, second.owner];
-  parent.owner.trigger = () => {};
+  parent.owner.$emit = () => {};
   config.relation.relations.tab.linked.call(parent.owner);
   parent.owner.data.active = 0;
   config.props.active.observer.call(parent.owner, 0);
@@ -131,6 +132,57 @@ test('an approved tap follows the child through reorder and skips a removed chil
   confirm();
   await Promise.resolve();
   assert.deepEqual(approved, [0]);
+});
+
+async function namedTabs() {
+  const config = definition('tabs');
+  const tab = definition('tab');
+  const { owner } = mount(config, { active: 'A', inited: true, lazyRender: true, useBeforeChange: true });
+  const events = [];
+  owner.$emit = (type, detail) => events.push({ type, ...detail });
+  function children(...names) {
+    return names.map(name => {
+      const child = mount(tab, { name, title: name }).owner;
+      child.parent = owner;
+      Object.defineProperty(child, 'index', { get: () => owner.children.indexOf(child) });
+      return child;
+    });
+  }
+  const linked = nodes => {
+    owner.children = nodes;
+    config.relation.relations.tab.linkChanged.call(owner);
+  };
+  linked(children('A', 'B', 'C'));
+  await Promise.resolve();
+  return { config, owner, children, events, linked };
+}
+
+test('an unmatched active value reconciles reordered and replaced panes against the previous selection', async () => {
+  for (const active of ['', 'missing', 0]) {
+    for (const replace of [false, true]) {
+      const { config, owner, children, linked } = await namedTabs();
+      const [a, b, c] = owner.children;
+      linked(replace ? children('B', 'A', 'C') : [b, a, c]);
+      owner.data.active = active;
+      config.props.active.observer.call(owner, active);
+      assert.equal(owner.data.tabs[owner.data.currentIndex].title, 'A');
+      assert.deepEqual(owner.children.map(child => child.data.active), [false, true, false]);
+      assert.equal(owner.children[1].data.shouldShow, true);
+    }
+  }
+});
+
+test('approval during a reorder emits a single change for the clicked child', async () => {
+  const { owner, events, linked } = await namedTabs();
+  owner.onTap({ currentTarget: { dataset: { index: 1 } } });
+  const [a, b, c] = owner.children;
+  linked([b, a, c]);
+  events[0].callback(true);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(({ type, name, index }) => [type, name, index]), [
+    ['before-change', 'B', 1], ['input', 'A', 1], ['change', 'A', 1],
+    ['input', 'B', 0], ['change', 'B', 0], ['click', 'B', 0],
+  ]);
 });
 
 test('detaching a Tabs instance cancels its pending relation update', async () => {
@@ -207,4 +259,62 @@ test('a stale or detached layout cannot overwrite newer Tabs geometry', async ()
   queries.shift().done([[{ width: 80, height: 30 }, { width: 80 }], { width: 16 }, { width: 240 }]);
   await Promise.resolve();
   assert.equal(writes.length, 0);
+});
+
+test('geometry changes only reclaim scroll when the active tab would leave the viewport', async () => {
+  const { owner, frames, queries } = layoutFixture({
+    tabs: [{}, {}, {}, {}, {}], currentIndex: 2, ellipsis: false,
+  });
+  async function measure(firstWidth, requestScroll = false) {
+    owner.requestTabsLayout(requestScroll);
+    frames.shift()();
+    const { selectors, done } = queries.shift();
+    done(selectors.map(selector => {
+      if (selector === '.smart-tab') return [firstWidth, 80, 80, 80, 80].map(width => ({ width, height: 30 }));
+      return { width: selector === '.smart-tabs__line' ? 16 : 240 };
+    }));
+    await Promise.resolve();
+  }
+  await measure(80, true);
+  assert.equal(owner.data.scrollLeft, 80);
+  await measure(320);
+  assert.equal(owner.data.lineOffsetLeft, 440);
+  assert.equal(owner.data.scrollLeft, 320);
+  owner.recordTabsScroll(5);
+  await measure(320);
+  assert.equal(owner.data.scrollLeft, 320);
+});
+
+test('missing line geometry does not prevent valid scrolling', async () => {
+  const { owner, frames, queries } = layoutFixture({
+    tabs: [{}, {}, {}, {}, {}], currentIndex: 4, ellipsis: false,
+    lineOffsetLeft: 200, scrollLeft: 80,
+  });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([Array(5).fill({ width: 80, height: 30 }), null, { width: 240 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.scrollLeft, 240);
+  assert.equal(owner.data.lineOffsetLeft, 200);
+});
+
+test('missing scroll viewport does not prevent valid non-fixed line geometry', async () => {
+  const { owner, frames, queries } = layoutFixture({ ellipsis: false });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 0 }]);
+  await Promise.resolve();
+  assert.equal(owner.data.lineOffsetLeft, 120);
+  assert.equal(owner.data.inited, true);
+});
+
+test('a newer layout request does not discard animation after the first valid scroll', async () => {
+  const { owner, frames, queries } = layoutFixture({ ellipsis: false });
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  queries.shift().done([[{ width: 80 }, { width: 80, height: 30 }], { width: 16 }, { width: 120 }]);
+  await Promise.resolve();
+  owner.requestTabsLayout();
+  await Promise.resolve();
+  assert.equal(owner.data.scrollWithAnimation, true);
 });

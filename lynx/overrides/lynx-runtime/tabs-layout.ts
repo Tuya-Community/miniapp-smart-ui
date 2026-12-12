@@ -10,6 +10,9 @@ type Layout = {
   scroll: boolean;
   hidden: boolean;
   detached: boolean;
+  animationQueued?: boolean;
+  scrollOffset?: number;
+  geometry?: { start: number; end: number; viewport: number };
   transition?: ReturnType<typeof setTimeout>;
 };
 
@@ -34,7 +37,6 @@ function measureLayout(owner: any, layout: Layout) {
   const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth } = owner.data;
   if (!owner.data.tabs[currentIndex]) return;
   const revision = layout.revision;
-  const scroll = scrollable && layout.scroll;
   const fixedTabs = scrollable && ellipsis;
   const line = type === 'line';
   const current = () =>
@@ -47,7 +49,7 @@ function measureLayout(owner: any, layout: Layout) {
     const result = await measure(owner, {
       titles: !needsWidth,
       line: line && !needsWidth,
-      viewport: !appliedViewport && (fixedTabs || scroll),
+      viewport: !appliedViewport && scrollable,
     });
     if (!current()) return;
 
@@ -58,34 +60,57 @@ function measureLayout(owner: any, layout: Layout) {
     }
 
     const selected = result.tabs?.[currentIndex];
-    if (!selected?.width || (line && !result.lineRect) || ((fixedTabs || scroll) && !viewport?.width)) {
-      if (retry) requestAnimationFrame(() => { void read(appliedViewport, false); });
-      return;
+    const preceding = result.tabs?.slice(0, currentIndex);
+    const ready = !!selected?.width && !!preceding?.every(tab => tab?.width > 0);
+    const fixedReady = !fixedTabs || !!viewport?.width;
+    const canPlaceIndicator = ready && fixedReady && (!line || !!result.lineRect);
+    const canScroll = ready && !!viewport?.width;
+    const patch: Record<string, unknown> = {};
+
+    if (ready && fixedReady) {
+      const start = preceding!.reduce((sum, tab) => sum + tab.width, 0);
+      if (canPlaceIndicator) {
+        const offset = line ? (selected!.width - result.lineRect!.width) / 2 + (ellipsis ? 0 : 8) : 0;
+        Object.assign(patch, {
+          lineOffsetLeft: start + offset,
+          inited: true,
+          cardWidth: selected!.width,
+          cardHeight: selected!.height,
+        });
+      }
+      if (scrollable && canScroll) {
+        const end = start + selected!.width;
+        const width = viewport!.width;
+        const before = layout.geometry;
+        const changed = !before || start !== before.start || end !== before.end || width !== before.viewport;
+        const left = Math.max(0, layout.scrollOffset ?? owner.data.scrollLeft);
+        if (layout.scroll || (changed && (start < left || end > left + width))) {
+          const scrollLeft = start - (width - selected!.width) / 2;
+          patch.scrollLeft = scrollLeft;
+          layout.scrollOffset = scrollLeft;
+        }
+        layout.geometry = { start, end, viewport: width };
+        layout.scroll = false;
+      }
     }
 
-    const preceding = result.tabs!.slice(0, currentIndex).reduce((sum, tab) => sum + tab.width, 0);
-    const indicator = line ? (selected.width - result.lineRect!.width) / 2 + (ellipsis ? 0 : 8) : 0;
-    const patch: Record<string, unknown> = {
-      lineOffsetLeft: preceding + indicator,
-      inited: true,
-      cardWidth: selected.width,
-      cardHeight: selected.height,
-    };
-    if (scroll) patch.scrollLeft = preceding - (viewport!.width - selected.width) / 2;
     setChangedData(owner, patch);
-    owner.swiping = true;
-    layout.scroll = false;
-
-    if (scroll && !owner.data.scrollWithAnimation) {
+    if (canPlaceIndicator || canScroll) owner.swiping = true;
+    if ('scrollLeft' in patch && !owner.data.scrollWithAnimation && !layout.animationQueued) {
+      layout.animationQueued = true;
       nextTick(() => {
-        if (current()) setChangedData(owner, { scrollWithAnimation: true });
+        layout.animationQueued = false;
+        if (!layout.detached && !layout.hidden) setChangedData(owner, { scrollWithAnimation: true });
       });
     }
-    if (owner.data.skipTransition && layout.transition === undefined) {
+    if (canPlaceIndicator && owner.data.skipTransition && layout.transition === undefined) {
       layout.transition = setTimeout(() => {
         layout.transition = undefined;
         if (!layout.detached) setChangedData(owner, { skipTransition: false });
       }, owner.data.duration * 1000);
+    }
+    if (retry && (!canPlaceIndicator || (scrollable && !canScroll))) {
+      requestAnimationFrame(() => { void read(appliedViewport, false); });
     }
   };
 
@@ -106,6 +131,9 @@ export function applyTabsLayout(options: Options) {
   extend(options, {
     methods: {
       add: {
+        recordTabsScroll(this: any, scrollLeft: number) {
+          if (Number.isFinite(scrollLeft)) state(this).scrollOffset = scrollLeft;
+        },
         requestTabsLayout(this: any, scroll = false) {
           const layout = state(this);
           if (layout.detached) return;

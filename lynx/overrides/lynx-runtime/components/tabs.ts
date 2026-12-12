@@ -1,3 +1,4 @@
+import { nextTick } from '../../common/utils';
 import { extend, Options } from '../extend';
 import { applyTabsLayout } from '../tabs-layout';
 
@@ -26,6 +27,25 @@ export function apply(options: Options) {
           const children = this.children;
           this.updateTabs(children, selection);
           return children;
+        },
+        resolveTabsIndex(this: any, name: unknown, children: any[]) {
+          const find = (candidate: unknown) =>
+            children.findIndex((child, index) => child.getComputedName(index) === candidate);
+          const selected = find(name);
+          if (selected >= 0) return selected;
+
+          const { tabs, currentIndex } = this.data;
+          const active = children.findIndex(child => child.data.active);
+          if (active >= 0) return active;
+          const previous = tabs[currentIndex];
+          return previous ? find(previous.name === '' || previous.name == null ? currentIndex : previous.name) : -1;
+        },
+        queueTabEvents(this: any, index: number, child: any, events: string[]) {
+          const detail = { index, name: child.getComputedName(index), title: child.data.title };
+          nextTick(() => {
+            if (detached.has(this) || !this.children.includes(child)) return;
+            events.forEach(event => this.$emit(event, { ...detail }));
+          });
         },
         changeTabWhenApproved(this: any, index: number, tapped: boolean, children = this.children) {
           const child = children[index];
