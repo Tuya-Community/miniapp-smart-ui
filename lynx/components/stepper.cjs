@@ -3,6 +3,7 @@ const {
   inlineStyles,
   removeRegistration,
 } = require('../../build/lynx-inline-icon.cjs');
+const { withStaticIcons } = require('../../build/lynx-static-icons.cjs');
 
 async function patch({ change, declared }) {
   const file = 'stepper/index.less';
@@ -16,8 +17,11 @@ async function patch({ change, declared }) {
     roundMinus: await declared(file, '.smart-stepper--round .smart-stepper__minus', 'color'),
     roundPlus: await declared(file, '.smart-stepper--round .smart-stepper__plus', 'color'),
   };
-  change('stepper/index.ts', s =>
-    s.replace('  data: {', `  data: {\n    lynxStepperIconColors: ${JSON.stringify(colors)},`)
+  change('stepper/index.ts', source =>
+    source
+      .replace(/^import (Minus|Plus) from [^\n]+\n/gm, '', 2)
+      .replace(/^    (Minus|Plus),\n/gm, '', 2)
+      .replace('  data: {', `  data: {\n    lynxStepperIconColors: ${JSON.stringify(colors)},`)
   );
   change(
     'stepper/index.less',
@@ -60,14 +64,19 @@ async function patch({ change, declared }) {
   change('stepper/index.wxml', s =>
     s.replace('value="{{ currentValue }}"', 'value="{{ focus ? lynxEditingValue : currentValue }}"')
   );
+  change('stepper/index.wxml', source =>
+    withStaticIcons(source.replace(/name="{{ (Minus|Plus) }}"/g, (_, icon) =>
+      `name="{{ staticIcons.${icon.toLowerCase()} }}"`, 2))
+  );
   inlineDecorativeIcons(change, 'stepper/index.wxml', {
-    '{{ Minus }}': { attrs: ['size', 'color'] },
-    '{{ Plus }}': { attrs: ['size', 'color'] },
+    '{{ staticIcons.minus }}': { attrs: ['size', 'color'] },
+    '{{ staticIcons.plus }}': { attrs: ['size', 'color'] },
   });
   removeRegistration(change, 'stepper');
 }
 
 module.exports = {
   patch,
+  staticIcons: ['minus', 'plus'],
   fields: ['lynxInlineIconTheme', 'lynxInlineIconColors', 'lynxEditingValue'],
 };

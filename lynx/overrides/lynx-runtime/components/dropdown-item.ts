@@ -7,7 +7,6 @@ export function apply(options: Options) {
   applyInlineIconColors(
     options,
     ({ options }) => (options?.some(option => option.icon) ? [decorativeIconColor] : []),
-    ['options'],
-    () => undefined
+    ['options']
   );
 }
