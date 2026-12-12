@@ -131,6 +131,12 @@ test('IndexBar layers the rail after its height-constrained scroller without z-i
   assert.equal(declarations('index-bar', '.smart-index-bar__sidebar').position, 'absolute');
 });
 
+test('IndexBar gives its native labels the WebView default line height', () => {
+  const label = declarations('index-bar', '.smart-index-bar__label');
+  assert.equal(label['line-height'], 'var(--index-bar-index-line-height, 16px)');
+  assert.equal(label['font-size'], 'var(--index-bar-index-font-size, 10px)');
+});
+
 test('NavBar keeps right actions in their original visual order', () => {
   assert.equal(declarations('nav-bar', '.smart-nav-bar__right')['flex-direction'], 'row-reverse');
 });

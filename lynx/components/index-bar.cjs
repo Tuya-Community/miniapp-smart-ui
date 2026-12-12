@@ -5,7 +5,12 @@ module.exports = function ({ change }) {
 .smart-index-bar__viewport-end { position:fixed; bottom:0; left:0; width:1px; height:1px; opacity:0; pointer-events:none; }
 .smart-index-bar__sidebar { position:absolute; top:50%; min-width:36px; align-items:stretch; }
 .smart-index-bar__index { min-width:36px; padding:0; }
-.smart-index-bar__label { padding:var(--index-anchor-index-padding, @index-anchor-index-padding); }
+.smart-index-bar__label {
+  padding:var(--index-anchor-index-padding, @index-anchor-index-padding);
+  font-size:var(--index-bar-index-font-size, @index-bar-index-font-size);
+  line-height:var(--index-bar-index-line-height, @index-bar-index-line-height);
+  font-weight:500;
+}
 `);
   change('index-anchor/index.less', source =>
     source.replace(
@@ -39,7 +44,15 @@ module.exports = function ({ change }) {
     <view class="smart-index-bar__content"><slot /></view>
   </scroll-view>`)
       .replace('catch:tap="onClick"', 'flatten="{{false}}" bind:touchstart="onLynxRailStart"')
-      .replace('{{ item }}\n    </view>', '<text class="smart-index-bar__label">{{ item }}</text>\n    </view>')
+      .replace(
+        `;color: {{ activeAnchorIndexData === item ? highlightColor : '' }};font-size: {{ sidebarFontSize }};line-height: {{ sidebarLineHeight }};`,
+        ';'
+      )
+      .replace(
+        '{{ item }}\n    </view>',
+        `<text class="smart-index-bar__label" style="color: {{ activeAnchorIndexData === item ? highlightColor : '' }};font-size: {{ sidebarFontSize }};line-height: {{ sidebarLineHeight }};">{{ item }}</text>
+    </view>`
+      )
       .replace('catch:touchmove="onTouchMove"', 'catch:touchmove="onLynxRailMove"')
       .replace('catch:touchend="onTouchStop"', 'bind:touchend="onLynxRailEnd"')
       .replace('catch:touchcancel="onTouchStop"', 'bind:touchcancel="cancelLynxRail"')

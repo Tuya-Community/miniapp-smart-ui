@@ -42,7 +42,7 @@ const variants = {
     'value="{{props.value}}" maxlength="{{props.maxlength}}" type="{{props.type}}" left-icon="{{props.leftIcon}}" right-icon="{{props.rightIcon}}" hidden-label="{{true}}" extra-event-params="{{true}}"',
   calendar:
     'min-date="{{props.minDate}}" max-date="{{props.maxDate}}" default-date="{{props.defaultDate}}" show-title="{{props.showTitle}}" poppable="{{props.poppable}}" show="{{props.show}}" title="{{props.title}}" show-confirm="{{true}}" confirm-text="Confirm date" lynx-slot-names="{{props.slotNames}}"',
-  'index-bar': 'index-list="{{props.indexList}}" scrollable="{{props.scrollable}}" sticky-offset-top="24"',
+  'index-bar': 'index-list="{{props.indexList}}" scrollable="{{props.scrollable}}" sticky-offset-top="24" sidebar-line-height="{{props.lineHeight}}" sidebar-font-size="{{props.fontSize}}"',
   stepper: 'lynx-slot-names="{{props.slots}}"',
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}" lynx-position="{{props.position}}" safe-area-inset-bottom="{{props.safeAreaInsetBottom}}" safe-area-inset-bottom-min="{{props.minimum}}"',
@@ -871,6 +871,15 @@ test.each([
   } finally {
     query.mockRestore();
   }
+});
+
+test('IndexBar applies custom rail typography to the native text node', async () => {
+  const comp = mount('index-bar', { indexList: ['A', 'B'], lineHeight: '20px', fontSize: '16px' });
+  comp.setData({ showSidebar: true });
+  await simulate.sleep(30);
+  const label = comp.dom.querySelector('[data-item="A"] wx-text');
+  expect(label.getAttribute('style') || '').toMatch(/font-size:\s*16px/);
+  expect(label.getAttribute('style') || '').toMatch(/line-height:\s*20px/);
 });
 
 test('IndexBar handles a first tap in page coordinates and clamps the latest drag target', async () => {
