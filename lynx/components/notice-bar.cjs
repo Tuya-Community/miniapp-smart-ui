@@ -12,4 +12,15 @@ module.exports = async function ({ change, declared }) {
       .replace('color="{{ leftIconColor }}"', 'color="{{ leftIconColor || (' + left + ') }}"')
       .replace(/color=" \{\{ rightIconColor \}\} "/g, 'color="{{ rightIconColor || \'' + right + '\' }}"', 2)
   );
+  change('notice-bar/index.wxml', source =>
+    source.replace(/\{\{ text \}\}\s*(<view\s+wx:if="\{\{ btnText \}\}"[\s\S]+?<\/view>)/,
+      (_, button) => {
+        const inline = button
+          .replace(/^<view\s+wx:if="\{\{ btnText \}\}"/, '<text')
+          .replace(/>\s*\{\{ btnText \}\}\s*<\/view>$/, '>{{ btnText }}</text>');
+        return '<text wx:if="{{ wrapable && text && btnText }}">{{ text }}' + inline + '</text>\n' +
+          '<block wx:else>{{ text }}' + button + '</block>';
+      }
+    )
+  );
 };

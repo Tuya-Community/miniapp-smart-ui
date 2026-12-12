@@ -391,6 +391,19 @@ test.each([
   }
 });
 
+test('NoticeBar wraps its text and tappable action in one text element', async () => {
+  const comp = mount('notice-bar', { type: 'info' });
+  const emit = jest.spyOn(comp.instance, '$emit');
+  await simulate.sleep(10);
+  const action = comp.querySelector('.smart-notice-bar__content__btn');
+  expect(action.dom.parentElement.tagName.toLowerCase()).toBe('wx-text');
+  expect(action.dom.parentElement.textContent).toBe('Read this in Family Settings');
+  expect(action.dom.style.color).toBe('rgb(18, 52, 86)');
+  action.dispatchEvent('tap', { bubbles: true, composed: true });
+  await simulate.sleep(0);
+  expect(emit.mock.calls.map(([name]) => name)).toEqual(['btn-click']);
+});
+
 test('Picker column displays option text and preserves get/set value API', async () => {
   const comp = mount('picker-column', {
     options: [{ label: 'One' }, { label: 'Two' }],
