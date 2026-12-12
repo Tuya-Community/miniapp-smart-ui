@@ -320,6 +320,7 @@ test('Tabbar badges use the icon box without taking space from the label', () =>
   const overlay = badge.parent;
   assert.equal(overlay.name, 'view');
   assert.match(overlay.parent.attribs.class, /\bsmart-tabbar-item__icon\b/);
+  assert.equal(overlay.parent.children.filter(node => node.type === 'tag').at(-1), overlay);
   assert.equal(declarations('tabbar-item', '.smart-tabbar-item__icon').position, 'relative');
   const style = declarations('tabbar-item', '.smart-tabbar-item__badge-host');
   assert.equal(style.position, 'absolute');
@@ -327,6 +328,7 @@ test('Tabbar badges use the icon box without taking space from the label', () =>
   assert.equal(style.left, '0');
   assert.equal(style.width, '100%');
   assert.equal(style.height, '100%');
+  assert.equal(style['z-index'], '0');
   assert.equal(style['pointer-events'], 'none');
 });
 

@@ -25,6 +25,7 @@ const variants = {
   divider: 'hairline="{{true}}"',
   grid: 'border="{{true}}"',
   'nav-bar': 'border="{{true}}" title="Navigation" right-text="{{props.rightText}}" side-width="{{props.sideWidth}}"',
+  tabbar: 'fixed="{{props.fixed}}" z-index="{{props.zIndex}}"',
   'sidebar-item': 'title="Tab" badge="{{props.badge}}"',
   slider: 'value="{{20}}"',
   tag: 'plain="{{true}}" mark="{{true}}"',
@@ -221,6 +222,20 @@ test('Lynx Sidebar passes the complete count to the badge text', async () => {
   await simulate.sleep(0);
   const overlay = item.querySelector('.smart-sidebar-item__badge-host');
   expect(overlay.dom.textContent).toBe('99+');
+});
+
+test('Lynx Tabbar only applies the configured stacking level while fixed', async () => {
+  const bar = mount('tabbar', { fixed: false, zIndex: 7 });
+  const holder = created[created.length - 1];
+  const stackingLevel = () => bar.querySelector('.smart-tabbar').dom.style.zIndex;
+  await simulate.sleep(0);
+  expect(stackingLevel()).toBe('');
+  holder.setData({ 'props.fixed': true });
+  await simulate.sleep(0);
+  expect(stackingLevel()).toBe('7');
+  holder.setData({ 'props.fixed': false });
+  await simulate.sleep(0);
+  expect(stackingLevel()).toBe('');
 });
 
 test.each([[65, '65px'], ['72px', '72px'], ['mid', '']])(
