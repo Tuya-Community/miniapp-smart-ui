@@ -3,7 +3,7 @@ module.exports = function ({ change }) {
 :host { height:100%; max-height:100vh; }
 .smart-index-bar, .smart-index-bar__scroll { height:100%; max-height:var(--smart-index-bar-viewport-height, 100vh); }
 .smart-index-bar__viewport-end { position:fixed; bottom:0; left:0; width:1px; height:1px; opacity:0; pointer-events:none; }
-.smart-index-bar__sidebar { position:absolute; top:50%; min-width:36px; align-items:stretch; }
+.smart-index-bar__sidebar { position:absolute; top:50%; height:max-content; min-width:36px; align-items:stretch; }
 .smart-index-bar__index { min-width:36px; padding:0; }
 .smart-index-bar__label {
   padding:var(--index-anchor-index-padding, @index-anchor-index-padding);

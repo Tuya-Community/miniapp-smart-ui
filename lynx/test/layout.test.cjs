@@ -137,6 +137,14 @@ test('IndexBar gives its native labels the WebView default line height', () => {
   assert.equal(label['font-size'], 'var(--index-bar-index-font-size, 10px)');
 });
 
+test('IndexBar centers a rail sized to its full content height', () => {
+  const rail = declarations('index-bar', '.smart-index-bar__sidebar');
+  assert.equal(rail.height, 'max-content');
+  assert.equal(rail.top, '50%');
+  assert.equal(rail.transform, 'translateY(-50%)');
+  assert.equal(rail.bottom, undefined);
+});
+
 test('NavBar keeps right actions in their original visual order', () => {
   assert.equal(declarations('nav-bar', '.smart-nav-bar__right')['flex-direction'], 'row-reverse');
 });
