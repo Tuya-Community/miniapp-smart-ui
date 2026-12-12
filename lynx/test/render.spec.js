@@ -1296,6 +1296,25 @@ test.each(['unusable coordinates', 'close', 'detach'])(
   }
 );
 
+test('Popover does not start measuring if an open listener closes it synchronously', async () => {
+  const measure = jest.fn(() => ({ left: 26, top: 100, width: 92, height: 48 }));
+  const query = mockPopoverRects(measure);
+  try {
+    const popover = mount('popover', {});
+    const emit = popover.instance.$emit.bind(popover.instance);
+    jest.spyOn(popover.instance, '$emit').mockImplementation((name, value) => {
+      if (name === 'show-change' && value) popover.instance.onClose();
+      return emit(name, value);
+    });
+    popover.querySelector('.smart-popover-button').dispatchEvent('tap', { bubbles: true });
+    await simulate.sleep(65);
+    expect(measure).not.toHaveBeenCalled();
+    expect(popover.querySelector('.smart-popover-viewport-frame')).toBeFalsy();
+  } finally {
+    query.mockRestore();
+  }
+});
+
 test('Popover matches the trigger width inside a stretched root and repositions on reopen', async () => {
   let anchorTop = 580;
   const query = mockPopoverRects(() => ({ top: anchorTop, left: 26, width: 88, height: 48 }), {

@@ -52,8 +52,8 @@ export function apply(options: Options) {
       wrap: {
         onOpen: previous => function () {
           if (!this.data.currentShow) this.setData({ lynxPopoverAnchorStyle: '' });
+          if (this.lynxPopoverMounted) this.measureLynxPopover();
           previous.call(this);
-          if (this.lynxPopoverMounted && this.data.currentShow) this.measureLynxPopover();
         },
         onClose: previous => function () {
           this.lynxPopoverLayoutRequest = null;
