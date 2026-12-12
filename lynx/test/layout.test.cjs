@@ -254,6 +254,12 @@ test('Button hairlines inherit the same border color as ordinary buttons', () =>
   assert.equal(outline['border-color'], 'var(--smart-lynx-border-color, transparent)');
 });
 
+test('Plain Tag uses the resolved label color for its inset-free border', () => {
+  const outline = declarations('tag', '.smart-tag--plain > .smart-lynx-before');
+  assert.equal(outline.border, '1px solid var(--smart-lynx-color, #fff)');
+  assert.equal(outline.position, 'absolute');
+});
+
 test('Stepper input uses the borderless WebView value field', () => {
   const input = declarations('stepper', '.smart-stepper__input');
   assert.equal(input['border-top-width'], undefined);
