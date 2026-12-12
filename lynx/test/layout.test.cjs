@@ -348,6 +348,13 @@ test('Field textarea keeps both word-limit values on one line', () => {
   assert.match(DomUtils.innerText(values[1]), /\/.*maxlength/);
 });
 
+test('DropdownItem sizes the Popup host to its positioned wrapper', () => {
+  const doc = parseDocument(read('dropdown-item', 'wxml'), { xmlMode: true });
+  const popup = DomUtils.findOne(node => node.name === 'smart-popup', doc.children);
+  assert.match(popup.attribs.style || '', /width:100%;height:100%;/);
+  assert.equal(popup.attribs['overlay-style'], 'position: absolute;');
+});
+
 test('Field forwards its icon class without reserving pseudo views in Icon', () => {
   const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
   assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);
