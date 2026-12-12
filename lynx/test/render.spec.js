@@ -172,6 +172,24 @@ test('Lynx Field mounts the optional hairline as border changes', async () => {
   expect(after()).toBe(0);
 });
 
+test('Lynx Cell flattens a plain title and restores the title box for a label', async () => {
+  const cell = mount('cell', { title: 'Name' });
+  const title = () => cell.querySelector('.smart-cell__title').dom;
+  expect(title().tagName.toLowerCase()).toBe('wx-text');
+  expect(title().textContent).toBe('Name');
+
+  cell.setData({ label: 'Details' });
+  await simulate.sleep(10);
+  expect(title().tagName.toLowerCase()).toBe('wx-view');
+  expect(title().textContent).toContain('Name');
+  expect(cell.querySelector('.smart-cell__label').dom.textContent).toBe('Details');
+
+  cell.setData({ label: '' });
+  await simulate.sleep(10);
+  expect(title().tagName.toLowerCase()).toBe('wx-text');
+  expect(title().textContent).toBe('Name');
+});
+
 test('Lynx Cell renders zero and label in real text nodes', async () => {
   const comp = mount('cell', {
     title: 'Temperature',

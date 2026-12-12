@@ -5,6 +5,15 @@ module.exports = async function ({ change, declared }) {
       '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n$&'
     )
   );
+  change('cell/index.wxml', s =>
+    s.replace(
+      /  <view\n    (style="{{ computed\.titleStyle\(\{ titleWidth, titleStyle \}\) }}")\n    (class="smart-cell__title title-class")\n  >/,
+      (titleBox, style, classes) =>
+        '  <text wx:if="{{ title && !label && !useLabelSlot && !smartLynxStyle.slot(lynxSlotNames, \'title\', false) }}"\n' +
+        '    ' + style + '\n    ' + classes + '>{{ title }}</text>\n\n' +
+        titleBox.replace('<view', '<view wx:else')
+    )
+  );
   // Lynx SVG icons need an explicit color. Collapse picks the directional
   // glyph directly because CSS rotation can also apply on the Cell wrapper.
   const rightIconColor = await declared('cell/index.less', '.smart-cell__right-icon-wrap', 'color');
