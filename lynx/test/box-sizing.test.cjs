@@ -31,3 +31,16 @@ test('Switch track and label dimensions include the same inset used for padding'
     assert.equal(label.width, `calc(100% - var(--switch-node-size, 0.867em) + ${inset})`);
   }
 });
+
+test('Dialog caps the scrollable message height inside the theme padding', () => {
+  const shell = declarations('dialog', '.smart-dialog__message');
+  const scroll = declarations('dialog', '.smart-dialog__message-scroll');
+  assert.equal(shell.padding, 'var(--dialog-message-padding, 24px)');
+  assert.equal(shell['max-height'], undefined);
+  assert.equal(shell['overflow-y'], undefined);
+  assert.equal(scroll['max-height'], 'var(--dialog-message-max-height, 60vh)');
+  assert.equal(scroll.padding, undefined);
+
+  const template = fs.readFileSync(path.join(__dirname, '../lib/dialog/index.wxml'), 'utf8');
+  assert.match(template, /<scroll-view scroll-y="\{\{true\}\}" class="smart-dialog__message-scroll [^"]*">\s*<text class="smart-dialog__message-text /);
+});
