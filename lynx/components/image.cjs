@@ -1,7 +1,11 @@
 module.exports = function ({ change }) {
+  change('image/index.ts', source =>
+    source.replace(/^import Loading from [^\n]+\n/m, '').replace(/^    loadingSvg: Loading,\n/m, '')
+  );
   change('image/index.wxml', s =>
     s
       .replace('wx:if="{{ !error }}"', 'wx:if="{{ !error && lynxBitmapSrc }}"')
+      .replace('name="{{ loadingSvg }}"', 'name="loading"')
       .replace('src="{{ src }}"', 'src="{{ lynxBitmapSrc }}" tint-color="{{ lynxImageTint }}"')
       .replace("style=\"visibility:{{ tintColor ? 'hidden' : '' }};\"", '')
       .replace(/  <view\s+wx:if="{{ tintColor }}"[\s\S]*?<\/view>/, '')
