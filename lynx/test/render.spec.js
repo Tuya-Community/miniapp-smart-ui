@@ -24,7 +24,7 @@ const variants = {
   divider: 'hairline="{{true}}"',
   grid: 'border="{{true}}"',
   'nav-bar': 'border="{{true}}" title="Navigation" right-text="{{props.rightText}}" side-width="{{props.sideWidth}}"',
-  'sidebar-item': 'title="Tab"',
+  'sidebar-item': 'title="Tab" badge="{{props.badge}}"',
   slider: 'value="{{20}}"',
   tag: 'plain="{{true}}" mark="{{true}}"',
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" icon="{{props.icon}}" is-link="{{props.isLink}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
@@ -187,6 +187,13 @@ test.each([
     ['before', 'after'].filter(side => node.attribs?.class?.includes('smart-lynx-' + side))
   );
   expect(sides).toEqual(expected);
+});
+
+test('Lynx Sidebar passes the complete count to the badge text', async () => {
+  const item = mount('sidebar-item', { badge: '99+' });
+  await simulate.sleep(0);
+  const overlay = item.querySelector('.smart-sidebar-item__badge-host');
+  expect(overlay.dom.textContent).toBe('99+');
 });
 
 test.each([[65, '65px'], ['72px', '72px'], ['mid', '']])(
