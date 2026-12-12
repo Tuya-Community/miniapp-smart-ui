@@ -46,6 +46,15 @@ function files(dir) {
     return entry.isDirectory() ? files(file) : [file];
   });
 }
+function slotMetadataReaders(directory) {
+  const readers = new Set();
+  for (const file of files(directory).filter(file => file.endsWith('.wxml'))) {
+    const bindings = fs.readFileSync(file, 'utf8').match(/\{\{[\s\S]*?\}\}/g) || [];
+    if (bindings.some(value => /\b(?:lynxSlotNames|lynxHasDefaultSlot)\b/.test(value)))
+      readers.add(path.relative(directory, file).split(path.sep)[0]);
+  }
+  return [...readers].sort();
+}
 function write(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, data);
@@ -768,6 +777,10 @@ async function build() {
       2
     )
   );
+  write(
+    path.join(target, 'slot-metadata-readers.json'),
+    JSON.stringify(slotMetadataReaders(staged), null, 2) + '\n'
+  );
   write(path.join(target, 'native-layout-props.json'), JSON.stringify(nativeLayoutComponents, null, 2) + '\n');
   write(
     path.join(target, 'build-receipt.json'),
@@ -791,8 +804,12 @@ function verify() {
   baseline();
   if (!fs.existsSync(componentInventory)) throw new Error('Run yarn build:lynx first');
   const rows = JSON.parse(fs.readFileSync(componentInventory, 'utf8')).components;
+  const readers = JSON.parse(fs.readFileSync(path.join(target, 'slot-metadata-readers.json'), 'utf8'));
   for (const kind of ['dist', 'lib']) {
     const folder = path.join(target, kind);
+    if (JSON.stringify(readers) !== JSON.stringify(slotMetadataReaders(folder)))
+      throw new Error(`Lynx slot metadata manifest differs from ${kind} templates; rebuild the SDK`);
+
     for (const { name } of rows)
       for (const ext of ['js', 'json', 'wxml', 'css', 'wxss']) {
         if (!fs.existsSync(path.join(folder, name, 'index.' + ext)))
