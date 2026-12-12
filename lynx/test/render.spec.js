@@ -46,6 +46,7 @@ const variants = {
   stepper: 'lynx-slot-names="{{props.slots}}"',
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}" lynx-position="{{props.position}}" safe-area-inset-bottom="{{props.safeAreaInsetBottom}}" safe-area-inset-bottom-min="{{props.minimum}}"',
+  popover: 'placement="{{props.placement}}" trigger="{{props.trigger}}" duration="{{0}}"',
   toast: 'show="{{props.show}}" message="{{props.message}}"',
   'collapse-item': 'title="{{props.title}}" disabled="{{props.disabled}}"',
   battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
@@ -909,6 +910,21 @@ test('Collapse draws a downward arrow when closed and an upward arrow when expan
   comp.setData({ disabled: true });
   await simulate.sleep(10);
   expect(source()).toContain('rgba(0, 0, 0, 0.2)');
+});
+
+test.each([
+  ['bottomLeft', 'tap'],
+  ['top', 'longpress'],
+  ['right', 'tap'],
+])('Popover delivers an in-bounds arrow to the renderer (%s, %s)', async (placement, trigger) => {
+  const popover = mount('popover', { placement, trigger });
+  popover.setData({ show: true });
+  await simulate.sleep(10);
+  const source = popover.querySelector('.smart-popover-overlay-arrow')
+    .querySelector('.smart-icon__image').instance.data.source;
+  expect(source).toContain('viewBox="0 0 18 6"');
+  expect(source).toContain('d="M5 6 L9 0 L13 6 Z"');
+  expect(source).not.toContain('stroke="purple"');
 });
 
 test('Duo Toast applies its rewritten class selector rules', async () => {

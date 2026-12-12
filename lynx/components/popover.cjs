@@ -1,4 +1,10 @@
 module.exports = function ({ change }) {
+  change('popover/index.ts', source =>
+    source.replace(
+      /<svg width="100" height="100" xmlns="http:\/\/www.w3.org\/2000\/svg">[\s\S]*?<\/svg>/,
+      '<svg width="18" height="6" viewBox="0 0 18 6" xmlns="http://www.w3.org/2000/svg"><path d="M5 6 L9 0 L13 6 Z" fill="currentColor"/></svg>'
+    )
+  );
   change('popover/index.wxml', source =>
     source.replaceAll(
       'class="smart-popover-overlay-arrow" name="{{iconSrc}}"',
