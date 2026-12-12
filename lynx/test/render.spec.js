@@ -14,7 +14,7 @@ const variants = {
   'dropdown-item': '',
   'normal-slider': 'value="{{20}}"',
   notify: '',
-  'notice-bar': 'type="{{props.type}}" left-icon="Check" left-icon-color="{{props.leftColor}}" right-icon-color="{{props.rightColor}}" mode="closeable" scrollable="{{false}}" wrapable="{{props.wrapable}}" text="Read this in " btn-text="{{props.btnText}}" btn-text-color="#123456"',
+  'notice-bar': 'type="{{props.type}}" left-icon="Check" left-icon-color="{{props.leftColor}}" right-icon-color="{{props.rightColor}}" mode="closeable" scrollable="{{false}}" wrapable="{{props.wrapable}}" text="{{props.text || \'Read this in \'}}" btn-text="{{props.btnText}}" btn-text-color="#123456" bind:btn-click="onBtnClick" bind:click="onNoticeBodyClick"',
   radio: 'name="test" value="{{props.value}}"',
   'radio-group': '',
   'grid-item': 'icon="{{props.icon}}" icon-color="{{props.color}}" icon-prefix="{{props.prefix}}" info="{{props.info}}" badge="{{props.badge}}" dot="{{props.dot}}"',
@@ -73,7 +73,21 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.js'),
-  'Component({properties:{kind:String,props:Object},methods:{recordImageError(event){this.setData({imageError:event.detail});}}});'
+  `Component({
+    properties: { kind: String, props: Object },
+    data: { noticeActions: 0, noticeBodyClicks: 0 },
+    methods: {
+      recordImageError(event) {
+        this.setData({ imageError: event.detail });
+      },
+      onBtnClick() {
+        this.setData({ noticeActions: this.data.noticeActions + 1 });
+      },
+      onNoticeBodyClick() {
+        this.setData({ noticeBodyClicks: this.data.noticeBodyClicks + 1 });
+      },
+    },
+  });`
 );
 fs.writeFileSync(
   path.join(holderDir, 'index.wxml'),
@@ -466,28 +480,64 @@ test('NoticeBar puts the one-line overflow rule on the visible text', async () =
   const text = content.dom.querySelector('wx-text');
   expect(text.textContent.trim()).toBe('Read this in');
   expect(fs.readFileSync(path.join(root, 'notice-bar/index.wxml'), 'utf8'))
-    .toMatch(/<text wx:if="[^"]*scrollable === false[^"]*" text-maxline="{{ wrapable \? -1 : 1 }}"/);
+    .toMatch(/<text [^>]*text-maxline="{{ scrollable === false && !wrapable \? 1 : -1 }}"/);
   expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
 });
 
-test('NoticeBar wraps a native action view with the body text', async () => {
-  const comp = mount('notice-bar', { type: 'info', wrapable: true, btnText: 'Family Settings' });
-  const emit = jest.spyOn(comp.instance, '$emit');
-  await simulate.sleep(10);
-  const action = comp.querySelector('.smart-notice-bar__content__btn');
-  expect(action.dom.tagName.toLowerCase()).toBe('wx-view');
-  const markup = fs.readFileSync(path.join(root, 'notice-bar/index.wxml'), 'utf8');
-  expect(markup).toMatch(/<view flatten="\{\{false\}\}"[^>]+catch:tap="onClickBtnText">/);
-  expect(markup).toMatch(/<text [^>]*smart-notice-bar__action-label[^>]*btnTextColor[^>]*>\{\{ btnText \}\}<\/text>/);
-  expect(action.dom.parentElement.tagName.toLowerCase()).toBe('wx-text');
-  expect(action.dom.parentElement.textContent.trim()).toBe('Read this in Family Settings');
-  action.dispatchEvent('tap', { bubbles: true, composed: true });
-  await simulate.sleep(0);
-  expect(emit.mock.calls.map(([name]) => name)).toEqual(['btn-click']);
-  comp.querySelector('.smart-notice-bar__content')
-    .dispatchEvent('tap', { bubbles: true, composed: true });
-  await simulate.sleep(0);
-  expect(emit.mock.calls.map(([name]) => name)).toEqual(['btn-click', 'click']);
+// The first case pins the W0 frame: the last body line ends 120 px inside a 307 px content box.
+test.each([
+  [307, [0, 26, 36], '120px', 'absolute'],
+  [160, [0, 13, 26, 36], '', ''],
+])('NoticeBar lays out a visible, independently tappable action at width %d', async (width, offsets, left, position) => {
+  const bodyText = '如果是家中常住成员，建议您将他设为家庭成员，共享家中所有设备和智能场景。';
+  const label = '家庭设置';
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    const selectors = [];
+    const measurements = {
+      '.smart-notice-bar__content': { width },
+      '.smart-notice-bar__last-line': { width: 120 },
+      '.smart-notice-bar__content__btn': { width: 48 },
+    };
+    const chain = {
+      in: () => chain,
+      select: selector => { selectors.push(selector); return chain; },
+      boundingClientRect: () => chain,
+      exec: callback => callback(selectors.map(selector => measurements[selector])),
+    };
+    return chain;
+  });
+  try {
+    const comp = mount('notice-bar', { type: 'info', wrapable: true, text: bodyText, btnText: label });
+    const parent = created.at(-1);
+    await simulate.sleep(0);
+    const content = comp.querySelector('.smart-notice-bar__content');
+    const action = comp.querySelector('.smart-notice-bar__content__btn');
+    expect(action.dom.textContent.trim()).toBe(label);
+    expect(action.dom.parentElement).toBe(content.dom);
+    const body = comp.querySelector('.smart-notice-bar__body');
+    body.dispatchEvent('layout', {
+      detail: {
+        lines: offsets.slice(1).map((end, index) => ({ start: offsets[index], end })),
+        size: { width, height: (offsets.length - 1) * 14 },
+      },
+    });
+    await simulate.sleep(0);
+    expect(comp.querySelector('.smart-notice-bar__last-line').dom.textContent).toBe(bodyText.slice(26));
+    expect(action.dom.style.left).toBe(left);
+    expect(getComputedStyle(action.dom).position).toBe(position);
+    expect(action.dom.textContent.trim()).toBe(label);
+    action.dispatchEvent('tap', { bubbles: true, composed: true });
+    await simulate.sleep(0);
+    expect(parent.data.noticeActions).toBe(1);
+    expect(parent.data.noticeBodyClicks).toBe(0);
+
+    content.dispatchEvent('tap', { bubbles: true, composed: true });
+    await simulate.sleep(0);
+    expect(parent.data.noticeActions).toBe(1);
+    expect(parent.data.noticeBodyClicks).toBe(1);
+  } finally {
+    query.mockRestore();
+  }
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {
