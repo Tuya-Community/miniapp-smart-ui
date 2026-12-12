@@ -59,7 +59,7 @@ fs.writeFileSync(
   JSON.stringify({
     component: true,
     usingComponents: Object.fromEntries(
-      [...Object.keys(variants), 'row', 'grid-item', 'dropdown-menu', 'config-provider'].map(name => [
+      [...Object.keys(variants), 'row', 'grid-item', 'dropdown-menu', 'config-provider', 'tabs', 'tab'].map(name => [
         'smart-' + name, '/' + name + '/index',
       ])
     ),
@@ -86,6 +86,9 @@ fs.writeFileSync(
       <smart-dropdown-item title="{{props.sibling}}"/>
       <smart-dropdown-item id="sparse-item" options="{{props.options}}" value="{{1}}"/>
     </smart-dropdown-menu>` +
+    `<smart-tabs wx:if="{{kind === 'first-tabs-link'}}" id="target" active="{{props.active}}">
+      <smart-tab wx:for="{{props.names}}" wx:key="*this" id="{{item}}" name="{{item}}" title="{{item}}"><text>{{item}}</text></smart-tab>
+    </smart-tabs>` +
     `<smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid'}}" id="target" theme-vars="{{props.vars}}">
       <smart-icon wx:if="{{kind === 'scoped-icon'}}" name="Check" color="{{props.color}}"/>
       <smart-grid wx:else><smart-grid-item icon="check" icon-color="{{props.color}}"/></smart-grid>
@@ -1057,4 +1060,21 @@ test('sparse dropdown rendering reproduces the shared null-option tap behavior',
   await simulate.sleep(5);
   expect(errors.mock.calls).toEqual([[expect.stringContaining("Cannot read properties of null (reading 'value')")]]);
   errors.mockClear();
+});
+
+test.each([false, true])('the first Tabs batch keeps its pane before the microtask (empty: %s)', async initiallyEmpty => {
+  const names = ['A', 'B', 'C'];
+  const tabs = mount('first-tabs-link', { active: 'B', names: initiallyEmpty ? [] : names });
+  const parent = created.at(-1);
+  if (initiallyEmpty) {
+    await simulate.sleep(5);
+    parent.setData({ 'props.names': names });
+  }
+  parent.setData({ 'props.active': 'missing' });
+  await simulate.sleep(20);
+  expect(tabs.data.active).toBe('missing');
+  expect(tabs.data.tabs[tabs.data.currentIndex].title).toBe('B');
+  expect(tabs.instance.children.map(child => [
+    child.data.title, !!child.data.active, !!child.data.shouldShow,
+  ])).toEqual([['A', false, false], ['B', true, true], ['C', false, false]]);
 });

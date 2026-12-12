@@ -35,11 +35,15 @@ function tabStyle(data) {`)
         if (name !== this.getCurrentName()) {`)
       .replace(
         /    updateTabs\(\) \{[\s\S]*?\n    \},/,
-        `    updateTabs(this: TrivialInstance, children = this.children, selection?: { name: unknown }) {
-      this.cancelTabsSync();
+        `    updateTabs(
+      this: TrivialInstance,
+      children = this.children,
+      selection?: { name: unknown },
+      request = this.cancelTabsSync()
+    ) {
       const { data } = this;
       const name = selection ? selection.name : data.active || this.getCurrentName(children);
-      const selected = this.resolveTabsIndex(name, children);
+      const selected = this.resolveTabsIndex(name, children, request);
       this.setData({
         tabs: children.map((child: TrivialInstance) => child.data),
         scrollable: children.length > data.swipeThreshold || !data.ellipsis,
@@ -82,6 +86,10 @@ function tabStyle(data) {`)
       .replace(
         '    setCurrentIndex(currentIndex) {\n      const { data, children = [] } = this;',
         '    setCurrentIndex(this: TrivialInstance, currentIndex, children = this.children) {\n      const { data } = this;'
+      )
+      .replace(
+        '      let hasSubTitle = false;',
+        '      this.rememberTabsSelection(children[currentIndex], currentIndex);\n      let hasSubTitle = false;'
       )
       .replace(
         /      nextTick\(\(\) => \{\n        this\.trigger\('input'\);[\s\S]*?\n      \}\);/,

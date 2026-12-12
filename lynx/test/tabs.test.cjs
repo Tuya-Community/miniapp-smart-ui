@@ -134,10 +134,10 @@ test('an approved tap follows the child through reorder and skips a removed chil
   assert.deepEqual(approved, [0]);
 });
 
-async function namedTabs() {
+function namedTabs(active = 'A', names = ['A', 'B', 'C']) {
   const config = definition('tabs');
   const tab = definition('tab');
-  const { owner } = mount(config, { active: 'A', inited: true, lazyRender: true, useBeforeChange: true });
+  const { owner } = mount(config, { active, inited: true, lazyRender: true, useBeforeChange: true });
   const events = [];
   owner.$emit = (type, detail) => events.push({ type, ...detail });
   function children(...names) {
@@ -152,10 +152,61 @@ async function namedTabs() {
     owner.children = nodes;
     config.relation.relations.tab.linkChanged.call(owner);
   };
-  linked(children('A', 'B', 'C'));
-  await Promise.resolve();
+  linked(children(...names));
   return { config, owner, children, events, linked };
 }
+
+function selectionOf(owner) {
+  return {
+    title: owner.data.tabs[owner.data.currentIndex]?.title,
+    displayed: owner.children.filter(child => child.data.active).map(child => [
+      child.data.title, child.data.shouldRender, child.data.shouldShow,
+    ]),
+  };
+}
+
+test('a controlled selection is rendered by the first relation batch', async () => {
+  const { owner } = namedTabs('B');
+  await Promise.resolve();
+  assert.deepEqual(selectionOf(owner), { title: 'B', displayed: [['B', true, true]] });
+});
+
+test('invalid active updates preserve the first batch selection before any pane was displayed', async () => {
+  for (const initiallyEmpty of [false, true]) {
+    for (const active of ['', 'missing', 0]) {
+      const { config, owner, children, linked } = namedTabs('B', initiallyEmpty ? [] : ['A', 'B', 'C']);
+      if (initiallyEmpty) {
+        await Promise.resolve();
+        linked(children('A', 'B', 'C'));
+      }
+      owner.data.active = active;
+      config.props.active.observer.call(owner, active, 'B');
+      await Promise.resolve();
+
+      assert.equal(owner.data.active, active);
+      assert.deepEqual(selectionOf(owner), { title: 'B', displayed: [['B', true, true]] });
+    }
+  }
+});
+
+test('a valid active update wins over the first relation batch selection', async () => {
+  const { config, owner } = namedTabs('B');
+  owner.data.active = 'C';
+  config.props.active.observer.call(owner, 'C', 'B');
+  await Promise.resolve();
+  assert.deepEqual(selectionOf(owner), { title: 'C', displayed: [['C', true, true]] });
+});
+
+test('an unmatched first batch never activates the placeholder title on a later sync', async () => {
+  const { config, owner, linked } = namedTabs('missing');
+  owner.data.active = 'absent';
+  config.props.active.observer.call(owner, 'absent', 'missing');
+  await Promise.resolve();
+  assert.deepEqual(selectionOf(owner).displayed, []);
+  linked(owner.children);
+  await Promise.resolve();
+  assert.deepEqual(selectionOf(owner).displayed, []);
+});
 
 test('an unmatched active value reconciles reordered and replaced panes against the previous selection', async () => {
   for (const active of ['', 'missing', 0]) {
