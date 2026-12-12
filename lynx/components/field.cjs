@@ -37,6 +37,8 @@ async function patch({ change, declared }) {
     s => s + `
 @import '../cell/index.less';
 .smart-field { z-index:0; }
+.smart-field__label-row { display:flex; flex-direction:row; flex-wrap:nowrap; align-items:flex-start; }
+.smart-field__label--required { flex-shrink:0; }
 .smart-field__error-message > .smart-lynx-text { width:100%; }
 .smart-field__word-limit { display:flex; flex-direction:row; flex-wrap:nowrap; }
 .smart-field__word-limit > text { flex-shrink:0; }
@@ -62,6 +64,9 @@ async function patch({ change, declared }) {
       s.replace(
         `<view class="{{ utils.bem('field__control', [inputAlign, 'custom']) }}"`,
         `<view wx:if="{{ smartLynxStyle.slot(lynxSlotNames, 'input', lynxHasDefaultSlot) }}" class="{{ utils.bem('field__control', [inputAlign, 'custom']) }}"`
+      ).replace(
+        /^( +)(<text wx:if="{{ required }}"[\s\S]*?<slot wx:else name="label" \/>)/m,
+        (_, indent, title) => `${indent}<view wx:if="{{ required || label || smartLynxStyle.slot(lynxSlotNames, 'label', lynxHasDefaultSlot) }}" class="smart-field__label-row">\n${title.split('\n').map((line, index) => index ? '  ' + line : indent + '  ' + line).join('\n')}\n${indent}</view>`
       )
     );
   }

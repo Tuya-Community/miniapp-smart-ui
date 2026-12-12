@@ -481,3 +481,19 @@ test('Sticky keeps its in-flow placeholder out of the native stacking layer', ()
     'z-index': 0,
   });
 });
+
+test('Required Field titles occupy one row and card subtitles remain below it', () => {
+  const css = declarations('field', '.smart-field__label-row');
+  assert.equal(css['flex-direction'], 'row');
+  assert.equal(css['flex-wrap'], 'nowrap');
+  for (const variant of ['cell-input', 'cell-textarea']) {
+    const file = path.join(__dirname, '../lib/field', variant + '.wxml');
+    const { children } = parseDocument(fs.readFileSync(file, 'utf8'), { xmlMode: true });
+    const row = DomUtils.findOne(node => node.attribs.class?.startsWith('smart-field__label-row'), children);
+    const star = DomUtils.findOne(node => node.attribs.class?.startsWith('smart-field__label--required'), row.children);
+    assert.equal(DomUtils.innerText(star), '*');
+    assert.equal(row.children.find(node => node.name === 'label').attribs.for, '{{ name }}');
+    assert.ok(row.children.some(node => node.name === 'slot' && node.attribs.name === 'label'));
+    assert.ok(row.parent.children.some(node => node.attribs?.class?.includes('field__label__card__subtitle')));
+  }
+});
