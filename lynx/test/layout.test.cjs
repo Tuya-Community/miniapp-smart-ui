@@ -304,6 +304,20 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
 });
 
+test('Icon and Sidebar badges paint above their content in the scroll layer', () => {
+  for (const component of ['icon', 'sidebar-item']) {
+    const badgeClass = 'smart-' + component + '__badge-host';
+    const style = declarations(component, '.' + badgeClass);
+    assert.equal(style.position, 'absolute');
+    assert.equal(style['z-index'], '0');
+    assert.equal(style['pointer-events'], 'none');
+    const doc = parseDocument(read(component, 'wxml'), { xmlMode: true });
+    const overlay = DomUtils.findOne(node => node.attribs.class?.startsWith(badgeClass + ' '), doc.children);
+    assert.equal(overlay.parent.children.filter(node => node.type === 'tag').at(-1), overlay);
+  }
+  assert.equal(declarations('icon', '.smart-icon__info')['z-index'], '0');
+});
+
 test('Field forwards its icon class without reserving pseudo views in Icon', () => {
   const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
   assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);
