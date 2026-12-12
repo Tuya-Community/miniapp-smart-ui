@@ -2,6 +2,10 @@ module.exports = function ({ change }) {
   change('picker/index.wxml', s =>
     s
       .replace(
+        /  (<view wx:if="{{ loading }}"[\s\S]*?<\/view>)\n\n([\s\S]*?toolbarPosition === 'bottom'[^>]*>)/,
+        '$2\n  $1'
+      )
+      .replace(
         /<view\s+class="smart-picker__columns"/,
         '<view class="smart-picker__viewport" style="{{ computed.columnsStyle({ itemHeight, visibleItemCount, fullHeight }) }}">\n  <view class="smart-picker__columns"'
       )
@@ -31,6 +35,7 @@ module.exports = function ({ change }) {
     s =>
       s +
       `
+.smart-picker__loading {z-index:0;}
 .smart-picker__frame > .smart-lynx-after {display:none;}
 .smart-picker__viewport {position:relative;width:100%;z-index:0;}
 .smart-picker__columns {position:absolute;top:0;left:0;right:0;z-index:2;}

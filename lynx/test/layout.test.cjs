@@ -318,6 +318,15 @@ test('Icon and Sidebar badges paint above their content in the scroll layer', ()
   assert.equal(declarations('icon', '.smart-icon__info')['z-index'], '0');
 });
 
+test('Picker loading mask covers the toolbar and columns in the scroll layer', () => {
+  const style = declarations('picker', '.smart-picker__loading');
+  assert.equal(style.position, 'absolute');
+  assert.equal(style['z-index'], '0');
+  const doc = parseDocument(read('picker', 'wxml'), { xmlMode: true });
+  const mask = DomUtils.findOne(node => node.attribs.class?.startsWith('smart-picker__loading '), doc.children);
+  assert.equal(mask.parent.children.filter(node => node.type === 'tag').at(-1), mask);
+});
+
 test('Field forwards its icon class without reserving pseudo views in Icon', () => {
   const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
   assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);
