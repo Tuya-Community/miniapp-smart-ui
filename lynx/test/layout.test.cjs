@@ -448,3 +448,36 @@ test('Native bottom toolbars add the host inset outside the action height', () =
     assert.equal(rule.height, `calc(var(--${name}-height, ${height}px) + env(safe-area-inset-bottom))`);
   }
 });
+
+test('Sticky keeps its in-flow placeholder out of the native stacking layer', () => {
+  const vm = require('node:vm');
+  const exported = { exports: {} };
+  vm.runInNewContext(read('sticky', 'wxs'), {
+    module: exported,
+    require(name) {
+      if (name.endsWith('style.wxs')) {
+        return values => Object.fromEntries(
+          Object.entries(values).filter(([, value]) => value !== '' && value != null)
+        );
+      }
+      assert.match(name, /add-unit\.wxs$/);
+      return value => `${value}px`;
+    },
+  });
+  const { containerStyle, wrapStyle } = exported.exports;
+  const props = { height: 46, offsetTop: 50, zIndex: 17 };
+
+  assert.deepEqual(containerStyle({ ...props, fixed: false }), {});
+  assert.deepEqual(wrapStyle({ ...props, fixed: false, transform: 0 }), { 'z-index': 0 });
+
+  assert.deepEqual(containerStyle({ ...props, fixed: true }), { height: '46px' });
+  assert.deepEqual(wrapStyle({ ...props, fixed: true, transform: 0 }), {
+    top: '50px',
+    'z-index': 17,
+  });
+
+  assert.deepEqual(wrapStyle({ ...props, fixed: false, transform: 20 }), {
+    transform: 'translate3d(0, 20px, 0)',
+    'z-index': 0,
+  });
+});
