@@ -484,7 +484,7 @@ test('NoticeBar puts the one-line overflow rule on the visible text', async () =
   expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
 });
 
-// The first case pins the W0 frame: the last body line ends 120 px inside a 307 px content box.
+// The WebView reference has 120 px of text on the last line in a 307 px content box.
 test.each([
   [307, [0, 26, 36], '120px', 'absolute'],
   [160, [0, 13, 26, 36], '', ''],
