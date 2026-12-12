@@ -27,9 +27,11 @@ function icon(data) {
       writes.push(patch);
       Object.assign(this.data, patch);
     },
+    setView(patch) { this.setData(patch); },
     ...options.methods,
   };
   options.created.call(instance);
+  for (const key of Object.keys(data)) options.props[key]?.observer?.call(instance);
   const relation = options.relation.relations['../config-provider/index'];
   return {
     data: instance.data,
@@ -56,14 +58,19 @@ function icon(data) {
 
 test('Icon supplies the host palette in the first render and skips native writes for ordinary props', async () => {
   const comp = icon({ name: 'M0 0 L1 1 Z' });
-  assert.equal(comp.data.lynxIconTheme['--icon-color'], '#123456');
-  assert.equal(comp.data.lynxIconTheme['--custom-paint'], '#226688');
+  assert.deepEqual({ ...comp.data.lynxIconTheme }, { '--icon-color': '#123456' });
   await Promise.resolve();
   comp.change({ name: 'M0 0 L2 2 Z', color: '#abcdef', customStyle: 'width:30px' });
   await Promise.resolve();
-  comp.change({ color: 'var(--custom-paint)' });
-  await Promise.resolve();
   assert.deepEqual(comp.writes, []);
+});
+
+test('Icon resolves an explicit prop variable before returning from its observer', async () => {
+  const comp = icon({ name: 'M0 0 L1 1 Z', customStyle: 'color:var(--custom-paint)' });
+  assert.equal(comp.data.lynxIconTint.value, '#226688');
+  assert.equal(comp.writes.length, 1);
+  await Promise.resolve();
+  assert.equal(comp.writes.length, 1);
 });
 
 test('Icon sends only the color when asynchronous theme context changes the drawing', async () => {
