@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { Script } = require('node:vm');
 const postcss = require('postcss');
 const { parseDocument, DomUtils } = require('htmlparser2');
 
@@ -251,11 +252,39 @@ test('Duo Popup omits rules whose keyboard exclusions cannot be expressed', () =
 });
 
 
-test('Radio composites the disabled selected fill, border, and glyph as a group on iOS', () => {
+test('Radio composites only selected indicators disabled by the option or its parent', () => {
   const doc = parseDocument(read('radio', 'wxml'), { xmlMode: true });
   const icon = DomUtils.findOne(node =>
     node.attribs.class?.startsWith('smart-lynx-inline-icon-host '), doc.children);
-  assert.match(icon.attribs['overlap-ios'], /disabled.*parentDisabled.*&&.*lynxRelationData.checked/);
+  const binding = icon.attribs['overlap-ios'];
+  const overlap = new Script(binding.slice(2, -2));
+
+  for (const [disabled, parentDisabled, checked, expected] of [
+    [false, false, false, false],
+    [false, false, true, false],
+    [true, false, false, false],
+    [true, false, true, true],
+    [false, true, false, false],
+    [false, true, true, true],
+    [true, true, false, false],
+    [true, true, true, true],
+  ]) {
+    assert.equal(overlap.runInNewContext({ disabled, lynxRelationData: { parentDisabled, checked } }),
+      expected, `linked: option disabled=${disabled}, parent disabled=${parentDisabled}, selected=${checked}`);
+  }
+  const beforeLink = {
+    disabled: false,
+    parentDisabled: false,
+    name: 'active',
+    value: 'active',
+    lynxRelationData: undefined,
+    lynxParentProps: { parentDisabled: true, value: 'inactive' },
+  };
+  assert.equal(overlap.runInNewContext(beforeLink), false, 'initial parent selection wins');
+  beforeLink.lynxParentProps.value = 'active';
+  assert.equal(overlap.runInNewContext(beforeLink), true, 'initial parent disabled applies');
+  assert.equal(overlap.runInNewContext({ ...beforeLink, lynxRelationData: false }), false,
+    'after unlink, standalone state wins');
 });
 
 test('Button hairlines inherit the same border color as ordinary buttons', () => {
