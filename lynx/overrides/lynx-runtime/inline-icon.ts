@@ -3,7 +3,7 @@ import { resolveColor } from './icon-visual';
 import { theme, themeVars } from './palette';
 import { batchRefresh } from './refresh';
 
-export const decorativeIconColor = 'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))';
+export { iconDefaultColor as decorativeIconColor } from './icon-visual';
 export const themeMethod = 'refreshLynxInlineIcons';
 
 export function seedIconColors(inputs: string[], vars: Record<string, string>) {

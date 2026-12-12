@@ -46,7 +46,7 @@ fs.writeFileSync(path.join(holder, 'index.wxml'), `
   <smart-rate wx:if="{{kind === 'bare-rate'}}" id="target"/>
   <smart-rate wx:if="{{kind === 'size-rate'}}" id="target" size="30"/>
   <smart-grid-item wx:if="{{kind === 'bare-slot'}}" id="target"><text slot="icon">Named glyph</text></smart-grid-item>
-  <smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid' || kind === 'scoped-rate'}}" id="provider" theme-vars="{{p.vars}}">
+  <smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid' || kind === 'scoped-rate'}}" id="provider" theme="{{p.theme}}" theme-vars="{{p.vars}}">
     <smart-icon wx:if="{{kind === 'scoped-icon' && p.visible !== false}}" id="target" name="{{p.name}}" color="{{p.color}}" />
     <smart-grid wx:if="{{kind === 'scoped-grid'}}"><smart-grid-item id="target" icon="{{p.name}}" icon-color="{{p.color}}" dot="{{p.dot}}" badge="{{p.badge == null ? null : p.badge}}" info="{{p.info == null ? null : p.info}}" icon-prefix="{{p.prefix || 'smart-icon'}}" use-slot="{{p.useSlot}}">
       <text slot="icon">Named glyph</text><text slot="text">Secondary text</text><text>Main content</text>
@@ -198,6 +198,12 @@ test.each([
   expect(fills()).toEqual([expected]);
 });
 
+test.each(['scoped-icon', 'scoped-grid'])('%s paints its implicit glyph with the dark WebView default', async kind => {
+  const parent = mount(kind, { name: check, theme: 'dark' });
+  await settle();
+  expect(paint(glyph(target(parent)).data.source)).toEqual([check, 'rgba(255, 255, 255, 0.7)']);
+});
+
 test.each(['icon', 'grid'])('I02 %s keeps SVG identity through same-name variable changes', async kind => {
   const parent = mount(kind, { name: check, color: 'var(--app-M1)' });
   await settle();
@@ -275,8 +281,8 @@ test.each([
 test.each([
   ['icon', { name: check, color: '#aa2211' }, '#aa2211'],
   ['icon', { name: check, style: 'color:#aa2211' }, '#aa2211'],
-  ['icon', { name: check }, 'rgba(0, 0, 0, 0.9)'],
-  ['grid', { name: check }, 'rgba(0, 0, 0, 0.9)'],
+  ['icon', { name: check }, 'rgba(0, 0, 0, 0.7)'],
+  ['grid', { name: check }, 'rgba(0, 0, 0, 0.7)'],
 ])('I08 first %s template paints %j before attach', (kind, input, color) => {
   const parent = draw(kind, input);
   expect(paint(glyph(target(parent))?.data.source)).toEqual([check, color]);
@@ -297,7 +303,7 @@ test.each([true, false])('I11 an unrelated Provider leaves sibling host drawings
   const ids = ['host-icon', 'host-grid', 'direct'];
   const initial = ids.map(id => paint(glyph(parent.querySelector('#' + id))?.data.source)?.[1]);
   expect(Object.fromEntries(ids.map((id, i) => [id, initial[i]]))).toEqual({
-    'host-icon': 'rgba(0, 0, 0, 0.9)', 'host-grid': 'rgba(0, 0, 0, 0.9)', direct: '#aa2211',
+    'host-icon': 'rgba(0, 0, 0, 0.7)', 'host-grid': 'rgba(0, 0, 0, 0.7)', direct: '#aa2211',
   });
 });
 
@@ -671,7 +677,7 @@ test.each(['', '/one.png'])('Icon ignores a pending tint from %j', async name =>
   set(p, { name: check, color: '' });
   await settle();
   const sources = events.filter(e => !e.lifecycle).map(e => paint(e.source));
-  expect(sources).toEqual([[check, 'rgba(0, 0, 0, 0.9)']]);
+  expect(sources).toEqual([[check, 'rgba(0, 0, 0, 0.7)']]);
 });
 
 test('Rate preserves local selection when the parent disables it without updating value', async () => {
@@ -707,7 +713,7 @@ test('GridItem ignores a pending tint from an unknown glyph before restoring a d
   set(parent, { name: check, color: '' });
   await settle();
   expect(events.filter(event => !event.lifecycle).map(event => paint(event.source)))
-    .toEqual([[check, 'rgba(0, 0, 0, 0.9)']]);
+    .toEqual([[check, 'rgba(0, 0, 0, 0.7)']]);
 });
 
 test.each(['icon', 'grid'])('%s resumes with the tint changed while detached', async kind => {

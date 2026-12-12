@@ -1,5 +1,5 @@
 const svgUriPrefix = 'data:image/svg+xml';
-const iconDefaultColor = 'var(--icon-color, var(--app-B4-N1, #323233))';
+const iconDefaultColor = 'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))';
 const styleColor = new RegExp('(?:^|;)[ \\t\\r\\n]*color[ \\t\\r\\n]*:[ \\t\\r\\n]*([^;]+)');
 const svgTag = new RegExp('<svg(?=[^A-Za-z0-9_]|$)');
 const rootFill = new RegExp('<svg[^>]*[^A-Za-z0-9_]fill=');
@@ -132,4 +132,4 @@ function iconVisual(name: string, color: string | null) {
   return { svg: svg, src: src };
 }
 
-export { escapeXml, iconColorInput, iconVisual, paintSvg, resolveColor, svgSource };
+export { escapeXml, iconColorInput, iconDefaultColor, iconVisual, paintSvg, resolveColor, svgSource };
