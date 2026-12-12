@@ -525,3 +525,22 @@ test('Search Field places the clear glyph at the end of its layout box', () => {
   assert.equal(css['padding-right'], '0');
   assert.equal(css['margin-right'], '0');
 });
+
+test('Popover separates the fixed viewport layer from anchor-relative panel positioning', () => {
+  const frame = declarations('popover', '.smart-popover-viewport-frame');
+  assert.equal(frame.position, 'fixed');
+  assert.equal(frame['z-index'], '102');
+  assert.equal(frame['pointer-events'], 'none');
+  const panel = declarations('popover', '.smart-popover-overlay');
+  assert.equal(panel.position, 'absolute');
+  assert.equal(panel['z-index'], undefined);
+  assert.equal(panel['pointer-events'], 'auto');
+  const doc = parseDocument(read('popover', 'wxml'), { xmlMode: true });
+  const panels = DomUtils.findAll(node => node.attribs.class?.startsWith('smart-popover-overlay '), doc.children);
+  assert.equal(panels.length, 2);
+  for (const node of panels) {
+    assert.match(node.parent.attribs.class, /^smart-popover-viewport-frame/);
+    assert.match(node.parent.attribs.style, /lynxPopoverAnchorStyle/);
+    assert.ok(node.attribs['catch:tap']);
+  }
+});

@@ -46,7 +46,7 @@ const variants = {
   stepper: 'lynx-slot-names="{{props.slots}}"',
   circle: 'percent="{{props.percent}}" size="{{props.size}}"',
   popup: 'show="{{props.show}}" duration="{{props.duration}}" lynx-position="{{props.position}}" safe-area-inset-bottom="{{props.safeAreaInsetBottom}}" safe-area-inset-bottom-min="{{props.minimum}}"',
-  popover: 'placement="{{props.placement}}" trigger="{{props.trigger}}" duration="{{0}}"',
+  popover: 'placement="{{props.placement}}" trigger="{{props.trigger}}" show="{{props.show}}" duration="{{0}}"',
   toast: 'show="{{props.show}}" message="{{props.message}}"',
   'collapse-item': 'title="{{props.title}}" disabled="{{props.disabled}}"',
   battery: 'in-charging="{{props.inCharging}}" value="{{props.value}}"',
@@ -920,19 +920,61 @@ test('Collapse draws a downward arrow when closed and an upward arrow when expan
   expect(source()).toContain('rgba(0, 0, 0, 0.2)');
 });
 
+function mockPopoverRects(rectForAnchor, origin = { left: 0, top: 0 }) {
+  return jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    let selector;
+    const query = {
+      in: () => query,
+      select: value => ((selector = value), query),
+      boundingClientRect: () => query,
+      exec: callback => callback([selector === '.smart-popover' ? rectForAnchor() : origin]),
+    };
+    return query;
+  });
+}
+
+test('Popover remeasures its anchor relative to the fixed viewport after a scroll', async () => {
+  let anchorTop = 580;
+  const query = mockPopoverRects(() => ({ top: anchorTop, left: 26, width: 92, height: 48 }), {
+    left: 2, top: 40,
+  });
+  try {
+    const popover = mount('popover', { placement: 'right', trigger: 'tap' });
+    const frame = () => popover.querySelector('.smart-popover-viewport-frame');
+    popover.setData({ show: true });
+    await simulate.sleep(15);
+    expect(frame().dom.style.cssText).toMatch(/left: 24px; top: 540px; width: 92px; height: 48px/);
+    popover.setData({ show: false });
+    await simulate.sleep(310);
+    expect(frame()).toBeFalsy();
+    anchorTop = 280;
+    popover.setData({ show: true });
+    await simulate.sleep(15);
+    expect(frame().dom.style.top).toBe('240px');
+  } finally {
+    query.mockRestore();
+  }
+});
+
 test.each([
   ['bottomLeft', 'tap'],
   ['top', 'longpress'],
   ['right', 'tap'],
 ])('Popover delivers an in-bounds arrow to the renderer (%s, %s)', async (placement, trigger) => {
-  const popover = mount('popover', { placement, trigger });
-  popover.setData({ show: true });
-  await simulate.sleep(10);
-  const source = popover.querySelector('.smart-popover-overlay-arrow')
-    .querySelector('.smart-icon__image').instance.data.source;
-  expect(source).toContain('viewBox="0 0 18 6"');
-  expect(source).toContain('d="M5 6 L9 0 L13 6 Z"');
-  expect(source).not.toContain('stroke="purple"');
+  const query = mockPopoverRects(() => ({ top: 100, left: 26, width: 92, height: 48 }));
+  try {
+    const initiallyShown = trigger === 'longpress';
+    const popover = mount('popover', { placement, trigger, show: initiallyShown });
+    if (!initiallyShown) popover.setData({ show: true });
+    await simulate.sleep(15);
+    const source = popover.querySelector('.smart-popover-overlay-arrow')
+      .querySelector('.smart-icon__image').instance.data.source;
+    expect(source).toContain('viewBox="0 0 18 6"');
+    expect(source).toContain('d="M5 6 L9 0 L13 6 Z"');
+    expect(source).not.toContain('stroke="purple"');
+  } finally {
+    query.mockRestore();
+  }
 });
 
 test('Toast preserves projected text while switching between text and icon modes', async () => {
