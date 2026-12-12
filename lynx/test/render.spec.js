@@ -343,9 +343,12 @@ test.each([
   expect(spinner.dom.style.width).toBe('24px');
   expect(comp.querySelector('.smart-loading__artwork').dom.tagName.toLowerCase()).toBe('svg-render');
   const module = { exports: {} };
-  require('node:vm').runInNewContext(fs.readFileSync(path.join(root, 'loading/index.wxs'), 'utf8'), {
-    module, require: () => undefined,
-  });
+  const wxs = fs.readFileSync(path.join(root, 'loading/index.wxs'), 'utf8');
+  // The native WXS reader leaves backslashes before SVG attribute quotes intact.
+  const artworkLiteral = wxs.match(new RegExp(type + ":\\s*'(<svg[^']+</svg>)'"))?.[1];
+  expect(artworkLiteral).toContain(`viewBox="${viewBox}"`);
+  expect(artworkLiteral).not.toContain('\\');
+  require('node:vm').runInNewContext(wxs, { module, require: () => undefined });
   const source = module.exports.artwork(type, comp.data.lynxLoadingColor);
   expect(source).toContain(`viewBox="${viewBox}"`);
   expect(source.match(/<path /g)).toHaveLength(paths);
