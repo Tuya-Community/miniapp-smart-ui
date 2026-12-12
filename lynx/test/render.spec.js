@@ -31,6 +31,7 @@ const variants = {
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   switch: 'loading="{{true}}" size="{{props.size}}" stop-click-propagation="{{props.stopPropagation}}"',
+  search: 'input-align="center" placeholder="Find a device"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
   picker: 'columns="{{props.columns}}" value-key="{{props.valueKey}}"',
@@ -357,6 +358,14 @@ test.each([false, true])('Switch sizes its loading artwork to the knob (stop pro
   const knob = comp.querySelector('.smart-switch__node').dom;
   expect(knob.querySelector('[class*="smart-loading__spinner"]').style.width).toBe('100%');
   expect(knob.querySelector('[class*="smart-loading__text"]')).toBeNull();
+});
+
+test('Search forwards centered alignment to the actual Field input', async () => {
+  const comp = mount('search', {});
+  await simulate.sleep(10);
+  const input = comp.dom.querySelector('[class*="smart-field__control--center"]');
+  expect(input).not.toBeNull();
+  expect(input.className).toContain('smart-search__input');
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {
