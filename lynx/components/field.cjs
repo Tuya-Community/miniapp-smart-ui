@@ -2,6 +2,7 @@ const { inlineDecorativeIcons, seedCellArrowColor } = require('../../build/lynx-
 
 async function patch({ change, declared }) {
   await seedCellArrowColor({ change, declared }, 'field');
+  const clearColor = await declared('field/index.less', '.smart-field__clear-root', '--icon-color');
   change('field/index.ts', s =>
     s
       .replace(/^import Xmark from [^\n]+\n/m, '')
@@ -39,6 +40,7 @@ async function patch({ change, declared }) {
 .smart-field { z-index:0; }
 .smart-field__label-row { display:flex; flex-direction:row; flex-wrap:nowrap; align-items:flex-start; }
 .smart-field__label--required { flex-shrink:0; }
+.smart-field__body--search > .smart-field__clear-root { padding-right:0; margin-right:0; }
 .smart-field__error-message > .smart-lynx-text { width:100%; }
 .smart-field__word-limit { display:flex; flex-direction:row; flex-wrap:nowrap; }
 .smart-field__word-limit > text { flex-shrink:0; }
@@ -72,6 +74,10 @@ async function patch({ change, declared }) {
   }
   change('field/cell-input.wxml', s =>
     s
+      .replace(
+        'name="{{ clearIcon }}"',
+        `name="{{ clearIcon }}" color="${clearColor}"`
+      )
       .replace(
         'class="smart-field__icon-container"',
         `wx:if="{{ rightIcon || icon || smartLynxStyle.slot(lynxSlotNames, 'right-icon', lynxHasDefaultSlot) || smartLynxStyle.slot(lynxSlotNames, 'icon', lynxHasDefaultSlot) }}"

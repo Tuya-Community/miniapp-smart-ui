@@ -703,8 +703,10 @@ test('Cell SVGs bubble to the row and a bitmap still uses Icon', async () => {
 
 test('Field inlines the left SVG and keeps the right button and clear events', async () => {
   const comp = mount('field', { type: 'text', leftIcon: 'check', rightIcon: 'warning' });
+  fills.length = 0;
   comp.setData({ showClear: true });
   await simulate.sleep(10);
+  expect(fills).toContain('rgba(0, 0, 0, 0.3)');
   expect(comp.dom.querySelectorAll('smart-icon')).toHaveLength(2);
   expect(comp.querySelectorAll('.smart-lynx-inline-icon-image')).toHaveLength(1);
   const events = [];

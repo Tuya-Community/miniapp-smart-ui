@@ -519,3 +519,9 @@ test('Right Popover panels size themselves to their contents in both trigger mod
     assert.match(panel.attribs.style, /customStyle/);
   }
 });
+
+test('Search Field places the clear glyph at the end of its layout box', () => {
+  const css = declarations('field', '.smart-field__body--search > .smart-field__clear-root');
+  assert.equal(css['padding-right'], '0');
+  assert.equal(css['margin-right'], '0');
+});
