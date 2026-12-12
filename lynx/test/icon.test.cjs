@@ -85,6 +85,48 @@ test('Icon sends only the color when asynchronous theme context changes the draw
   ]);
 });
 
+test('Field seeds only its left SVG color and still forwards scoped arrow color', async () => {
+  let themeChange;
+  const vars = { '--icon-color': 'var(--host-paint)', '--host-paint': '#123456', '--unused': '#fedcba' };
+  const host = {
+    getThemeInfo: () => vars,
+    onThemeChange: callback => { themeChange = callback; },
+  };
+  const { adapt } = adapterRuntime({ globals: { ty: host } });
+  const arrow = 'var(--cell-right-icon-color, #cccccc)';
+  const options = adapt('field', {
+    data: { lynxCellArrowColor: arrow },
+    props: { type: String, leftIcon: String, isLink: Boolean },
+  });
+  const providers = [];
+  const field = {
+    data: { ...options.data, type: 'text', leftIcon: 'check', isLink: true },
+    ...options.methods,
+    getRelationNodes: () => providers,
+    setData(values) { Object.assign(this.data, values); },
+  };
+  options.created.call(field);
+  assert.deepEqual({ ...field.data.lynxInlineIconTheme }, { '--icon-color': '#123456' });
+  await Promise.resolve();
+  assert.deepEqual({ ...field.data.lynxInlineIconColors }, {});
+
+  providers.push({ data: { themeVars: { iconColor: '#334466', cellRightIconColor: '#445577' } } });
+  options.relation.relations['../config-provider/index'].linked.call(field);
+  await Promise.resolve();
+  assert.deepEqual({ ...field.data.lynxInlineIconColors }, {
+    'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))': '#334466',
+    [arrow]: '#445577',
+  });
+  providers.pop();
+  vars['--host-paint'] = '#654321';
+  themeChange();
+  await Promise.resolve();
+  assert.deepEqual({ ...field.data.lynxInlineIconColors }, {
+    'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))': '#654321',
+  });
+  options.destroyed.call(field);
+});
+
 test('Icon cancels pending theme work when destroyed', async () => {
   const comp = icon({ name: 'M0 0 L1 1 Z' });
   comp.setTheme('#fedcba');

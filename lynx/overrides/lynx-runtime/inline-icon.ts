@@ -9,10 +9,11 @@ export const themeMethod = 'refreshLynxInlineIcons';
 export function applyInlineIconColors(
   options: Options,
   inputs: (data: Options) => string[],
-  props: string[] = []
+  props: string[] = [],
+  initialTheme: (vars: Record<string, string>) => Record<string, string> = vars => vars
 ) {
   const initial = themeVars(null);
-  Object.assign(options.data, { lynxInlineIconTheme: initial, lynxInlineIconColors: {} });
+  Object.assign(options.data, { lynxInlineIconTheme: initialTheme(initial), lynxInlineIconColors: {} });
   batchRefresh(options, themeMethod, owner => {
     const { data } = owner;
     const colors: Record<string, string> = {};
