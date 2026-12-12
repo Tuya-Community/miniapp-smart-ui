@@ -348,6 +348,24 @@ test('Field ignores stale cursorless echoes from an unfocused native editor', as
   expect(comp.data.value).toBe('new');
 });
 
+test('Field forwards only changed formatted values to the native editor', async () => {
+  const comp = mount('field', { value: '42', maxlength: -1 });
+  expect(comp.data.innerValue).toBe('42');
+  const write = jest.spyOn(comp.instance, 'setData');
+  const editorWrites = () => write.mock.calls
+    .map(([patch]) => patch)
+    .filter(patch => Object.hasOwn(patch, 'innerValue'));
+
+  comp.setData({ numberFormat: true, locale: 'en-US' });
+  await simulate.sleep(0);
+  expect(editorWrites()).toEqual([]);
+
+  comp.setData({ value: '1234' });
+  await simulate.sleep(0);
+  expect(editorWrites()).toEqual([{ innerValue: '1,234' }]);
+  expect(comp.data.innerValue).toBe('1,234');
+});
+
 test('Image bitmap tint uses its native attribute and preserves load/error API', async () => {
   const comp = mount('image', {
     src: 'https://example.com/icon.png',

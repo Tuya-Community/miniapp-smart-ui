@@ -1,4 +1,7 @@
 module.exports = function ({ change }) {
+  change('field/index.ts', s =>
+    s.replace('\n      this.setData({ innerValue: displayValue });', '\n      this.setView({ innerValue: displayValue });')
+  );
   // Native slot projection must not split a Field's background and input into
   // separate layout hosts. Keep its children in one Field-owned Cell layout;
   // an empty optional Cell is used only for the unchanged trailing arrow.
