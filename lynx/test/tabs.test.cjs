@@ -369,3 +369,152 @@ test('a newer layout request does not discard animation after the first valid sc
   await Promise.resolve();
   assert.equal(owner.data.scrollWithAnimation, true);
 });
+
+test('an approval followed by a reorder delivers the approved child, not the prior index', async () => {
+  const { owner, events, linked } = await namedTabs();
+  owner.onTap({ currentTarget: { dataset: { index: 1 } } });
+  events[0].callback(true);
+  const [a, b, c] = owner.children;
+  linked([b, a, c]);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.filter(event => event.type === 'click').map(({ name, title }) => [name, title]), [['B', 'B']]);
+});
+
+test('removing the target, moving it to another parent, disabling it or rejecting approval emits no click', async () => {
+  for (const scenario of ['remove', 'move', 'disable', 'reject', 'detach']) {
+    const { config, owner, events, linked } = await namedTabs();
+    owner.onTap({ currentTarget: { dataset: { index: 1 } } });
+    const [a, b, c] = owner.children;
+    if (scenario === 'remove') linked([a, c]);
+    if (scenario === 'move') {
+      b.parent = {};
+      linked([a, c]);
+    }
+    if (scenario === 'disable') b.data.disabled = true;
+    if (scenario === 'detach') config.destroyed.call(owner);
+    events[0].callback(scenario !== 'reject');
+    await new Promise(setImmediate);
+    assert.deepEqual(events.map(event => event.type), ['before-change'], scenario);
+  }
+});
+
+test('ordinary Tabs approval, selected clicks, direct clicks and disabled taps keep their event contracts', async () => {
+  const { owner, events } = await namedTabs();
+  const tap = index => owner.onTap({ currentTarget: { dataset: { index } } });
+  tap(1);
+  events[0].callback(true);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(({ type, index, name }) => [type, index, name]), [
+    ['before-change', 1, 'B'], ['input', 1, 'B'], ['change', 1, 'B'], ['click', 1, 'B'],
+  ]);
+  events.length = 0;
+  tap(1);
+  events[0].callback(true);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(event => event.type), ['before-change', 'click']);
+  events.length = 0;
+  owner.data.useBeforeChange = false;
+  tap(0);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(event => event.type), ['input', 'change', 'click']);
+  events.length = 0;
+  owner.children[2].data.disabled = true;
+  tap(2);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(event => event.type), ['disabled']);
+});
+
+test('baseline layout reports the current width with the known repeated scroll target after manual scroll', async () => {
+  const { owner, writes, frames, queries } = layoutFixture({
+    tabs: Array.from({ length: 5 }, () => ({})), currentIndex: 2, ellipsis: false,
+  });
+  async function measure(widths, scroll = false) {
+    owner.requestTabsLayout(scroll);
+    frames.shift()();
+    const { selectors, done } = queries.shift();
+    done(selectors.map(selector => {
+      if (selector === '.smart-tab') return widths.map(width => ({ width, height: 30 }));
+      return { width: selector === '.smart-tabs__line' ? 16 : 240 };
+    }));
+    await Promise.resolve();
+  }
+  await measure([80, 80, 80, 80, 80], true);
+  assert.equal(owner.data.scrollLeft, 80);
+  owner.recordTabsScroll(0);
+  writes.length = 0;
+  await measure([40, 80, 160, 80, 80]);
+  assert.equal(owner.data.cardWidth, 160);
+  assert.equal(owner.data.scrollLeft, 80);
+  assert.equal(writes.some(patch => Object.hasOwn(patch, 'scrollLeft')), false);
+});
+
+test('resizing a fixed Tabs viewport remeasures both title geometry and scroll', async () => {
+  const { owner, frames, queries } = layoutFixture({
+    tabs: Array.from({ length: 5 }, () => ({})), currentIndex: 2, lynxViewportWidth: 240,
+  });
+  async function feed(width, tabWidth) {
+    await Promise.resolve();
+    while (queries.length) {
+      const { selectors, done } = queries.shift();
+      done(selectors.map(selector => selector === '.smart-tab'
+        ? Array.from({ length: 5 }, () => ({ width: tabWidth, height: 30 }))
+        : { width: selector === '.smart-tabs__line' ? 16 : width }));
+      await Promise.resolve();
+    }
+  }
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  await feed(240, 105.6);
+  assert.ok(Math.abs(owner.data.scrollLeft - 144) < 0.001);
+  owner.requestTabsLayout(true);
+  frames.shift()();
+  await feed(480, 211.2);
+  assert.equal(owner.data.lynxViewportWidth, 480);
+  assert.ok(Math.abs(owner.data.cardWidth - 211.2) < 0.001);
+  assert.ok(Math.abs(owner.data.scrollLeft - 288) < 0.001);
+});
+
+test('an approved swipe skips disabled tabs and sends input and change without a click', async () => {
+  const { owner, events } = await namedTabs();
+  owner.data.swipeable = true;
+  owner.children[1].data.disabled = true;
+  Object.assign(owner, { swiping: true, direction: 'horizontal', deltaX: -90, offsetX: 90 });
+  owner.onTouchEnd();
+  events[0].callback(true);
+  await new Promise(setImmediate);
+  assert.deepEqual(events.map(({ type, index, name }) => [type, index, name]), [
+    ['before-change', 2, 'C'], ['input', 2, 'C'], ['change', 2, 'C'],
+  ]);
+});
+
+test('Tabs strictly distinguishes numeric and string names and selects the first duplicate', async () => {
+  const { config, owner } = await namedTabs('0', ['X', 0, '0', '0', '']);
+  assert.equal(owner.data.currentIndex, 2);
+  config.props.active.observer.call(owner, 0, '0');
+  assert.equal(owner.data.currentIndex, 1);
+  config.props.active.observer.call(owner, 4, 0);
+  assert.equal(owner.data.currentIndex, 4);
+});
+
+for (const [lazyRender, inactiveDestroy, animated, renderA, renderC, showInactive] of [
+  [false, false, false, true, true, false],
+  [false, false, true, true, true, true],
+  [false, true, false, false, false, false],
+  [false, true, true, false, false, true],
+  [true, false, false, true, false, false],
+  [true, false, true, true, false, true],
+  [true, true, false, false, false, false],
+  [true, true, true, false, false, true],
+]) {
+  const title = `pane render flags survive A to B (lazy=${lazyRender}, destroy=${inactiveDestroy}, animated=${animated})`;
+  test(title, async () => {
+    const { config, owner } = namedTabs();
+    Object.assign(owner.data, { lazyRender, inactiveDestroy, animated });
+    await Promise.resolve();
+    owner.data.active = 'B';
+    config.props.active.observer.call(owner, 'B', 'A');
+    assert.deepEqual(owner.children.map(({data}) => [data.active, data.shouldRender, data.shouldShow]), [
+      [false, renderA, showInactive], [true, true, true], [false, renderC, showInactive],
+    ]);
+  });
+}
