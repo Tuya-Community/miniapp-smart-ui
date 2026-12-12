@@ -244,6 +244,16 @@ test('Radio composites the disabled selected fill, border, and glyph as a group 
   assert.match(icon.attribs['overlap-ios'], /disabled.*parentDisabled.*&&.*lynxRelationData.checked/);
 });
 
+test('Button hairlines inherit the same border color as ordinary buttons', () => {
+  for (const type of ['default', 'info', 'primary', 'danger', 'warning']) {
+    const variant = declarations('button', '.smart-button--' + type);
+    assert.equal(variant['--smart-lynx-border-color'],
+      variant.border.split(' solid ')[1], type);
+  }
+  const outline = declarations('button', '.smart-button--hairline > .smart-lynx-after');
+  assert.equal(outline['border-color'], 'var(--smart-lynx-border-color, transparent)');
+});
+
 test('Stepper input uses the borderless WebView value field', () => {
   const input = declarations('stepper', '.smart-stepper__input');
   assert.equal(input['border-top-width'], undefined);

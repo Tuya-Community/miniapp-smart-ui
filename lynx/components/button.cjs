@@ -43,6 +43,13 @@ module.exports = {
       2
     )
   );
-  change('button/index.less', source => source + '\n' + `.smart-button { flex-direction:row; align-self:flex-start; }
+  change('button/index.less', source => source.replace(
+    /(border:\s*var\(--button-border-width, @button-border-width\) solid\s+(var\(--button-[a-z]+-border-color, @button-[a-z]+-border-color\));)/g,
+    '$1\n    border-color: $2;',
+    5
+  ) + '\n' + `.smart-button { flex-direction:row; align-self:flex-start; }
 .smart-button--large, .smart-button--block { align-self:stretch; }` + '\n');
+  change('button/index.wxs', source =>
+    source.replace('properties.border = 0;', "properties.border = 0;\n    properties['border-color'] = 'transparent';")
+  );
 };
