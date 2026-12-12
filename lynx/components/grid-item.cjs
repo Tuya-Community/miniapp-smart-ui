@@ -1,4 +1,7 @@
 function patch({ change }) {
+  change('grid-item/index.ts', source =>
+    source.replace('this.setData({\n        center,', 'this.setView({\n        center,')
+  );
   change('grid-item/index.wxml', source =>
     source.replace('columnNum, index', 'columnNum, index, lynxTrackWidth')
       .replace('size="{{ iconSize }}"', "size=\"{{ iconSize || 'var(--grid-item-icon-size,26px)' }}\"")

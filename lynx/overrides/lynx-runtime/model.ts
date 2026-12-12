@@ -6,16 +6,25 @@ export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function calendarParts(value: number) {
+type CalendarParts = { year: number; month: number; weekday: number; days: number };
+
+export function calendarParts(value: number, previous?: CalendarParts | null) {
   if (value === null || value === undefined) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return {
+  const parts = {
     year: date.getFullYear(),
     month: date.getMonth() + 1,
     weekday: date.getDay(),
     days: new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(),
   };
+  if (
+    previous &&
+    (Object.keys(parts) as (keyof CalendarParts)[]).every(key => parts[key] === previous[key])
+  ) {
+    return previous;
+  }
+  return parts;
 }
 
 export function snap(value: number, min: number, max: number, step: number) {

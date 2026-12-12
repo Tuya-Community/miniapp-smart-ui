@@ -1,5 +1,5 @@
 import { imageVisual } from '../model';
-import { batchRefresh } from '../refresh';
+import { batchRefresh, setChangedData } from '../refresh';
 import { color, theme } from '../palette';
 import { extend, refreshOn, Options } from '../extend';
 
@@ -24,7 +24,7 @@ export function apply(options: Options) {
       src: {
         ...options.props.src,
         observer(this: any) {
-          this.setData({ error: false, loading: true, ...visualData(this) });
+          setChangedData(this, { error: false, loading: true, ...visualData(this) });
         },
       },
     },

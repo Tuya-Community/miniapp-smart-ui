@@ -1,15 +1,17 @@
 import { calendarParts } from '../model';
 import { extend, refreshOn, Options } from '../extend';
+import { setChangedData } from '../refresh';
 
 export function apply(options: Options) {
   extend(options, {
     methods: {
       add: {
         refreshLynxCalendar() {
-          const { type, originCurrentDateMonthly, months, visibleIndex } = this.data;
-          this.setData({
+          const { type, originCurrentDateMonthly, months, visibleIndex, lynxCalendarDate } = this.data;
+          setChangedData(this, {
             lynxCalendarDate: calendarParts(
-              type === 'month' ? originCurrentDateMonthly : months?.[visibleIndex]
+              type === 'month' ? originCurrentDateMonthly : months?.[visibleIndex],
+              lynxCalendarDate
             ),
           });
         },

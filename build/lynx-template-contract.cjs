@@ -68,6 +68,12 @@ function adapterFields(text) {
     }
     if (!ts.isCallExpression(node)) return;
     if (node.expression.getText() === 'this.setData') addKeys(fields, node.arguments[0]);
+    if (
+      node.expression.getText() === 'setChangedData' &&
+      node.arguments[0]?.kind === ts.SyntaxKind.ThisKeyword
+    ) {
+      addKeys(fields, node.arguments[1]);
+    }
     if (node.expression.getText() === 'extend' && ts.isObjectLiteralExpression(node.arguments[1])) {
       const methods = node.arguments[1].properties.find(property => key(property.name) === 'methods');
       if (methods && ts.isObjectLiteralExpression(methods.initializer)) {

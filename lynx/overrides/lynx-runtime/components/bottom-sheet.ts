@@ -1,5 +1,6 @@
 import { point, clamp } from '../model';
 import { extend, Options } from '../extend';
+import { setChangedData } from '../refresh';
 
 export const cancelMethod = 'onLynxDragCancel';
 
@@ -22,7 +23,7 @@ export function apply(options: Options) {
           const p = point(event, 'y', g.identifier);
           if (!p || p.space !== g.space) return;
           const max = this.data.lockMaxDrag ? this.data.maxDragHeight : this.data.windowHeight;
-          this.setData({
+          setChangedData(this, {
             currentHeight: clamp(g.height + g.value - p.value, 0, max || this.data.windowHeight),
           });
         },
@@ -42,11 +43,13 @@ export function apply(options: Options) {
           values.forEach((v, i) => {
             if (Math.abs(v - value) < Math.abs(values[at] - value)) at = i;
           });
-          this.setData({ currentHeight: values[at] });
+          setChangedData(this, { currentHeight: values[at] });
           this.$emit('drag-position', positions[at]);
         },
         onLynxDragCancel() {
-          if (this._lynxSheetDrag) this.setData({ currentHeight: this._lynxSheetDrag.height });
+          if (this._lynxSheetDrag) {
+            setChangedData(this, { currentHeight: this._lynxSheetDrag.height });
+          }
           this._lynxSheetDrag = null;
         },
       },

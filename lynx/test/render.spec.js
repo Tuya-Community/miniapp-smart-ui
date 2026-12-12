@@ -76,6 +76,10 @@ fs.writeFileSync(
       <text slot="title">Custom title</text>
     </smart-calendar>` +
     `<smart-stepper wx:if="{{kind === 'slotted-stepper'}}" id="target"><view slot="plus">Custom</view></smart-stepper>` +
+    `<view wx:if="{{kind === 'relation-updates'}}" id="target">
+      <smart-radio-group id="group" value="selected"><smart-radio id="option" name="selected"/></smart-radio-group>
+      <smart-grid id="grid" column-num="{{2}}"><smart-grid-item id="item" text="Tile"/></smart-grid>
+    </view>` +
     `<view wx:if="{{kind === 'columns'}}" id="target">
       <smart-row><smart-col span="12">A</smart-col><smart-col span="12">B</smart-col></smart-row>
       <smart-grid column-num="{{2}}"><smart-grid-item text="C"/><smart-grid-item text="D"/></smart-grid>
@@ -364,6 +368,27 @@ test('Field forwards only changed formatted values to the native editor', async 
   await simulate.sleep(0);
   expect(editorWrites()).toEqual([{ innerValue: '1,234' }]);
   expect(comp.data.innerValue).toBe('1,234');
+});
+
+test('Radio and GridItem forward only changed parent state', async () => {
+  mount('relation-updates');
+  await simulate.sleep(0);
+  const holder = created[created.length - 1];
+  const group = holder.querySelector('#group');
+  const option = holder.querySelector('#option');
+  const grid = holder.querySelector('#grid');
+  const item = holder.querySelector('#item');
+  expect(option.data.value).toBe('selected');
+  expect(item.data.columnNum).toBe(2);
+  const radioWrite = jest.spyOn(option.instance, 'setData');
+  const gridWrite = jest.spyOn(item.instance, 'setData');
+  group.setData({ disabled: true });
+  grid.setData({ gutter: 12 });
+  await simulate.sleep(0);
+  expect(radioWrite.mock.calls.map(([patch]) => patch)).toEqual([{ parentDisabled: true }]);
+  expect(gridWrite.mock.calls.map(([patch]) => patch)).toEqual([{ gutter: 12 }]);
+  expect(option.data.parentDisabled).toBe(true);
+  expect(item.data.gutter).toBe(12);
 });
 
 test('Image bitmap tint uses its native attribute and preserves load/error API', async () => {

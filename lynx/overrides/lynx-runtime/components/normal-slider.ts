@@ -1,6 +1,7 @@
 import { extend, Options } from '../extend';
 import { point, endsTouch, snap, clamp, thumbPattern } from '../model';
 import { getRect } from '../../common/utils';
+import { setChangedData } from '../refresh';
 
 function normalDisplay(data: Record<string, any>) {
   const value = snap(+data.value, +data.min, +data.max, +data.step);
@@ -21,6 +22,20 @@ function normalDisplay(data: Record<string, any>) {
     data.showSteps && data.step > 0
       ? Math.min(1000, Math.floor((data.max - data.min) / data.step))
       : 0;
+  const steps =
+    count > 0
+      ? Array.from({ length: count + 1 }, (_, i) => ({
+          position: (100 * i) / count,
+          active: data.reverse ? i / count >= ratio : i / count <= ratio,
+        }))
+      : [];
+  const previousSteps = data.normalSteps;
+  const sameSteps =
+    previousSteps?.length === steps.length &&
+    steps.every(
+      (step, index) =>
+        step.position === previousSteps[index].position && step.active === previousSteps[index].active
+    );
   return {
     normalValue: value,
     normalRatio: ratio * 100,
@@ -29,13 +44,7 @@ function normalDisplay(data: Record<string, any>) {
     normalStart: data.reverse ? ratio * 100 : 0,
     normalThumbExtra: styles.join(';'),
     normalLabel: data.textTemplate ? replace(data.textTemplate, value) : String(value),
-    normalSteps:
-      count > 0
-        ? Array.from({ length: count + 1 }, (_, i) => ({
-            position: (100 * i) / count,
-            active: data.reverse ? i / count >= ratio : i / count <= ratio,
-          }))
-        : [],
+    normalSteps: sameSteps ? previousSteps : steps,
   };
 }
 
@@ -56,14 +65,14 @@ export function apply(options: Options) {
   function updateValue(owner: any, value: number, touch?: boolean) {
     const next = { value, ...(touch ? { normalTouched: true } : {}) };
     owner._normalRenderedValue = value;
-    owner.setData({ ...next, ...normalDisplay({ ...owner.data, ...next }) });
+    setChangedData(owner, { ...next, ...normalDisplay({ ...owner.data, ...next }) });
   }
   extend(options, {
     methods: {
       add: {
         refreshNormal() {
           this._normalRenderedValue = this.data.value;
-          this.setData(normalDisplay(this.data));
+          setChangedData(this, normalDisplay(this.data));
         },
         applyNormal() {
           const g = this._normalPress;

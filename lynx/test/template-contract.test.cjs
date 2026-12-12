@@ -9,6 +9,7 @@ const adapters = new Map([['image', adapterFields(`
   function decorate(options) {
     options.data = { ...options.data, lynxTint: null };
     options.methods.onLynxStart = function () { this.setData({ lynxDragging: true }); };
+    options.methods.onLynxRefresh = function () { setChangedData(this, { lynxRevision: 1 }); };
   }
 `)]]);
 
@@ -23,7 +24,7 @@ test('templates may use shared props, staged register options and fields from th
   assert.doesNotThrow(() => verifyTemplateContract(
     'image/index.wxml',
     `<view wx:if="{{lynxReady && lynxIndex >= 0}}" bind:touchstart="onLynxStart" bind:touchend="onLynxEnd">
-      {{lynxTint || lynxColor || lynxDragging}}
+      {{lynxTint || lynxColor || lynxDragging || lynxRevision}}
     </view>`,
     definition, shared, adapters
   ));

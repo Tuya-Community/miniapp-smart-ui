@@ -72,7 +72,7 @@ export function apply(options: Options) {
           if (this.data.disabled || !this.data.options.length) return;
           const p = point(event, 'y');
           if (!p) return;
-          this.setData({ lynxDragging: true });
+          setChangedData(this, { lynxDragging: true });
           this._lynxTouch = {
             ...p,
             start: this.data.animationIndex || 0,
@@ -113,7 +113,7 @@ export function apply(options: Options) {
           const gesture = this._lynxTouch;
           if (!gesture || !endsTouch(event, gesture.identifier)) return;
           this._lynxTouch = null;
-          this.setData({ lynxDragging: false });
+          setChangedData(this, { lynxDragging: false });
           const momentum =
             Date.now() - gesture.time < 80
               ? clamp((gesture.velocity * 120) / Math.max(1, this.data.itemHeight || 44), -8, 8)
@@ -124,7 +124,7 @@ export function apply(options: Options) {
           if (!this._lynxTouch) return;
           const { start } = this._lynxTouch;
           this._lynxTouch = null;
-          this.setData({ lynxDragging: false });
+          setChangedData(this, { lynxDragging: false });
           this.setIndex(start);
           this.animationEnd();
         },

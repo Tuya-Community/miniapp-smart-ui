@@ -1,6 +1,7 @@
 import { getAllRect, getRect } from '../../common/utils';
 import ty from '../../common/ty';
 import { extend, Options, refreshOn } from '../extend';
+import { setChangedData } from '../refresh';
 
 type Index = string | number;
 
@@ -158,7 +159,7 @@ export function apply(options: Options) {
 
           const previous: MeasuredAnchor | undefined = this.lynxStickyAnchor;
           if (previous && (!sticky || previous.anchor !== active?.anchor)) {
-            previous.anchor.setData({ active: false, anchorStyle: '', wrapperStyle: '' });
+            setChangedData(previous.anchor, { active: false, anchorStyle: '', wrapperStyle: '' });
           }
           this.lynxStickyAnchor = sticky ? active : undefined;
           if (!sticky || !active) return;
@@ -265,7 +266,7 @@ export function apply(options: Options) {
 
           if (showTip && this.data.showMoveTip && (!this.data.showMoveIcon || gesture.row !== index)) {
             const { top, bottom } = gesture.rows[index];
-            this.setData({
+            setChangedData(this, {
               showMoveIcon: true,
               moveTipTop: (top + bottom) / 2 - gesture.railTop,
               currentMoveIconText: item,
