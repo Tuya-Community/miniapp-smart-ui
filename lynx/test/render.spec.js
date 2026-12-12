@@ -330,12 +330,26 @@ test('Lynx Icon keeps base64 SVG in the image renderer and ignores malformed dat
   expect(comp.querySelectorAll('.smart-icon__image')).toHaveLength(0);
 });
 
-test('Loading spinner uses eight real spokes and no mask rendering', async () => {
-  const comp = mount('loading', { type: 'spinner', size: '24', color: '#ff0000' });
+test.each([
+  ['spinner', '0 0 32 32', 8, 'opacity:0.05000000074505806'],
+  ['circular', '0 0 24 24', 2, '<linearGradient'],
+])('Loading %s fits the WebView artwork inside the requested size', async (type, viewBox, paths, fade) => {
+  const comp = mount('loading', { type, size: '24', color: '#ff0000' });
   await simulate.sleep(10);
-  expect(comp.querySelectorAll('.smart-loading__spoke').length).toBe(8);
-  expect(comp.data.lynxLoadingColor).toBe('#ff0000');
+  const spinner = comp.querySelector('.smart-loading__spinner');
+  expect(spinner.dom.style.width).toBe('24px');
+  expect(comp.querySelector('.smart-loading__artwork').dom.tagName.toLowerCase()).toBe('svg-render');
+  const module = { exports: {} };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(root, 'loading/index.wxs'), 'utf8'), {
+    module, require: () => undefined,
+  });
+  const source = module.exports.artwork(type, comp.data.lynxLoadingColor);
+  expect(source).toContain(`viewBox="${viewBox}"`);
+  expect(source.match(/<path /g)).toHaveLength(paths);
+  expect(source).toContain(fade);
+  expect(source).toContain('#ff0000');
 });
+
 test('Picker column displays option text and preserves get/set value API', async () => {
   const comp = mount('picker-column', {
     options: [{ label: 'One' }, { label: 'Two' }],
