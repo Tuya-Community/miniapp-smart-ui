@@ -13,6 +13,13 @@ module.exports = function ({ change }) {
       )
   );
   change('toast/index.less', s =>
-    s.replace('right: -1000px;', 'right: auto;').replace('width: fit-content;', 'max-width: 90%;')
+    s
+      .replace('left: 50%;', 'left: 0;')
+      .replace('right: -1000px;', 'right: 0;')
+      .replace('width: fit-content;', 'display: flex;\n    align-items: center;\n    pointer-events: none;')
+      .replace('transform: translate(-50%, -50%);', 'transform: translateY(-50%);')
+      .replace('transform: translate(0, -30vh) translate(-50%, -50%);', 'transform: translateY(-30vh) translateY(-50%);')
+      .replace('transform: translateY(30vh) translate(-50%, -50%);', 'transform: translateY(30vh) translateY(-50%);')
+      .replace('box-sizing: content-box;', 'box-sizing: content-box;\n  pointer-events: auto;')
   );
 };
