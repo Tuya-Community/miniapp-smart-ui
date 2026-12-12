@@ -65,12 +65,12 @@ test('Icon supplies the host palette in the first render and skips native writes
   assert.deepEqual(comp.writes, []);
 });
 
-test('Icon resolves an explicit prop variable before returning from its observer', async () => {
+test('Icon resolves an explicit variable once after the mount updates', async () => {
   const comp = icon({ name: 'M0 0 L1 1 Z', customStyle: 'color:var(--custom-paint)' });
-  assert.equal(comp.data.lynxIconTint.value, '#226688');
-  assert.equal(comp.writes.length, 1);
+  assert.equal(comp.data.lynxIconTint, null);
   await Promise.resolve();
   assert.equal(comp.writes.length, 1);
+  assert.equal(comp.data.lynxIconTint.value, '#226688');
 });
 
 test('Icon sends only the color when asynchronous theme context changes the drawing', async () => {
@@ -214,9 +214,9 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
   assert.equal(writes.length, 2);
   tile.data.icon = 'check';
   options.props.icon.observer.call(tile);
-  assert.equal(tile.data.lynxInlineIconTint.value, customPaint);
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 2);
   await Promise.resolve();
+  assert.equal(tile.data.lynxInlineIconTint.value, customPaint);
   assert.equal(writes.length, 3);
 
   options.destroyed.call(tile);

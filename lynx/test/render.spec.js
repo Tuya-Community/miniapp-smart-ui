@@ -59,7 +59,7 @@ fs.writeFileSync(
   JSON.stringify({
     component: true,
     usingComponents: Object.fromEntries(
-      [...Object.keys(variants), 'row', 'grid-item', 'dropdown-menu'].map(name => [
+      [...Object.keys(variants), 'row', 'grid-item', 'dropdown-menu', 'config-provider'].map(name => [
         'smart-' + name, '/' + name + '/index',
       ])
     ),
@@ -84,23 +84,35 @@ fs.writeFileSync(
     </view>` +
     `<smart-dropdown-menu wx:if="{{kind === 'sparse-menu'}}" id="target">
       <smart-dropdown-item title="{{props.sibling}}"/>
-      <smart-dropdown-item options="{{props.options}}" value="{{1}}"/>
+      <smart-dropdown-item id="sparse-item" options="{{props.options}}" value="{{1}}"/>
     </smart-dropdown-menu>` +
+    `<smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid'}}" id="target" theme-vars="{{props.vars}}">
+      <smart-icon wx:if="{{kind === 'scoped-icon'}}" name="Check" color="{{props.color}}"/>
+      <smart-grid wx:else><smart-grid-item icon="check" icon-color="{{props.color}}"/></smart-grid>
+    </smart-config-provider>` +
     `<view wx:if="{{kind === 'columns'}}" id="target">
       <smart-row><smart-col span="12">A</smart-col><smart-col span="12">B</smart-col></smart-row>
       <smart-grid column-num="{{2}}"><smart-grid-item text="C"/><smart-grid-item text="D"/></smart-grid>
     </view>`
 );
 const fills = [];
+const svgEvents = [];
 const svgStub = simulate.load({
   properties: {
     source: {
       type: String,
       observer(source) {
         const fill = source && source.match(/\bfill="([^"]+)"/);
-        if (fill) fills.push(fill[1]);
+        if (fill) {
+          fills.push(fill[1]);
+          svgEvents.push(fill[1]);
+        }
       },
     },
+  },
+  lifetimes: {
+    attached() { svgEvents.push('attached'); },
+    detached() { svgEvents.push('detached'); },
   },
   template: '<view />',
 });
@@ -972,8 +984,37 @@ test('changing an attached Icon variable sends only the new paints to its SVG', 
   expect(fills).toEqual(['#FF592A', '#1989FA']);
 });
 
+test.each(['scoped-icon', 'scoped-grid'])('a %s first receives the local palette color', async kind => {
+  fills.length = 0;
+  mount(kind, { vars: { brand: '#123456' }, color: 'var(--brand, #abadab)' });
+  await simulate.sleep(5);
+  expect(fills).toEqual(['#123456']);
+});
+
+test.each(['scoped-icon', 'scoped-grid'])('a %s stays mounted while switching variables or returning to a previously used expression', async kind => {
+  mount(kind, { vars: { brand: '#123456', second: '#334466' }, color: 'var(--brand, #abadab)' });
+  await simulate.sleep(5);
+  svgEvents.length = 0;
+  const parent = created.at(-1);
+  parent.setData({ 'props.color': 'var(--second, #abadab)' });
+  await simulate.sleep(5);
+  parent.setData({ 'props.color': 'var(--second, #fff)' });
+  await simulate.sleep(5);
+  expect(svgEvents).toEqual(['#334466']);
+
+  parent.setData({ 'props.color': '#ffffff' });
+  await simulate.sleep(5);
+  parent.setData({ 'props.vars': { brand: '#dddddd' } });
+  await simulate.sleep(5);
+  svgEvents.length = 0;
+  parent.setData({ 'props.color': 'var(--brand, #abadab)' });
+  await simulate.sleep(5);
+  expect(svgEvents).toEqual(['#dddddd']);
+});
+
 test('a late GridItem SVG starts with the variable color already resolved', async () => {
   mount('grid-item', { icon: '', color: 'var(--app-B4-N2, #abcdef)', prefix: 'smart-icon' });
+  await simulate.sleep(10);
   fills.length = 0;
   created.at(-1).setData({ 'props.icon': 'check' });
   await simulate.sleep(5);
@@ -990,4 +1031,20 @@ test('sparse option refresh keeps the other dropdown title and selects the first
   created.at(-1).setData({ props: { sibling: 'Updated', options } });
   await simulate.sleep(10);
   expect(menu.data.itemListData.map(item => item.title)).toEqual(['Updated', 'First']);
+});
+
+test('sparse dropdown rendering reproduces the shared null-option tap behavior', async () => {
+  const menu = mount('sparse-menu', {
+    sibling: 'Filter', options: [{ value: 0, text: 'zero' }, , null, { value: 1, text: 'one' }],
+  });
+  const item = created.at(-1).querySelector('#sparse-item');
+  menu.instance.getChildWrapperStyle = async () => 'top:10px';
+  item.instance.toggle(true);
+  await simulate.sleep(20);
+  const rows = item.querySelectorAll('.smart-dropdown-item__option');
+  expect(rows).toHaveLength(4);
+  rows[2].dispatchEvent('tap');
+  await simulate.sleep(5);
+  expect(errors.mock.calls).toEqual([[expect.stringContaining("Cannot read properties of null (reading 'value')")]]);
+  errors.mockClear();
 });

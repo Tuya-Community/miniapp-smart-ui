@@ -10,10 +10,10 @@ function rootStyle(data) {
 function visual(name, color, style, theme, tint, atomic) {
   name = name || '';
   var input = drawing.colorInput(color, style);
-  var matched = tint && tint.input === input;
-  var pending = atomic && !matched && input.indexOf('var(') === 0 &&
-    input !== drawing.colorInput('', '');
-  var paint = matched ? tint.value : pending ? null : drawing.resolveColor(input, theme);
+  var variable = atomic && input.indexOf('var(') === 0;
+  var paint = variable && tint ? tint.value
+    : variable && input !== drawing.colorInput('', '') ? null
+    : drawing.resolveColor(input, theme);
   var preset = named.test(name)
     ? names[name.replace(separators, '').toLowerCase()]
     : null;

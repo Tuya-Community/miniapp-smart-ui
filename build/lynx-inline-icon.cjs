@@ -95,7 +95,7 @@ function inlineGridIcon(change) {
         ])
       );
       fallback =
-        '<smart-icon wx:elif="{{!glyph.pending}}" ' +
+        '<smart-icon wx:else="" ' +
         Object.keys(props)
           .map(key => `${key}="{{${key === 'class-prefix' ? 'prefix' : key}}}"`)
           .join(' ') +
@@ -108,7 +108,7 @@ function inlineGridIcon(change) {
         inlined.text +
         `
 <template name="gridItemIcon">
-  <view wx:if="{{glyph.svg}}" class="smart-lynx-inline-icon-host">
+  <view wx:if="{{glyph.svg || glyph.pending}}" class="smart-lynx-inline-icon-host">
     ${drawing('size', "''", 'glyph.svg')}
   </view>
   ${fallback}
