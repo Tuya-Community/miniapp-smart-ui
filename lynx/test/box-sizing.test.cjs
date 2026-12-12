@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const postcss = require('postcss');
+
+function declarations(component, selector) {
+  const source = fs.readFileSync(path.join(__dirname, '../dist', component, 'index.css'), 'utf8');
+  const result = {};
+  postcss.parse(source).walkRules(rule => {
+    if (!rule.selectors.includes(selector)) return;
+    rule.walkDecls(declaration => { result[declaration.prop] = declaration.value; });
+  });
+  return result;
+}
+
+test('Switch track and label dimensions include the same inset used for padding', () => {
+  const track = declarations('switch', '.smart-switch');
+  const inset = 'var(--smart-lynx-switch-inset)';
+  assert.equal(track['--smart-lynx-switch-inset'], 'var(--switch-border, var(--switch-padding, 0.067em))');
+  assert.equal(track.padding, inset);
+  assert.equal(track.width, `calc(var(--switch-width, 1.5338em) + ${inset} * 2)`);
+  assert.equal(track.height, `calc(var(--switch-height, 0.867em) + ${inset} * 2)`);
+  assert.equal(
+    declarations('switch', '.smart-switch--label').width,
+    `calc(var(--switch-label-width, 2em) + ${inset} * 2)`
+  );
+  for (const [state, side] of [['active', 'left'], ['inactive', 'right']]) {
+    const label = declarations('switch', '.smart-switch__label_' + state);
+    assert.equal(label['padding-' + side], inset);
+    assert.equal(label.width, `calc(100% - var(--switch-node-size, 0.867em) + ${inset})`);
+  }
+});
