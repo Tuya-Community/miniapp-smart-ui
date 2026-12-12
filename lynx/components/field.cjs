@@ -34,7 +34,11 @@ async function patch({ change, declared }) {
   );
   change(
     'field/index.less',
-    s => s + "\n@import '../cell/index.less';\n.smart-field { z-index:0; }\n"
+    s => s + `
+@import '../cell/index.less';
+.smart-field { z-index:0; }
+.smart-field__error-message > .smart-lynx-text { width:100%; }
+`
   );
   // MiniApp uses -1 for unlimited, but Android's native length filter rejects
   // every character for a negative bound. Keep below the 32-bit boundary:

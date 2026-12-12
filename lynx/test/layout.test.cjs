@@ -327,6 +327,13 @@ test('Picker loading mask covers the toolbar and columns in the scroll layer', (
   assert.equal(mask.parent.children.filter(node => node.type === 'tag').at(-1), mask);
 });
 
+test('Field error text fills its alignment box', () => {
+  const message = declarations('field', '.smart-field__error-message > .smart-lynx-text');
+  assert.equal(message.width, '100%');
+  assert.equal(declarations('field', '.smart-field__error-message')['--smart-lynx-text-align'], 'right');
+  assert.equal(declarations('field', '.smart-field__error-message--center')['--smart-lynx-text-align'], 'center');
+});
+
 test('Field forwards its icon class without reserving pseudo views in Icon', () => {
   const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
   assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);
