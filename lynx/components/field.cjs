@@ -12,8 +12,7 @@ async function patch({ change, declared }) {
       )
   );
   // Native slot projection must not split a Field's background and input into
-  // separate layout hosts. Keep its children in one Field-owned Cell layout;
-  // an empty optional Cell is used only for the unchanged trailing arrow.
+  // separate layout hosts. Keep its children in one Field-owned Cell layout.
   change('field/cell-input.wxml', s =>
     s
       .replace(
@@ -23,7 +22,13 @@ async function patch({ change, declared }) {
       )
       .replace(
         '</smart-cell>',
-        `<smart-cell wx:if="{{ isLink }}" is-link="{{true}}" border="{{false}}" arrow-direction="{{ arrowDirection }}" lynx-projected-icon-colors="{{ lynxInlineIconColors }}" custom-style="padding:0;width:24px;flex-shrink:0;background-color:transparent;" />
+        `<view wx:if="{{ isLink }}" class="smart-cell smart-cell--borderless smart-cell--clickable" style="padding:0;width:24px;flex-shrink:0;background-color:transparent;">
+  <view class="smart-lynx-inline-icon-host smart-cell__right-icon-wrap">
+    <view class="smart-icon smart-lynx-inline-icon-root smart-cell__right-icon">
+      <svg-render class="smart-icon__image smart-lynx-inline-icon-image" source="{{ inlineIcon.svg(computed.arrow(arrowDirection), lynxCellArrowColor, lynxInlineIconTheme, lynxInlineIconColors) }}" />
+    </view>
+  </view>
+</view>
 </view>`
       )
   );
@@ -62,6 +67,29 @@ async function patch({ change, declared }) {
         `<view wx:if="{{ smartLynxStyle.slot(lynxSlotNames, 'button', lynxHasDefaultSlot) }}" class="smart-field__button">`
       )
   );
+  const arrows = Object.fromEntries(
+    ['Up', 'Down', 'Left', 'Right'].map(name => [
+      name.toLowerCase(),
+      require('@tuya-miniapp/icons/dist/svg/' + name).default,
+    ])
+  );
+  change('field/index.wxs', s =>
+    s.replace(
+      'module.exports = {',
+      `var arrows = ${JSON.stringify(arrows)};
+function arrow(direction) { return arrows[direction || 'right']; }
+
+module.exports = {
+  arrow: arrow,`
+    )
+  );
+  change('field/index.json', source => {
+    const config = JSON.parse(source.text);
+    if (config.usingComponents['smart-cell'] !== '../cell/index')
+      throw new Error('Expected the Field Cell registration');
+    delete config.usingComponents['smart-cell'];
+    return source.fragment(JSON.stringify(config, null, 2) + '\n');
+  });
   change('field/index.wxml', s =>
     s.fragment('<wxs src="../lynx-runtime/inline-icon.wxs" module="inlineIcon"/>\n' + s.text)
   );
