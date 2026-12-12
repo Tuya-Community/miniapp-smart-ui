@@ -77,6 +77,7 @@ fs.writeFileSync(
     `<smart-calendar wx:if="{{kind === 'slotted-calendar'}}" id="target" show-title="{{true}}" title="Default title" lynx-slot-names="{{'title'}}" min-date="{{props.date}}" max-date="{{props.date}}">
       <text slot="title">Custom title</text>
     </smart-calendar>` +
+    `<smart-stepper wx:if="{{kind === 'stepper-value'}}" id="target" value="{{props.value}}" disabled="{{props.disabled}}" disable-input="{{props.disableInput}}"/>` +
     `<smart-stepper wx:if="{{kind === 'slotted-stepper'}}" id="target"><view slot="plus">Custom</view></smart-stepper>` +
     `<view wx:if="{{kind === 'relation-updates'}}" id="target">
       <smart-radio-group id="group" value="selected"><smart-radio id="option" name="selected"/></smart-radio-group>
@@ -516,6 +517,17 @@ test('Column and tile content stays projected into its wrapping row', async () =
     '--smart-grid-track-width'
   )).toBe('50%');
 });
+
+test.each([{ disabled: true }, { disableInput: true }])(
+  'Stepper displays its current value without a native editor for %o',
+  async disabledProps => {
+    const comp = mount('stepper-value', { value: 7, ...disabledProps });
+    await simulate.sleep(0);
+    const value = comp.querySelector('.smart-stepper__input');
+    expect(value.dom.textContent).toBe('7');
+    expect(value.dom.tagName).not.toBe('WX-INPUT');
+  }
+);
 
 test('Stepper preserves numeric button changes across native input echoes', () => {
   const comp = mount('stepper', {});

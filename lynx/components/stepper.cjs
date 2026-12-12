@@ -37,7 +37,8 @@ async function patch({ change, declared }) {
   );
   inlineStyles(change, 'stepper');
   change('stepper/index.less', source =>
-    source.replace('border-width: 1px 0;', 'border-width: 0;')
+    source.replace('border-width: 1px 0;', 'border-width: 0;') +
+    '\n.smart-stepper__readonly { align-items:center; justify-content:center; }\n'
   );
   change(
     'stepper/index.wxml',
@@ -61,8 +62,18 @@ async function patch({ change, declared }) {
         2
       )
   );
-  change('stepper/index.wxml', s =>
-    s.replace('value="{{ currentValue }}"', 'value="{{ focus ? lynxEditingValue : currentValue }}"')
+  change('stepper/index.wxml', source =>
+    source
+      .replace(
+        '<input',
+        `<view wx:if="{{ (disabled || disableInput) && !focus }}"
+          class="smart-manrope input-class smart-stepper__input smart-stepper__input--disabled smart-stepper__readonly"
+          style="{{ computed.inputStyle({ buttonSize, inputWidth }) }}">
+          <text text-maxline="1">{{ currentValue }}</text>
+        </view>
+        <input wx:else`
+      )
+      .replace('value="{{ currentValue }}"', 'value="{{ focus ? lynxEditingValue : currentValue }}"')
   );
   change('stepper/index.wxml', source =>
     withStaticIcons(source.replace(/name="{{ (Minus|Plus) }}"/g, (_, icon) =>
