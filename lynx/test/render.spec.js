@@ -540,6 +540,59 @@ test.each([
   }
 });
 
+test('NoticeBar measures a wrapped action once per unchanged layout when scrolling is disabled', async () => {
+  const layouts = [];
+  let width = 307;
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    const selectors = [];
+    const measurements = {
+      '.smart-notice-bar__content': { width },
+      '.smart-notice-bar__last-line': { width: 120 },
+      '.smart-notice-bar__content__btn': { width: 48 },
+    };
+    const chain = {
+      in: () => chain,
+      select: selector => { selectors.push(selector); return chain; },
+      boundingClientRect: () => chain,
+      exec: callback => {
+        layouts.push(selectors);
+        callback(selectors.map(selector => measurements[selector]));
+      },
+    };
+    return chain;
+  });
+  try {
+    const comp = mount('notice-bar', { type: 'info', wrapable: true, text: 'Read this in', btnText: 'Settings' });
+    await simulate.sleep(55);
+    const initialLayouts = layouts.splice(0);
+    const body = comp.querySelector('.smart-notice-bar__body');
+    const action = comp.querySelector('.smart-notice-bar__content__btn');
+    const layout = () => body.dispatchEvent('layout', {
+      detail: { lines: [{ start: 0, end: 12 }], size: { width, height: 14 } },
+    });
+    for (let repeat = 0; repeat < 5; repeat += 1) {
+      layout();
+      await simulate.sleep(0);
+    }
+    expect({ scrolling: initialLayouts, actionBatches: layouts.length }).toEqual({ scrolling: [], actionBatches: 1 });
+    expect(layouts[0]).toHaveLength(3);
+    expect(action.dom.style.left).toBe('120px');
+
+    width = 160;
+    layout();
+    await simulate.sleep(0);
+    expect(layouts).toHaveLength(2);
+    expect(action.dom.style.left).toBe('');
+
+    comp.setData({ btnText: 'Family Settings' });
+    await simulate.sleep(50);
+    expect(layouts).toHaveLength(3);
+    expect(action.dom.textContent.trim()).toBe('Family Settings');
+  } finally {
+    query.mockRestore();
+  }
+});
+
 test('Picker column displays option text and preserves get/set value API', async () => {
   const comp = mount('picker-column', {
     options: [{ label: 'One' }, { label: 'Two' }],
@@ -656,6 +709,48 @@ test.each(['text', 'textarea'])('Field %s resets a native draft back to its boun
   expect(emit).not.toHaveBeenCalled();
   field.instance.onInput({ detail: { value: 'Typed again', cursor: 11, keyCode: 65 } });
   expect(field.data.value).toBe('Typed again');
+});
+
+test.each([
+  ['only the final echo', [{ value: '', cursor: -1 }]],
+  ['final before draft', [{ value: '', cursor: -1 }, { value: 'x', cursor: -1 }]],
+  ['draft before final', [{ value: 'x', cursor: -1 }, { value: '', cursor: -1 }]],
+  ['no echoes', []],
+])('Field accepts the same text after clearing with %s', async (_, echoes) => {
+  const field = mount('field', { type: 'text', value: '', maxlength: -1 });
+  const changes = [];
+  field.instance.$emit = (name, detail) => { if (name === 'change') changes.push(detail.value); };
+  field.instance.focused = true;
+  field.instance.onInput({ detail: { value: 'x', cursor: 1, keyCode: 88 } });
+  field.instance.onClear();
+  await simulate.sleep(45);
+  for (const detail of echoes) field.instance.onInput({ detail });
+  expect(changes).toEqual(['x', '']);
+  field.instance.onInput({ detail: { value: 'x', cursor: 1 } });
+  expect(changes).toEqual(['x', '', 'x']);
+  expect(field.data.value).toBe('x');
+});
+
+test('Field discards an unacknowledged display write on detach', async () => {
+  const field = mount('field', { type: 'text', value: '', maxlength: -1 });
+  field.instance.focused = true;
+  field.instance.onInput({ detail: { value: 'draft', cursor: 5, keyCode: 84 } });
+  const setData = field.instance.setData.bind(field.instance);
+  let acknowledge;
+  const writes = jest.spyOn(field.instance, 'setData').mockImplementation((patch, callback) => {
+    if (patch.innerValue === 'draft' && callback) {
+      acknowledge = callback;
+      return setData(patch);
+    }
+    return setData(patch, callback);
+  });
+  field.instance.onClear();
+  await simulate.sleep(45);
+  expect(acknowledge).toEqual(expect.any(Function));
+  created.pop().detach();
+  writes.mockClear();
+  acknowledge();
+  expect(writes.mock.calls.map(([patch]) => patch).filter(patch => Object.hasOwn(patch, 'innerValue'))).toEqual([]);
 });
 
 test('Field does not replay a reset after a newer native edit', async () => {
@@ -1134,16 +1229,72 @@ function mockPopoverRects(rectForTrigger, origin = { left: 0, top: 0 }) {
       boundingClientRect: () => query,
       exec: callback => {
         const rects = {
-          '.smart-popover': { ...rectForTrigger(), width: 367 },
-          '.smart-popover-button': rectForTrigger(),
-          '.smart-popover-viewport-origin': origin,
+          '.smart-popover': () => ({ width: 367 }),
+          '.smart-popover-button': rectForTrigger,
+          '.smart-popover-viewport-origin': () => origin,
         };
-        callback([rects[selector]]);
+        callback([rects[selector]?.()]);
       },
     };
     return query;
   });
 }
+
+test('Popover keeps the mask hidden until the first usable anchor layout', async () => {
+  let anchor;
+  const measure = jest.fn(() => anchor);
+  const query = mockPopoverRects(measure);
+  try {
+    const popover = mount('popover', { show: true });
+    const visibleMask = () => Boolean(popover.dom.querySelector(
+      '[class~="smart-overlay"], [class*="--smart-overlay "]'
+    ));
+    const frame = () => popover.querySelector('.smart-popover-viewport-frame');
+    await simulate.sleep(50);
+    expect(measure).toHaveBeenCalled();
+    expect(visibleMask()).toBe(false);
+    expect(frame()).toBeFalsy();
+
+    anchor = { left: 26, top: 100, width: 0, height: 48 };
+    await simulate.sleep(32);
+    expect(visibleMask()).toBe(false);
+    expect(frame()).toBeFalsy();
+
+    anchor = { left: 26, top: 100, width: 92, height: 48 };
+    await simulate.sleep(80);
+    expect(frame().dom.style.left).toBe('26px');
+    expect(frame().dom.style.width).toBe('92px');
+    expect(visibleMask()).toBe(true);
+  } finally {
+    query.mockRestore();
+  }
+});
+
+test.each(['unusable coordinates', 'close', 'detach'])(
+  'Popover bounds or cancels pending measurements on %s',
+  async outcome => {
+    const measure = jest.fn(() => ({ left: NaN, top: 100, width: 92, height: 48 }));
+    const query = mockPopoverRects(measure);
+    try {
+      const popover = mount('popover', { show: true });
+      const visibleMask = () => Boolean(popover.dom.querySelector(
+        '[class~="smart-overlay"], [class*="--smart-overlay "]'
+      ));
+      await simulate.sleep(16);
+      expect(measure).toHaveBeenCalledTimes(1);
+      if (outcome === 'close') popover.setData({ show: false });
+      if (outcome === 'detach') created.pop().detach();
+      await simulate.sleep(210);
+      expect(measure).toHaveBeenCalledTimes(outcome === 'unusable coordinates' ? 4 : 1);
+      if (outcome !== 'detach') {
+        expect(visibleMask()).toBe(false);
+        expect(popover.querySelector('.smart-popover-viewport-frame')).toBeFalsy();
+      }
+    } finally {
+      query.mockRestore();
+    }
+  }
+);
 
 test('Popover matches the trigger width inside a stretched root and repositions on reopen', async () => {
   let anchorTop = 580;

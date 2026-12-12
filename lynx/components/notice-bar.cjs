@@ -69,8 +69,11 @@ module.exports = async function ({ change, declared }) {
       .replace('    wrapable: Boolean,', "    wrapable: { type: Boolean, observer: 'onNoticeBodyChange' },")
       .replace('    show: true,', "    show: true,\n    lynxNoticeLastLine: '',\n    lynxNoticeActionLeft: null as number | null,")
       .replace('  destroyed() {', '  destroyed() {\n    this.lynxNoticeMeasurement = null;')
+      .replace('    init() {', '    init() {\n      if (this.data.scrollable === false) return;')
       .replace('  methods: {', `  methods: {
     onNoticeBodyChange() {
+      this.lynxNoticeMeasurement = null;
+      this.lynxNoticeBodyWidth = undefined;
       if (this.data.lynxNoticeLastLine || this.data.lynxNoticeActionLeft !== null) {
         this.setData({ lynxNoticeLastLine: '', lynxNoticeActionLeft: null });
       }
@@ -78,33 +81,44 @@ module.exports = async function ({ change, declared }) {
     },
 
     onNoticeActionChange() {
+      if (this.lynxNoticeMeasurement?.btnText !== this.data.btnText) this.lynxNoticeMeasurement = null;
       this.init();
       if (this.data.btnText && this.data.lynxNoticeLastLine) {
-        requestAnimationFrame(() => this.measureNoticeAction());
+        requestAnimationFrame(() => this.measureNoticeAction(this.lynxNoticeBodyWidth));
       }
     },
 
-    onNoticeBodyLayout(event: { detail?: { lines?: { start: number; end: number }[] } }) {
+    onNoticeBodyLayout(event: {
+      detail?: { lines?: { start: number; end: number }[]; size?: { width: number } };
+    }) {
       const { text, wrapable, btnText } = this.data;
       const lines = event.detail?.lines;
       const last = lines && lines[lines.length - 1];
       if (!wrapable || !text || !btnText || !last) return;
 
       const line = text.slice(last.start, last.end).replace(/^[ \\t\\n\\r]+|[ \\t\\n\\r]+$/g, '');
+      const width = event.detail?.size?.width;
+      this.lynxNoticeBodyWidth = typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : undefined;
       if (line === this.data.lynxNoticeLastLine) {
-        this.measureNoticeAction();
+        this.measureNoticeAction(this.lynxNoticeBodyWidth);
       } else {
-        this.setData({ lynxNoticeLastLine: line }, () => this.measureNoticeAction());
+        this.setData({ lynxNoticeLastLine: line }, () => this.measureNoticeAction(this.lynxNoticeBodyWidth));
       }
     },
 
-    measureNoticeAction() {
+    measureNoticeAction(width?: number) {
       const { text, wrapable, btnText, lynxNoticeLastLine: line } = this.data;
-      const request = this.lynxNoticeMeasurement = {};
       if (!wrapable || !text || !btnText || !line) {
+        this.lynxNoticeMeasurement = null;
         if (this.data.lynxNoticeActionLeft !== null) this.setData({ lynxNoticeActionLeft: null });
         return;
       }
+
+      const pending = this.lynxNoticeMeasurement;
+      if (pending && pending.text === text && pending.btnText === btnText && pending.line === line &&
+          pending.width === width && (width !== undefined || !pending.measured)) return;
+      const request = { text, btnText, line, width, measured: false };
+      this.lynxNoticeMeasurement = request;
 
       // Measure the last native line at its intrinsic width while the action remains a separate view.
       const query = wx.createSelectorQuery().in(this);
@@ -115,8 +129,11 @@ module.exports = async function ({ change, declared }) {
         if (this.lynxNoticeMeasurement !== request || this.data.text !== text ||
             this.data.btnText !== btnText || this.data.lynxNoticeLastLine !== line || !this.data.wrapable) return;
         const [content, tail, action] = rects || [];
-        const left = content?.width && tail?.width && action?.width &&
-          tail.width + action.width <= content.width ? tail.width : null;
+        const measured = [content?.width, tail?.width, action?.width]
+          .every(value => Number.isFinite(value) && value > 0);
+        request.measured = measured;
+        if (!measured) this.lynxNoticeMeasurement = null;
+        const left = measured && tail.width + action.width <= content.width ? tail.width : null;
         if (this.data.lynxNoticeActionLeft !== left) this.setData({ lynxNoticeActionLeft: left });
       });
     },

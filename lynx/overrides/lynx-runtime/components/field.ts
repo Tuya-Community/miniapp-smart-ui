@@ -18,8 +18,10 @@ export function apply(options: Options) {
   );
   extend(options, {
     lifetimes: {
-      detached() {
+      destroyed() {
         this.lynxDisplayReplay = undefined;
+        this.lynxDisplayWrite = undefined;
+        this.lynxLateReplayDraft = undefined;
       },
     },
     methods: {
@@ -30,19 +32,23 @@ export function apply(options: Options) {
             const draft = this.lynxNativeDraft;
             this.lynxNativeDraft = undefined;
             this.lynxDisplayReplay = undefined;
+            this.lynxDisplayWrite = undefined;
+            this.lynxLateReplayDraft = undefined;
             const result = previous.call(this);
             const display = this.data.innerValue;
-            this.lynxDisplayWrite = display;
             if (display === bound && draft !== undefined && draft !== display) {
               // Native edits can diverge from the bound value. Give the renderer
               // a real transition without replacing or defocusing the editor.
-              const replay = { draft };
+              const replay = { draft, display };
               this.lynxDisplayReplay = replay;
               this.setView({ innerValue: draft }, () => {
                 if (this.lynxDisplayReplay === replay) {
+                  this.lynxDisplayWrite = display;
                   this.setView({ innerValue: display });
                 }
               });
+            } else {
+              this.lynxDisplayWrite = display;
             }
             return result;
           },
@@ -52,17 +58,30 @@ export function apply(options: Options) {
             const isEcho = detail?.cursor === -1 || detail?.keyCode == null;
             const value = detail?.value;
             const replay = this.lynxDisplayReplay;
-            if (isEcho && value !== undefined && replay?.draft === value) {
-              replay.draft = undefined;
-              return;
-            }
             if (isEcho && value !== undefined && value === this.lynxDisplayWrite) {
               this.lynxDisplayWrite = undefined;
+              this.lynxLateReplayDraft = replay?.draft;
+              this.lynxDisplayReplay = undefined;
               return;
+            }
+            if (isEcho && value !== undefined && replay?.display === value) return;
+            // A cursor-bearing edit can retype the draft even if the host omits keyCode.
+            const cursorlessEcho = detail?.cursor === -1 || (detail?.cursor == null && isEcho);
+            if (cursorlessEcho && value !== undefined) {
+              if (replay?.draft === value) {
+                replay.draft = undefined;
+                return;
+              }
+              if (this.lynxLateReplayDraft === value) {
+                this.lynxLateReplayDraft = undefined;
+                return;
+              }
             }
             // An unfocused native editor can echo an older or rejected value with no cursor.
             if (detail?.cursor === -1 && !this.focused) return;
             this.lynxDisplayReplay = undefined;
+            this.lynxDisplayWrite = undefined;
+            this.lynxLateReplayDraft = undefined;
             this.lynxNativeDraft = value;
             return previous.call(this, event);
           },

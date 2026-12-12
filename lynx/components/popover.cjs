@@ -7,6 +7,7 @@ function patch({ change }) {
   );
   change('popover/index.wxml', source =>
     source
+      .replace('show="{{ currentShow }}"', 'show="{{ currentShow && !!lynxPopoverAnchorStyle }}"')
       .replace('<view class="smart-popover custom-class">', `<view class="smart-popover custom-class" flatten="{{false}}">
   <view class="smart-popover-viewport-origin" flatten="{{false}}" />`)
       .replaceAll('class="smart-popover-button"', 'class="smart-popover-button" flatten="{{false}}"', 2)
