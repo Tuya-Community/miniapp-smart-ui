@@ -486,6 +486,76 @@ test('Field ignores stale cursorless echoes from an unfocused native editor', as
   expect(comp.data.value).toBe('new');
 });
 
+test('Search clears the editing input even when its bound value stayed empty', async () => {
+  const search = mount('search', {});
+  const field = search.querySelector('.smart-search__field');
+  const writes = jest.spyOn(field.instance, 'setData');
+  const emit = jest.spyOn(search.instance, '$emit');
+  field.instance.focused = true;
+  field.instance.onInput({ detail: { value: 'center123', cursor: 9, keyCode: 49 } });
+  await simulate.sleep(0);
+  expect(field.data.innerValue).toBe('');
+  expect(field.data.value).toBe('center123');
+  expect(writes.mock.calls.map(([patch]) => patch).filter(patch => Object.hasOwn(patch, 'innerValue'))).toEqual([]);
+  writes.mockClear();
+  emit.mockClear();
+  field.querySelector('.smart-field__clear-root').dispatchEvent('touchstart', { bubbles: true, composed: true });
+  await simulate.sleep(45);
+  expect(writes.mock.calls.map(([patch]) => patch).filter(patch => Object.hasOwn(patch, 'innerValue'))).toEqual([
+    { innerValue: 'center123' },
+    { innerValue: '' },
+  ]);
+  expect(field.data.innerValue).toBe('');
+  expect(emit.mock.calls.filter(([name]) => ['change', 'clear'].includes(name))).toEqual([
+    ['change', ''], ['clear', ''],
+  ]);
+});
+
+test.each(['text', 'textarea'])('Field %s resets a native draft back to its bound value', async type => {
+  const field = mount('field', { type, value: 'Original', maxlength: -1 });
+  field.instance.focused = true;
+  field.instance.onInput({ detail: { value: 'Edited', cursor: 6, keyCode: 68 } });
+  await simulate.sleep(0);
+  expect(field.data.innerValue).toBe('Original');
+  const writes = jest.spyOn(field.instance, 'setData');
+  const emit = jest.spyOn(field.instance, '$emit');
+  field.setData({ value: 'Original' });
+  await simulate.sleep(0);
+  expect(writes.mock.calls.map(([patch]) => patch).filter(patch => Object.hasOwn(patch, 'innerValue'))).toEqual([
+    { innerValue: 'Edited' },
+    { innerValue: 'Original' },
+  ]);
+  field.instance.onInput({ detail: { value: 'Edited', cursor: -1 } });
+  field.instance.onInput({ detail: { value: 'Original', cursor: -1 } });
+  expect(emit).not.toHaveBeenCalled();
+  field.instance.onInput({ detail: { value: 'Typed again', cursor: 11, keyCode: 65 } });
+  expect(field.data.value).toBe('Typed again');
+});
+
+test('Field does not replay a reset after a newer native edit', async () => {
+  const field = mount('field', { type: 'text', value: '', maxlength: -1 });
+  field.instance.focused = true;
+  field.instance.onInput({ detail: { value: 'old', cursor: 3, keyCode: 68 } });
+  const setData = field.instance.setData.bind(field.instance);
+  let acknowledge;
+  jest.spyOn(field.instance, 'setData').mockImplementation((patch, callback) => {
+    if (patch.innerValue === 'old' && callback) {
+      acknowledge = callback;
+      return setData(patch);
+    }
+    return setData(patch, callback);
+  });
+  field.instance.onClear();
+  await simulate.sleep(45);
+  expect(acknowledge).toEqual(expect.any(Function));
+  field.instance.onInput({ detail: { value: 'new', cursor: 3, keyCode: 87 } });
+  acknowledge();
+  expect(field.data.value).toBe('new');
+  expect(field.instance.setData.mock.calls.map(([patch]) => patch).filter(patch => Object.hasOwn(patch, 'innerValue'))).toEqual([
+    { innerValue: 'old' },
+  ]);
+});
+
 test('Field forwards only changed formatted values to the native editor', async () => {
   const comp = mount('field', { value: '42', maxlength: -1 });
   expect(comp.data.innerValue).toBe('42');
