@@ -1,8 +1,20 @@
 import { extend, Options } from '../extend';
+import { applyInlineIconColors, decorativeIconColor } from '../inline-icon';
+
+export { themeMethod } from '../inline-icon';
 
 type InputDetail = { value?: string; cursor?: number; keyCode?: number };
 
 export function apply(options: Options) {
+  options.data.lynxInlineIconDefault = decorativeIconColor;
+  applyInlineIconColors(
+    options,
+    ({ leftIcon, type, isLink, lynxCellArrowColor }) =>
+      type === 'textarea'
+        ? []
+        : [...(leftIcon ? [decorativeIconColor] : []), ...(isLink ? [lynxCellArrowColor] : [])],
+    ['leftIcon', 'type', 'isLink']
+  );
   extend(options, {
     methods: {
       wrap: {

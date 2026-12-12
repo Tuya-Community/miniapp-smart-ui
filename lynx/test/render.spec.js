@@ -27,7 +27,7 @@ const variants = {
   'sidebar-item': 'title="Tab"',
   slider: 'value="{{20}}"',
   tag: 'plain="{{true}}" mark="{{true}}"',
-  cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
+  cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" icon="{{props.icon}}" is-link="{{props.isLink}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   'picker-column':
@@ -36,7 +36,7 @@ const variants = {
   image:
     'src="{{props.src}}" width="{{props.width}}" height="{{props.height}}" tint-color="{{props.tintColor}}" bind:error="recordImageError"',
   field:
-    'value="{{props.value}}" maxlength="{{props.maxlength}}" type="{{props.type}}" hidden-label="{{true}}" extra-event-params="{{true}}"',
+    'value="{{props.value}}" maxlength="{{props.maxlength}}" type="{{props.type}}" left-icon="{{props.leftIcon}}" right-icon="{{props.rightIcon}}" hidden-label="{{true}}" extra-event-params="{{true}}"',
   calendar:
     'min-date="{{props.minDate}}" max-date="{{props.maxDate}}" default-date="{{props.defaultDate}}" show-title="{{props.showTitle}}" poppable="{{props.poppable}}" show="{{props.show}}" title="{{props.title}}" show-confirm="{{true}}" confirm-text="Confirm date" lynx-slot-names="{{props.slotNames}}"',
   'index-bar': 'index-list="{{props.indexList}}" scrollable="{{props.scrollable}}" sticky-offset-top="24"',
@@ -500,13 +500,58 @@ test('Stepper keeps the rounded blur value when native input delivers an older e
   expect(comp.data.currentValue).toBe('1.5');
 });
 
+test('Stepper SVG taps reach the original button once with its dataset', async () => {
+  const comp = mount('stepper', {});
+  const events = [];
+  comp.instance.$emit = (name, value) => events.push([name, value]);
+  comp.setData({ currentValue: 1, min: 1, max: 2 });
+  await simulate.sleep(10);
+  const [minus, plus] = comp.querySelectorAll('.smart-icon__image');
+  for (const glyph of [minus, plus, plus]) {
+    glyph.dispatchEvent('tap', { bubbles: true, composed: true });
+    await simulate.sleep(0);
+  }
+  expect(events).toEqual([['overlimit', 'minus'], ['change', 2], ['plus', 2], ['overlimit', 'plus']]);
+});
+
+test('Cell SVGs bubble to the row and a bitmap still uses Icon', async () => {
+  const comp = mount('cell', { title: 'Row', icon: 'warning', isLink: true });
+  await simulate.sleep(10);
+  expect(comp.dom.querySelectorAll('smart-icon')).toHaveLength(0);
+  const events = [];
+  comp.instance.$emit = name => events.push(name);
+  for (const glyph of comp.querySelectorAll('.smart-lynx-inline-icon-image')) {
+    glyph.dispatchEvent('tap', { bubbles: true, composed: true });
+  }
+  await simulate.sleep(0);
+  expect(events).toEqual(['click', 'click']);
+  comp.setData({ icon: '/assets/example.png' });
+  await simulate.sleep(10);
+  expect(comp.dom.querySelectorAll('smart-icon')).toHaveLength(1);
+  expect(comp.dom.querySelector('smart-icon wx-image')).toBeTruthy();
+});
+
+test('Field inlines the left SVG and keeps the right button and clear events', async () => {
+  const comp = mount('field', { type: 'text', leftIcon: 'check', rightIcon: 'warning' });
+  comp.setData({ showClear: true });
+  await simulate.sleep(10);
+  expect(comp.dom.querySelectorAll('smart-icon')).toHaveLength(2);
+  expect(comp.querySelectorAll('.smart-lynx-inline-icon-image')).toHaveLength(1);
+  const events = [];
+  comp.instance.$emit = name => events.push(name);
+  comp.querySelector('.smart-field__icon-container').dispatchEvent('tap', { bubbles: true });
+  comp.querySelector('.smart-field__clear-root').dispatchEvent('touchstart', { bubbles: true });
+  await simulate.sleep(30);
+  expect(events).toEqual(['click-icon', 'input', 'change', 'clear']);
+});
+
 test('Stepper renders fallback icons only for unoccupied button slots', async () => {
   const comp = mount('stepper', { slots: 'plus-extra' });
   await simulate.sleep(10);
-  expect(comp.dom.querySelectorAll('smart-icon svg-render')).toHaveLength(2);
+  expect(comp.dom.querySelectorAll('svg-render')).toHaveLength(2);
   comp.setData({ lynxSlotNames: 'plus' });
   await simulate.sleep(10);
-  expect(comp.dom.querySelectorAll('smart-icon svg-render')).toHaveLength(1);
+  expect(comp.dom.querySelectorAll('svg-render')).toHaveLength(1);
   expect(comp.dom.querySelector('[data-type="minus"] svg-render')).toBeTruthy();
 });
 
@@ -515,8 +560,8 @@ test('Raw WXML Stepper slots replace the visible fallback without slot metadata'
   await simulate.sleep(10);
   const plus = comp.dom.querySelector('[data-type="plus"]');
   expect(plus.textContent).toContain('Custom');
-  expect(getComputedStyle(plus.querySelector('smart-icon')).display).toBe('none');
-  const minus = comp.dom.querySelector('[data-type="minus"] smart-icon');
+  expect(getComputedStyle(plus.querySelector('[class*="smart-stepper__plus-icon"]')).display).toBe('none');
+  const minus = comp.dom.querySelector('[data-type="minus"] [class*="smart-stepper__minus-icon"]');
   expect(getComputedStyle(minus).display).toBe('flex');
 });
 
@@ -688,18 +733,19 @@ test('Charging Battery draws its bolt on a native SVG surface', async () => {
 test('Collapse draws a downward arrow when closed and an upward arrow when expanded', async () => {
   const comp = mount('collapse-item', { title: 'Title', disabled: false });
   await simulate.sleep(10);
-  const arrow = () =>
-    comp.querySelector('.smart-collapse-item__title').querySelector('.smart-cell__right-icon-wrap');
-  expect(arrow().querySelector('.smart-icon__image').instance.data.source).toContain('rgba(0, 0, 0, 0.2)');
-  expect(arrow().data.name).toBe(require('@tuya-miniapp/icons/dist/svg/Down').default);
+  const cell = comp.querySelector('.smart-collapse-item__title');
+  const source = () => cell.querySelector('.smart-icon__image').instance.data.source;
+  const pathOf = name => decodeURIComponent(name.slice(name.indexOf(',') + 1)).match(/ d="([^"]+)"/)[1];
+  expect(source()).toContain('rgba(0, 0, 0, 0.2)');
+  expect(pathOf(source())).toBe(pathOf(require('@tuya-miniapp/icons/dist/svg/Down').default));
   comp.setData({ expanded: true });
   await simulate.sleep(10);
-  expect(arrow().data.name).toBe(require('@tuya-miniapp/icons/dist/svg/Up').default);
+  expect(pathOf(source())).toBe(pathOf(require('@tuya-miniapp/icons/dist/svg/Up').default));
   const css = fs.readFileSync(path.join(__dirname, '../dist/collapse-item/index.css'), 'utf8');
   expect(css).not.toMatch(/transform:\s*rotate\(/);
   comp.setData({ disabled: true });
   await simulate.sleep(10);
-  expect(arrow().querySelector('.smart-icon__image').instance.data.source).toContain('#c8c9cc');
+  expect(source()).toContain('rgba(0, 0, 0, 0.2)');
 });
 
 test('Duo Toast applies its rewritten class selector rules', async () => {

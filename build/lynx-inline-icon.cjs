@@ -58,6 +58,11 @@ function inlineCheck(change, name) {
     });
     return inlined.fragment(wxs + inlined.text);
   });
+  removeRegistration(change, name);
+  inlineStyles(change, name);
+}
+
+function removeRegistration(change, name) {
   change(name + '/index.json', source => {
     const config = JSON.parse(source.text);
     if (config.usingComponents?.['smart-icon'] !== '../icon/index')
@@ -65,7 +70,6 @@ function inlineCheck(change, name) {
     delete config.usingComponents['smart-icon'];
     return source.fragment(JSON.stringify(config, null, 2) + '\n');
   });
-  inlineStyles(change, name);
 }
 
 function inlineGridIcon(change) {
@@ -113,4 +117,57 @@ function inlineGridIcon(change) {
   inlineStyles(change, 'grid-item');
 }
 
-module.exports = { inlineCheck, inlineGridIcon };
+async function seedCellArrowColor({ change, declared }, component) {
+  const color = await declared('cell/index.less', '.smart-cell__right-icon-wrap', 'color');
+  change(component + '/index.ts', source =>
+    source.replace('  data: {', `  data: {\n    lynxCellArrowColor: ${JSON.stringify(color)},`)
+  );
+}
+
+function inlineDecorativeIcons(change, file, icons, count = Object.keys(icons).length) {
+  change(file, source => {
+    const remaining = new Map(Object.entries(icons));
+    const inlined = source.replace(
+      /<smart-icon\s[^>]+\/>/g,
+      tag => {
+        const name = tag.match(/\bname="([^"]+)"/)?.[1];
+        const plan = icons[name];
+        if (!plan) return tag;
+        if (!remaining.delete(name)) throw new Error('Duplicate Lynx Icon call in ' + file);
+        const icon = attributes(tag, ['wx:if', 'name', 'class', ...(plan.attrs || [])]);
+        const size = icon.size ? expression(icon.size) : "''";
+        const color = icon.color ? expression(icon.color) : 'lynxInlineIconDefault';
+        const colors = plan.colors || 'lynxInlineIconColors';
+        const svg = `inlineIcon.svg(${expression(name)}, ${color}, lynxInlineIconTheme, ${colors})`;
+        const classes = `smart-lynx-inline-icon-host ${icon.class}`;
+        if (!plan.fallback) {
+          return `<view wx:if="${icon['wx:if']}" class="${icon.class}">
+          ${drawing(size, "''", svg)}
+        </view>`;
+        }
+        const fallback = tag.replace(/wx:if="[^"]+"/, 'wx:else=""');
+        return `<block wx:if="${icon['wx:if']}">
+        <block wx:for="{{[{key: 0, svg: ${svg}}]}}" wx:for-item="glyph" wx:key="key">
+          <view wx:if="{{glyph.svg}}" class="${classes}">
+            ${drawing(size, "''", 'glyph.svg', icon['custom-class'])}
+          </view>
+          ${fallback}
+        </block>
+      </block>`;
+      },
+      count
+    );
+    if (remaining.size)
+      throw new Error('Missing Lynx Icon calls in ' + file + ': ' + [...remaining.keys()]);
+    return inlined.fragment(wxs + inlined.text);
+  });
+}
+
+module.exports = {
+  inlineCheck,
+  inlineGridIcon,
+  inlineDecorativeIcons,
+  inlineStyles,
+  removeRegistration,
+  seedCellArrowColor,
+};

@@ -1,4 +1,5 @@
 var icon = require('../icon/index.wxs');
+var drawing = require('../icon/visual.wxs');
 
 function check(name, color) {
   return icon.visual(name, color, '', null, null).svg;
@@ -9,4 +10,9 @@ function gridSvg(name, prefix, dot, info, color, theme, tint) {
   return icon.visual(name, color, '', theme, tint).svg;
 }
 
-module.exports = { rootStyle: icon.rootStyle, check: check, gridSvg: gridSvg };
+function svg(name, color, theme, colors) {
+  var input = drawing.colorInput(color, '');
+  return icon.visual(name, (colors && colors[input]) || input, '', theme, null).svg;
+}
+
+module.exports = { rootStyle: icon.rootStyle, check: check, gridSvg: gridSvg, svg: svg };

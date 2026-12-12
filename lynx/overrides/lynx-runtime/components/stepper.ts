@@ -1,6 +1,12 @@
 import { extend, Options } from '../extend';
+import { applyInlineIconColors } from '../inline-icon';
+
+export { themeMethod } from '../inline-icon';
 
 export function apply(options: Options) {
+  applyInlineIconColors(options, ({ lynxStepperIconColors }) =>
+    Object.values(lynxStepperIconColors)
+  );
   extend(options, {
     methods: {
       wrap: {

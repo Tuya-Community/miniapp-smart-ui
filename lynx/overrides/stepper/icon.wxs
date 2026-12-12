@@ -1,10 +1,6 @@
-function color(theme, disabled, plus) {
-  if (theme === 'round') {
-    return plus ? '#ffffff' : 'var(--stepper-button-round-theme-color, #ee0a24)';
-  }
-  return disabled
-    ? 'var(--stepper-button-disabled-icon-color, var(--app-B6-N7, rgba(0,0,0,0.1)))'
-    : 'var(--stepper-button-icon-color, var(--app-B6-N3, rgba(0,0,0,0.5)))';
+function color(colors, theme, disabled, plus) {
+  if (theme === 'round') return plus ? colors.roundPlus : colors.roundMinus;
+  return disabled ? colors.disabled : colors.normal;
 }
 
 module.exports = { color: color };
