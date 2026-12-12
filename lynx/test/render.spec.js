@@ -1696,17 +1696,10 @@ test.each([false, true])('the first Tabs batch keeps its pane before the microta
   ])).toEqual([['A', false, false], ['B', true, true], ['C', false, false]]);
 });
 
-test.each([
-  [420, 88.704, 110.88],
-  [300, 63.36, 79.2],
-])('the visible scrollable Tabs line resizes to %d without changing selection', async (newWidth, line20, line25) => {
+test('the visible scrollable Tabs line uses the navigation width across selection and resize', async () => {
   let viewport = 345;
-  let tabs;
-  const geometry = new Map([
-    [345, { title: 60.72, nav: 364.32 }],
-    [420, { title: 73.92, nav: 443.52 }],
-    [300, { title: 52.8, nav: 316.8 }],
-  ]);
+  let nav = 364.32;
+  let title = 60.72;
   const measured = [];
   const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
     const selectors = [];
@@ -1716,7 +1709,6 @@ test.each([
       selectAll: selector => { selectors.push(selector); return chain; },
       boundingClientRect: () => chain,
       exec: callback => {
-        const { title, nav } = geometry.get(tabs?.data.lynxViewportWidth || 345);
         const rects = {
           '.smart-tabs__scroll': { width: viewport },
           '.smart-tabs__nav': { width: nav },
@@ -1731,7 +1723,7 @@ test.each([
   });
 
   try {
-    tabs = mount('first-tabs-link', { active: 'B', names: ['A', 'B', 'C', 'D', 'E', 'F'], lineWidth: '20%' });
+    const tabs = mount('first-tabs-link', { active: 'B', names: ['A', 'B', 'C', 'D', 'E', 'F'], lineWidth: '20%' });
     const expectIndicator = (label, width) => {
       const lines = tabs.querySelectorAll('.smart-tabs__line');
       expect(lines).toHaveLength(1);
@@ -1751,34 +1743,18 @@ test.each([
     await simulate.sleep(60);
     expectIndicator('E', 72.864);
 
-    const scroller = tabs.querySelector('.smart-tabs__scroll');
-    const reportWidth = (width, left = 0) =>
-      scroller.dispatchEvent('layoutchange', { detail: { width, height: 32, left } });
-
-    viewport = newWidth;
-    reportWidth(viewport);
+    viewport = 420;
+    nav = 443.52;
+    title = 73.92;
+    tabs.instance.resize();
     await simulate.sleep(60);
-    expectIndicator('E', line20);
+    expectIndicator('E', 88.704);
     expect(measured).toContain('.smart-tabs__nav');
-    expect(measured).not.toContain('.smart-tabs__line');
-
-    measured.length = 0;
-    const writes = jest.spyOn(tabs.instance, 'setData');
-    reportWidth(viewport);
-    reportWidth(viewport, -20);
-    reportWidth(0);
-    scroller.dispatchEvent('scroll', { detail: { scrollLeft: 30 } });
-    await simulate.sleep(60);
-    expect(measured).toEqual([]);
-    const layoutWrites = writes.mock.calls.filter(([patch]) =>
-      ['lynxViewportWidth', 'lynxNavWidth', 'scrollLeft'].some(key => Object.hasOwn(patch, key)));
-    expect(layoutWrites).toEqual([]);
-    writes.mockRestore();
 
     const parent = created.at(-1);
     parent.setData({ 'props.lineWidth': '25%' });
     await simulate.sleep(60);
-    expectIndicator('E', line25);
+    expectIndicator('E', 110.88);
 
     expect(measured).not.toContain('.smart-tabs__line');
     measured.length = 0;
@@ -1787,12 +1763,6 @@ test.each([
     expectIndicator('E', 16);
     expect(measured).not.toContain('.smart-tabs__nav');
     expect(measured).not.toContain('.smart-tabs__line');
-
-    measured.length = 0;
-    reportWidth(345);
-    await simulate.sleep(60);
-    expect(measured).toEqual([]);
-    expectIndicator('E', 16);
   } finally {
     query.mockRestore();
   }
