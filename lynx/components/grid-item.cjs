@@ -76,6 +76,7 @@ module.exports = {
   fields: [
     'lynxParentProps',
     'lynxRelationData',
-    'lynxGridIconFrame',
+    'lynxInlineIconTheme',
+    'lynxInlineIconTint',
   ],
 };
