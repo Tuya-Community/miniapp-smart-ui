@@ -7,7 +7,7 @@ type InputDetail = {
   value?: string;
   cursor?: number;
   keyCode?: number;
-  isComposing?: boolean;
+  isComposing?: boolean | 0 | 1;
   selectionStart?: number;
   selectionEnd?: number;
 };
@@ -58,10 +58,9 @@ export function apply(options: Options) {
               !detail.isComposing
             ) {
               const cursorless = detail.cursor == null || detail.cursor === -1;
-              // Android can acknowledge a clear after focusing, with a collapsed cursor at zero.
+              // The native editor can acknowledge a clear with a collapsed cursor at zero.
               const cleared =
                 value === '' &&
-                detail.isComposing === false &&
                 detail.cursor === 0 &&
                 detail.selectionStart === 0 &&
                 detail.selectionEnd === 0;

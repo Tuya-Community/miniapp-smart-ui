@@ -770,6 +770,24 @@ test.each([-1, 0])('Field preserves fast Android IME input after a clear acknowl
   expect(field.data.value).toBe('');
 });
 
+test.each([0, false, undefined])(
+  'Field emits one change for a focused textarea clear with composition flag %p',
+  async isComposing => {
+    const field = mount('field', { type: 'textarea', value: '', maxlength: -1 });
+    field.instance.onFocus({ detail: { value: '' } });
+    field.instance.onInput({ detail: { value: 'Draft', cursor: 5, isComposing: true } });
+    const emit = jest.spyOn(field.instance, '$emit');
+
+    field.instance.setValue('');
+    field.instance.onInput({
+      detail: { value: '', cursor: 0, selectionStart: 0, selectionEnd: 0, isComposing },
+    });
+
+    expect(emit.mock.calls.map(([name]) => name)).toEqual(['input', 'change']);
+    expect(field.data.value).toBe('');
+  }
+);
+
 test('Field never uses a same-value composing input as a display acknowledgment', async () => {
   const field = mount('field', { value: 'old', maxlength: -1 });
   field.instance.onFocus({ detail: { value: 'old' } });
