@@ -30,6 +30,7 @@ const variants = {
   cell: 'title="{{props.title}}" value="{{props.value}}" label="{{props.label}}" icon="{{props.icon}}" is-link="{{props.isLink}}" lynx-has-default-slot="{{false}}" lynx-slot-names="{{\'\'}}"',
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
+  switch: 'loading="{{true}}" size="{{props.size}}" stop-click-propagation="{{props.stopPropagation}}"',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
   picker: 'columns="{{props.columns}}" value-key="{{props.valueKey}}"',
@@ -348,6 +349,14 @@ test.each([
   expect(source.match(/<path /g)).toHaveLength(paths);
   expect(source).toContain(fade);
   expect(source).toContain('#ff0000');
+});
+
+test.each([false, true])('Switch sizes its loading artwork to the knob (stop propagation: %s)', async stopPropagation => {
+  const comp = mount('switch', { size: '22px', stopPropagation });
+  await simulate.sleep(10);
+  const knob = comp.querySelector('.smart-switch__node').dom;
+  expect(knob.querySelector('[class*="smart-loading__spinner"]').style.width).toBe('100%');
+  expect(knob.querySelector('[class*="smart-loading__text"]')).toBeNull();
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {

@@ -4,5 +4,5 @@
   <view class="smart-loading__spinner smart-loading__spinner--{{type}}" style="{{computed.size(size)}}">
     <svg-render wx:if="{{lynxLoadingColor}}" class="smart-loading__artwork" source="{{computed.artwork(type, lynxLoadingColor)}}" />
   </view>
-  <view class="smart-loading__text" style="{{computed.textStyle({textSize,color})}}"><slot /></view>
+  <view wx:if="{{smartLynxStyle.slot(lynxSlotNames, '', lynxHasDefaultSlot)}}" class="smart-loading__text" style="{{computed.textStyle({textSize,color})}}"><slot /></view>
 </view>
