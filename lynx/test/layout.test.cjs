@@ -506,3 +506,16 @@ test('ActionSheet rows with a subname stack text inside the tap target', () => {
   assert.ok(DomUtils.findOne(node => node.attribs.class?.startsWith('smart-action-sheet__subname'), item.children));
   assert.ok(item.attribs.bindtap);
 });
+
+test('Right Popover panels size themselves to their contents in both trigger modes', () => {
+  const css = declarations('popover', '.smart-popover-overlay--right');
+  assert.equal(css.width, 'max-content');
+  assert.equal(css['max-width'], '100vw');
+  const doc = parseDocument(read('popover', 'wxml'), { xmlMode: true });
+  const panels = DomUtils.findAll(node => node.attribs.class?.startsWith('smart-popover-overlay '), doc.children);
+  assert.equal(panels.length, 2);
+  for (const panel of panels) {
+    assert.match(panel.attribs.class, /placement === 'right' .*placement === 'rightTop' .*placement === 'rightBottom'/);
+    assert.match(panel.attribs.style, /customStyle/);
+  }
+});
