@@ -250,6 +250,15 @@ test('Stepper read-only text uses the WebView disabled color directly', () => {
   assert.equal(lynxColor?.replace(/\s+/g, '').replace(/0\.1\)/, '.1)'), disabledColor);
 });
 
+test('Rate half icons clip a full-size glyph from its left edge', () => {
+  const half = declarations('rate', '.smart-rate__icon--half');
+  assert.equal(half.width, '0.5em');
+  assert.equal(half.overflow, 'hidden');
+  assert.equal(half['flex-direction'], 'column');
+  assert.equal(half['align-items'], 'flex-start');
+  assert.equal(declarations('icon', '.smart-icon').width, '1em');
+});
+
 test('Tabbar badges use the icon box without taking space from the label', () => {
   const doc = parseDocument(read('tabbar-item', 'wxml'), { xmlMode: true });
   const badge = DomUtils.findOne(node => node.name === 'smart-info', doc.children);
