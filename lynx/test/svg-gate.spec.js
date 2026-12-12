@@ -43,6 +43,8 @@ fs.writeFileSync(path.join(holder, 'index.wxml'), `
   <smart-icon wx:if="{{kind === 'icon'}}" id="target" name="{{p.name}}" color="{{p.color}}" custom-style="{{p.style}}"/>
   <smart-grid-item wx:if="{{kind === 'grid'}}" id="target" icon="{{p.name}}" icon-color="{{p.color}}"/>
   <smart-rate wx:if="{{kind === 'rate'}}" id="target" count="{{p.count}}" allow-half="{{p.half}}" value="{{p.value}}" disabled="{{p.disabled}}" bind:input="recordRateInput" bind:change="recordRateChange"/>
+  <smart-rate wx:if="{{kind === 'short-rate'}}" id="target" count="{{p.count}}" value="{{p.value}}"
+    color="{{p.color}}" void-color="{{p.voidColor}}" icon="{{p.icon}}" void-icon="{{p.voidIcon}}"/>
   <smart-rate wx:if="{{kind === 'bare-rate'}}" id="target"/>
   <smart-rate wx:if="{{kind === 'size-rate'}}" id="target" size="30"/>
   <smart-grid-item wx:if="{{kind === 'bare-slot'}}" id="target"><text slot="icon">Named glyph</text></smart-grid-item>
@@ -136,7 +138,6 @@ const blue = '#1989FA';
 const orange = '#FF592A';
 const gray = 'rgba(0, 0, 0, 0.1)';
 const scoped = { name: check, color: 'var(--brand, #abadab)', vars: { brand: '#123456' } };
-const trace = process.env.SVG_GATE_KNOWN === '1' ? test : test.skip;
 
 test.each([
   [{ color: 'var(--app-M1, #101010)' }, orange],
@@ -397,36 +398,51 @@ test('R07 Rate preserves a custom URI and can restore the default drawing', asyn
   expect(paint(stars(rate)[0].data.source)?.[0]).toMatch(/^M639\.232/);
 });
 
-trace.each(['icon', 'grid'])('K01 %s changes shape and variable without a mixed drawing [baseline stale tint]', async kind => {
+test.each(['icon', 'grid'])('K01 %s changes shape and variable without a mixed drawing', async kind => {
   const parent = mount(kind, { name: check, color: 'var(--app-M1)' });
   await settle();
+  const original = glyph(target(parent)).instance;
   events.length = 0;
   set(parent, { name: plus, color: 'var(--app-M4)' });
   await settle();
-  expect(paints()).toEqual([[plus, blue]]);
+  expect(events.map(e => e.lifecycle || paint(e.source))).toEqual([[plus, blue]]);
+  expect(events.every(e => e.node === original)).toBe(true);
 });
 
-trace.each(['icon', 'grid'])('K02 %s stays painted from direct to variable color [baseline empty source]', async kind => {
+test.each(['icon', 'grid'])('K02 %s stays painted from direct to variable color', async kind => {
   const parent = mount(kind, { name: check, color: '#223344' });
   await settle();
+  const original = glyph(target(parent)).instance;
   events.length = 0;
   set(parent, { color: 'var(--app-M4)' });
   await settle();
   expect(events.map(e => e.lifecycle || paint(e.source))).toEqual([[check, blue]]);
+  expect(events.every(e => e.node === original)).toBe(true);
 });
 
-trace.each(gridExits)('K03 GridItem first paints the current scope after %s [baseline stale tint]', async (_, exit) => {
+test.each(gridExits)('K03 GridItem first paints the current scope after %s', async (_, exit) => {
   const parent = await cycleGrid(exit);
-  expect(fills(events, glyph(target(parent)).instance)).toEqual(['#dddddd']);
+  const node = glyph(target(parent)).instance;
+  const sequence = events.filter(e => e.node === node).map(e => e.lifecycle || paint(e.source));
+  expect(sequence.filter(step => Array.isArray(step))).toEqual([[check, '#dddddd']]);
+  expect(sequence.filter(step => step === 'attached')).toHaveLength(1);
+  expect(sequence.slice(sequence.findIndex(step => Array.isArray(step)) + 1)).not.toContain(null);
 });
 
-trace('K04 Rate changes the third shape directly to its new color [baseline stale tint]', async () => {
+test('K04 Rate changes the third shape directly to its new color', async () => {
   const parent = mount('rate', { value: 2, count: 5 });
   await settle();
+  const original = stars(target(parent)).map(star => star.instance);
   events.length = 0;
   set(parent, { value: 3 });
   await settle();
-  expect(fills(events, stars(target(parent))[2].instance)).toEqual([blue]);
+  expect(stars(target(parent)).map(star => star.instance)).toEqual(original);
+  expect(events.every(e => e.node === original[2])).toBe(true);
+  const sequence = events.map(event => {
+    const drawing = paint(event.source);
+    return event.lifecycle || (drawing && [drawing[0].split(' ')[0], drawing[1]]);
+  });
+  expect(sequence).toEqual([['M639.232', blue]]);
 });
 
 test('R08 Rate handles half-score taps, disabled taps and retained star positions', async () => {
@@ -582,4 +598,65 @@ test('T02 Lynx ellipsis and subtitle changes retain the shared flags until a rel
   set(parent, { active: 'B' });
   await settle();
   expect(tabs.data.hasSubTitle).toBe(true);
+});
+
+test('a name-only change reads the current Provider version before painting the new shape', async () => {
+  const parent = mount('scoped-icon', scoped);
+  await settle();
+  const original = glyph(target(parent)).instance;
+  events.length = 0;
+  set(parent, { vars: { brand: '#777777' } });
+  set(parent, { name: plus });
+  await settle();
+  expect(events.map(e => e.lifecycle || paint(e.source))).toEqual([[plus, '#777777']]);
+  expect(events.every(e => e.node === original)).toBe(true);
+});
+
+test.each([false, true])('GridItem reads the new brand on a same-stack return (same batch: %s)', async sameBatch => {
+  const parent = mount('scoped-grid', scoped);
+  await settle();
+  set(parent, { name: '' });
+  events.length = 0;
+  if (sameBatch) {
+    set(parent, { vars: { brand: '#dddddd' }, name: plus });
+  } else {
+    set(parent, { vars: { brand: '#dddddd' } });
+    set(parent, { name: plus });
+  }
+  await settle();
+  const node = glyph(target(parent)).instance;
+  expect(paints(events, node)).toEqual([[plus, '#dddddd']]);
+  expect(events.filter(e => e.node === node && e.lifecycle === 'attached')).toHaveLength(1);
+});
+
+test.each(['scoped-icon', 'scoped-grid'])('%s reattaches with only the current effective drawing', async kind => {
+  const parent = mount(kind, { ...scoped, vars: { brand: '#2288ff' } });
+  await settle();
+  const original = target(parent).instance;
+  const host = parent.dom.parentNode;
+  events.length = 0;
+  set(parent, { vars: { brand: '#aa2211' } });
+  det(parent);
+  set(parent, { name: plus, vars: { brand: '#ee5599' } });
+  attach(parent, host);
+  await settle();
+  expect(target(parent).instance).toBe(original);
+  const drawing = glyph(target(parent)).instance;
+  expect(paints(events, drawing)).toEqual([[plus, '#ee5599']]);
+});
+
+test('Rate updates only the third short-path star to its new drawing and color', async () => {
+  const parent = mount('short-rate', {
+    count: 5, value: 2, icon: plus, voidIcon: check,
+    color: 'var(--app-M4,#c000b2)', voidColor: 'var(--app-M1,#c000b2)',
+  });
+  await settle();
+  const original = stars(target(parent)).map(star => star.instance);
+  expect(paint(stars(target(parent))[2].data.source)).toEqual([check, orange]);
+  events.length = 0;
+  set(parent, { value: 3 });
+  await settle();
+  expect(stars(target(parent)).map(star => star.instance)).toEqual(original);
+  expect(events.map(e => e.lifecycle || paint(e.source))).toEqual([[plus, blue]]);
+  expect(events.every(e => e.node === original[2])).toBe(true);
 });
