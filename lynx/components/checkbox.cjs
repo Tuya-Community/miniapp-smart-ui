@@ -4,6 +4,8 @@ const { initialParentFields } = require('../../build/lynx-relation-template.cjs'
 function patch({ change }) {
   change('checkbox/index.ts', source =>
     source
+      .replace(/^import CheckIcon from [^\n]+\n/m, '')
+      .replace(/^    icon: CheckIcon,\n/m, '')
       .replace(/^/, "import { parentFields } from '../lynx-runtime/relation-props';\n")
       .replace(
         'const { parentDisabled, disabled, value } = this.data;',
