@@ -235,6 +235,22 @@ test('Stepper input uses the borderless WebView value field', () => {
   assert.equal(input['border-width'], '0');
 });
 
+test('Tabbar badges use the icon box without taking space from the label', () => {
+  const doc = parseDocument(read('tabbar-item', 'wxml'), { xmlMode: true });
+  const badge = DomUtils.findOne(node => node.name === 'smart-info', doc.children);
+  const overlay = badge.parent;
+  assert.equal(overlay.name, 'view');
+  assert.match(overlay.parent.attribs.class, /\bsmart-tabbar-item__icon\b/);
+  assert.equal(declarations('tabbar-item', '.smart-tabbar-item__icon').position, 'relative');
+  const style = declarations('tabbar-item', '.smart-tabbar-item__badge-host');
+  assert.equal(style.position, 'absolute');
+  assert.equal(style.top, '0');
+  assert.equal(style.left, '0');
+  assert.equal(style.width, '100%');
+  assert.equal(style.height, '100%');
+  assert.equal(style['pointer-events'], 'none');
+});
+
 test('Sidebar pins badges to the intrinsic label box and paints only the left accent', () => {
   const text = declarations('sidebar-item', '.smart-sidebar-item__text');
   assert.equal(text['align-self'], 'flex-start');
