@@ -497,3 +497,12 @@ test('Required Field titles occupy one row and card subtitles remain below it', 
     assert.ok(row.parent.children.some(node => node.attribs?.class?.includes('field__label__card__subtitle')));
   }
 });
+
+test('ActionSheet rows with a subname stack text inside the tap target', () => {
+  assert.equal(declarations('action-sheet', '.smart-action-sheet__item--stacked')['flex-direction'], 'column');
+  const doc = parseDocument(read('action-sheet', 'wxml'), { xmlMode: true });
+  const item = DomUtils.findOne(node => node.name === 'button' && node.attribs['data-index'], doc.children);
+  assert.match(item.attribs.class, /item\.subname \? 'smart-action-sheet__item--stacked'/);
+  assert.ok(DomUtils.findOne(node => node.attribs.class?.startsWith('smart-action-sheet__subname'), item.children));
+  assert.ok(item.attribs.bindtap);
+});
