@@ -23,4 +23,27 @@ module.exports = async function ({ change, declared }) {
       }
     )
   );
+  change('notice-bar/index.wxml', source => source.replace(
+    /(^>\n)([\s\S]*?)(\n<\/view>\s*$)/m,
+    (_, open, content, close) =>
+      open + '  <view class="smart-notice-bar__row">\n' +
+      content.replace(/^  /gm, '    ') + '\n  </view>' + close
+  ));
+  change('notice-bar/index.less', source => source
+    .replace('  height: var(--notice-bar-height, @notice-bar-height);\n', '')
+    .replace('  &--wrapable {\n    height: auto;\n', '  &--wrapable {\n')
+    .replace(/^  &__wrap {/m, `  &__row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    height: var(--notice-bar-height, @notice-bar-height);
+  }
+
+  &--wrapable &__row {
+    height: auto;
+  }
+
+  &__wrap {`)
+  );
 };

@@ -44,3 +44,18 @@ test('Dialog caps the scrollable message height inside the theme padding', () =>
   const template = fs.readFileSync(path.join(__dirname, '../lib/dialog/index.wxml'), 'utf8');
   assert.match(template, /<scroll-view scroll-y="\{\{true\}\}" class="smart-dialog__message-scroll [^"]*">\s*<text class="smart-dialog__message-text /);
 });
+
+test('NoticeBar gives the content row its full height inside themed padding', () => {
+  const surface = declarations('notice-bar', '.smart-notice-bar');
+  const row = declarations('notice-bar', '.smart-notice-bar__row');
+  assert.equal(surface.padding, 'var(--notice-bar-padding, 0 16px)');
+  assert.equal(surface.height, undefined);
+  assert.equal(row.height, 'var(--notice-bar-height, 40px)');
+  assert.equal(row.padding, undefined);
+  assert.equal(declarations('notice-bar', '.smart-notice-bar--wrapable .smart-notice-bar__row').height, 'auto');
+
+  const template = fs.readFileSync(path.join(__dirname, '../lib/notice-bar/index.wxml'), 'utf8');
+  assert.match(template, /class="smart-notice-bar__row [^"]*">\s*<smart-icon/);
+  assert.match(template, /bind:tap="onClick"/);
+  assert.match(template, /catch:tap="onClickIcon"/);
+});
