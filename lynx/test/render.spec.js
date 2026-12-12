@@ -18,6 +18,7 @@ const variants = {
   radio: 'name="test" value="{{props.value}}"',
   'radio-group': '',
   'grid-item': 'icon="{{props.icon}}" icon-color="{{props.color}}" icon-prefix="{{props.prefix}}" info="{{props.info}}" badge="{{props.badge}}" dot="{{props.dot}}"',
+  info: 'info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   checkbox: 'value="{{props.value}}"',
   transition: 'show="{{true}}"',
 
@@ -333,6 +334,31 @@ test('Lynx Icon preserves count and dot badges when its glyph changes', async ()
   expect(badge().dom.querySelector('[class*=smart-info--dot]')).not.toBeNull();
   expect(badge().dom.textContent).toBe('');
   expect(comp.querySelector('.smart-icon__image').dom.tagName.toLowerCase()).toBe('svg-render');
+});
+
+test('Lynx Info reserves intrinsic width for Android labels and keeps the iOS badge size', async () => {
+  const comp = mount('info', { info: '99+' });
+  await simulate.sleep(10);
+  const badge = () => comp.querySelector('.smart-info').dom;
+  const label = () => badge().querySelector('wx-text');
+  expect(badge().style.width).toBe('29px');
+
+  comp.setData({ lynxInfoAndroid: true });
+  await simulate.sleep(10);
+  expect(badge().style.width).toBe('');
+  expect(getComputedStyle(label()).whiteSpace).toBe('nowrap');
+  expect(label().textContent).toBe('99+');
+
+  comp.setData({ customStyle: 'width:40px;', info: 0 });
+  await simulate.sleep(10);
+  expect(badge().style.width).toBe('40px');
+  expect(label().textContent).toBe('0');
+
+  created.at(-1).setData({ props: { info: 0, dot: true } });
+  await simulate.sleep(10);
+  expect(badge().style.width).toBe('');
+  expect(badge().className).toContain('smart-info--dot');
+  expect(label().textContent).toBe('');
 });
 test('Lynx Icon replaces an SVG with an image and clears the image for unknown names', async () => {
   const comp = mount('icon', { name: 'Left' });

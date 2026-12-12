@@ -1,11 +1,12 @@
-function minWidth(info, dot) {
+function width(info, dot, android) {
   if (dot || info === null || info === '') return '';
   var label = '' + info;
   if (label.length < 2) return '';
-  var width = 14;
+  if (android) return 'width:max-content;';
+  var size = 14;
   for (var index = 1; index < label.length; index++) {
-    width += label.charCodeAt(index) <= 127 ? 7.5 : 11;
+    size += label.charCodeAt(index) <= 127 ? 7.5 : 11;
   }
-  return 'width:' + width + 'px;';
+  return 'width:' + size + 'px;';
 }
-module.exports = { minWidth: minWidth };
+module.exports = { width: width };

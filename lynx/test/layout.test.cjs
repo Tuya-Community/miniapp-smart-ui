@@ -349,7 +349,21 @@ test('Icon forwards WebView badge positioning without imposing a second right ed
   assert.match(read('icon', 'wxml'), /class="smart-icon__badge-host[^{"]*/);
   assert.equal(declarations('info', '.smart-info')['flex-direction'], 'row');
   assert.equal(declarations('info', '.smart-info > .smart-lynx-text')['flex-shrink'], '0');
-  assert.match(read('info', 'wxml'), /badgeStyle\.minWidth\(info, dot\)/);
+  assert.match(read('info', 'wxml'), /badgeStyle\.width\(info, dot, lynxInfoAndroid\)/);
+});
+
+test('Info lets Android measure multicharacter labels at their native width', () => {
+  const vm = require('node:vm');
+  const module = { exports: {} };
+  const badge = fs.readFileSync(path.join(__dirname, '../lib/info/badge.wxs'), 'utf8');
+  vm.runInNewContext(badge, { module });
+  const { width } = module.exports;
+  assert.equal(width('99+', false, true), 'width:max-content;');
+  assert.equal(width('99+', false, false), 'width:29px;');
+  assert.equal(width(20, false, true), 'width:max-content;');
+  assert.equal(width(0, false, true), '');
+  assert.equal(width('99+', true, true), '');
+  assert.equal(declarations('info', '.smart-info__label--android')['white-space'], 'nowrap');
 });
 
 test('Icon and Sidebar badges paint above their content in the scroll layer', () => {
