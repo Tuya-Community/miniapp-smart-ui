@@ -16,6 +16,7 @@ test('Toast centers within both viewport edges while preserving its width limit'
   const container = rules.get('.smart-toast__container');
   assert.equal(container.left, '0');
   assert.equal(container.right, '0');
+  assert.equal(container['flex-direction'], 'column');
   assert.equal(container['align-items'], 'center');
   assert.equal(container.transform, 'translateY(-50%)');
   assert.equal(container['pointer-events'], 'none');
