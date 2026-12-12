@@ -17,6 +17,11 @@ module.exports = function ({ change }) {
     "import { getSystemInfoSync } from '../common/version';\n" +
     source.replace('    duo: false,', "    lynxAndroid: getSystemInfoSync().platform === 'android',\n    duo: false,")
   );
+  change('nav-bar/index.wxs', source =>
+    source
+      .replace("['min', 'max', 'mid'].includes(data.sideWidth)", "['min', 'max', 'mid'].indexOf(data.sideWidth) >= 0")
+      .replace("data.sideWidth.includes('px')", "data.sideWidth.indexOf('px') >= 0")
+  );
   change('nav-bar/index.wxml', source => {
     let seenLeftLabel = false;
     return source.replace(/>(\s*)({{ (?:title|leftText|rightText) }})(\s*)</g, (_, before, value, after) => {

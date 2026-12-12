@@ -23,7 +23,7 @@ const variants = {
   dialog: 'show="{{true}}" show-confirm-button="{{true}}"',
   divider: 'hairline="{{true}}"',
   grid: 'border="{{true}}"',
-  'nav-bar': 'border="{{true}}" title="Navigation"',
+  'nav-bar': 'border="{{true}}" title="Navigation" right-text="{{props.rightText}}" side-width="{{props.sideWidth}}"',
   'sidebar-item': 'title="Tab"',
   slider: 'value="{{20}}"',
   tag: 'plain="{{true}}" mark="{{true}}"',
@@ -188,6 +188,17 @@ test.each([
   );
   expect(sides).toEqual(expected);
 });
+
+test.each([[65, '65px'], ['72px', '72px'], ['mid', '']])(
+  'Lynx NavBar renders Confirm when the side width is %s',
+  async (sideWidth, width) => {
+    const bar = mount('nav-bar', { rightText: 'Confirm', sideWidth });
+    await simulate.sleep(0);
+    const side = bar.querySelector('.smart-nav-bar__right').dom;
+    expect(side.style.width).toBe(width);
+    expect(side.textContent).toBe('Confirm');
+  }
+);
 
 test('Lynx Cell mounts the required decoration as the property changes', async () => {
   const cell = mount('cell', { title: 'Name' });
