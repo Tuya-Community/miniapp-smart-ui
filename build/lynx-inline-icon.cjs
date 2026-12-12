@@ -1,3 +1,5 @@
+const { withStaticIcons } = require('./lynx-static-icons.cjs');
+
 const wxs = '<wxs src="../lynx-runtime/inline-icon.wxs" module="inlineIcon"/>\n';
 
 function attributes(tag, expected) {
@@ -51,12 +53,12 @@ function inlineCheck(change, name) {
         ${drawing(
           expression(icon.size),
           expression(icon['custom-style']),
-          `inlineIcon.check(${expression(icon.name)}, ${expression(icon.color)})`,
+          `inlineIcon.check(staticIcons.check, ${expression(icon.color)})`,
           icon['custom-class']
         )}
       </view>`;
     });
-    return inlined.fragment(wxs + inlined.text);
+    return withStaticIcons(inlined.fragment(wxs + inlined.text));
   });
   removeRegistration(change, name);
   inlineStyles(change, name);

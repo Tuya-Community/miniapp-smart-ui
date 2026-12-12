@@ -4,6 +4,8 @@ const { initialParentFields } = require('../../build/lynx-relation-template.cjs'
 function patch({ change }) {
   change('radio/index.ts', source =>
     source
+      .replace(/^import Check from [^\n]+\n/m, '')
+      .replace(/^    icon: Check,\n/m, '')
       .replace(
         /^/,
         "import { parentFields, syncParentProps } from '../lynx-runtime/relation-props';\n"
@@ -45,4 +47,4 @@ function patch({ change }) {
   inlineCheck(change, 'radio');
 }
 
-module.exports = { patch, fields: ['lynxParentProps', 'lynxRelationData'] };
+module.exports = { patch, staticIcons: ['check'], fields: ['lynxParentProps', 'lynxRelationData'] };
