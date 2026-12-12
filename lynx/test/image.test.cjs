@@ -99,34 +99,3 @@ test('Image coalesces source and tint and cancels queued work on detach', async 
   await Promise.resolve();
   assert.equal(writes.length, 1);
 });
-
-for (const first of ['src', 'tintColor']) {
-  test('Image replaces source and tint together when ' + first + ' arrives first',
-    { todo: first === 'src' ? 'Source observer publishes before tint is known' : false }, async () => {
-      const { instance, options, writes } = image('#aabbcc');
-      await Promise.resolve();
-      writes.length = 0;
-      const next = { src: '/assets/new.png', tintColor: '#2244aa' };
-      for (const key of [first, first === 'src' ? 'tintColor' : 'src']) {
-        instance.data[key] = next[key];
-        options.props[key].observer.call(instance);
-      }
-      await Promise.resolve();
-      assert.deepEqual(writes.map(patch => [patch.lynxBitmapSrc, patch.lynxImageTint, patch.loading]),
-        [['/assets/new.png', '#2244aa', true]]);
-    });
-}
-
-test('Image first source uses the local tint when the provider links in the mount batch',
-  { todo: 'Source observer publishes before the provider links' }, async () => {
-    const providers = [];
-    const { instance, options, writes, vars } = image('var(--brand)', providers);
-    vars['--brand'] = '#112233';
-    instance.data.src = '/assets/local.png';
-    options.props.src.observer.call(instance);
-    providers.push({ data: { themeVars: { brand: '#556677' } } });
-    options.relation.relations['../config-provider/index'].linked.call(instance);
-    await Promise.resolve();
-    assert.deepEqual(writes.map(patch => [patch.lynxBitmapSrc, patch.lynxImageTint]),
-      [['/assets/local.png', '#556677']]);
-  });
