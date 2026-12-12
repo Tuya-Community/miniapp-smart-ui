@@ -14,7 +14,7 @@ const variants = {
   'dropdown-item': '',
   'normal-slider': 'value="{{20}}"',
   notify: '',
-  'notice-bar': 'type="{{props.type}}" left-icon="Check" left-icon-color="{{props.leftColor}}" right-icon-color="{{props.rightColor}}" mode="closeable" scrollable="{{false}}" wrapable="{{true}}" text="Read this in " btn-text="Family Settings" btn-text-color="#123456"',
+  'notice-bar': 'type="{{props.type}}" left-icon="Check" left-icon-color="{{props.leftColor}}" right-icon-color="{{props.rightColor}}" mode="closeable" scrollable="{{false}}" wrapable="{{props.wrapable}}" text="Read this in " btn-text="{{props.btnText}}" btn-text-color="#123456"',
   radio: 'name="test" value="{{props.value}}"',
   'radio-group': '',
   'grid-item': 'icon="{{props.icon}}" icon-color="{{props.color}}" icon-prefix="{{props.prefix}}" info="{{props.info}}" badge="{{props.badge}}" dot="{{props.dot}}"',
@@ -393,7 +393,7 @@ test.each([
   ['error', '', '', '#f04c4c', 'rgba(0, 0, 0, 0.2)'],
   ['warning', '#112233', '#445566', '#112233', '#445566'],
 ])('NoticeBar %s paints its left and right icon with their own colors', async (type, leftColor, rightColor, left, right) => {
-  const comp = mount('notice-bar', { type, leftColor, rightColor });
+  const comp = mount('notice-bar', { type, leftColor, rightColor, wrapable: true, btnText: 'Family Settings' });
   await simulate.sleep(10);
   for (const [side, color] of [['left', left], ['right', right]]) {
     const icon = comp.querySelector('.smart-notice-bar__' + side + '-icon');
@@ -401,8 +401,19 @@ test.each([
   }
 });
 
+test('NoticeBar puts the one-line overflow rule on the visible text', async () => {
+  const comp = mount('notice-bar', { type: 'info', wrapable: false });
+  await simulate.sleep(0);
+  const content = comp.querySelector('.smart-notice-bar__content');
+  const text = content.dom.querySelector('wx-text');
+  expect(text.textContent.trim()).toBe('Read this in');
+  expect(fs.readFileSync(path.join(root, 'notice-bar/index.wxml'), 'utf8'))
+    .toMatch(/<text wx:if="[^"]*scrollable === false[^"]*" text-maxline="{{ wrapable \? -1 : 1 }}"/);
+  expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+});
+
 test('NoticeBar wraps its text and tappable action in one text element', async () => {
-  const comp = mount('notice-bar', { type: 'info' });
+  const comp = mount('notice-bar', { type: 'info', wrapable: true, btnText: 'Family Settings' });
   const emit = jest.spyOn(comp.instance, '$emit');
   await simulate.sleep(10);
   const action = comp.querySelector('.smart-notice-bar__content__btn');
