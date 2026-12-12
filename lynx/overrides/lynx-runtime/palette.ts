@@ -16,14 +16,6 @@ const providerPath = '../config-provider/index';
 const outerRelation = providerPath;
 const innerRelation = './index';
 
-// An empty relation can precede linking. Absence of any constructed provider
-// is sufficient to use the current host palette during the initial property batch.
-const liveProviders = new Set<object>();
-
-export function canReadHostPalette() {
-  return liveProviders.size === 0;
-}
-
 const providerRevisions = new WeakMap<object, number>();
 let hostCache: { version: number; palette: Palette } | undefined;
 
@@ -120,11 +112,6 @@ export function configProvider(options: Options, consumers: Record<string, strin
     refreshBranch(consumers, this);
   };
   extend(options, {
-    lifetimes: {
-      beforeCreate() { liveProviders.add(this); },
-      created() { liveProviders.add(this); },
-      destroyed() { liveProviders.delete(this); },
-    },
     watch: {
       'theme,themeVars'() {
         providerRevisions.set(this, (providerRevisions.get(this) || 0) + 1);

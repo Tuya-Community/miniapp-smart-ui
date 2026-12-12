@@ -87,8 +87,7 @@ function inlineGridIcon(change) {
           class-prefix="{{ lynxGridIconFrame.prefix }}" dot="{{ lynxGridIconFrame.dot }}"
           info="{{ lynxGridIconFrame.info }}" size="${size}" />`;
       })
-      // A bare GridItem has no property observer before its default slot is projected.
-      .replace('<slot wx:else name="icon">', '<slot wx:elif="{{ lynxGridIconFrame ? lynxGridIconFrame.mode === \'slot\' : !icon && !useSlot }}" name="icon">');
+      .replace('<slot wx:else name="icon">', '<slot wx:elif="{{ lynxGridIconFrame && lynxGridIconFrame.mode === \'slot\' }}" name="icon">');
     return inlined.fragment(
       wxs +
         inlined.text +
