@@ -6,12 +6,6 @@ module.exports = function ({ change }) {
     source
       .replace('icon === true ? warningIcon : icon', "icon === true ? 'warning' : icon")
       .replace(
-        '<text class="smart-dialog__message-text">{{ message }}</text>',
-        `<scroll-view scroll-y="{{true}}" class="smart-dialog__message-scroll">
-      <text class="smart-dialog__message-text">{{ message }}</text>
-    </scroll-view>`
-      )
-      .replace(
         '<smart-goods-action wx:if="{{ theme === \'round-button\' }}" custom-class="smart-dialog__footer--round-button">',
         `<view wx:if="{{ theme === 'round-button' }}" style="padding:8px 20px 16px;--hairline-right-width:0;">
     <smart-goods-action safe-area-inset-bottom="{{false}}" lynx-root-style="position:relative;left:auto;right:auto;bottom:auto;height:auto;">`
@@ -26,16 +20,7 @@ module.exports = function ({ change }) {
       )
       .replace('</smart-goods-action>', '</smart-goods-action>\n  </view>')
   );
-  change('dialog/index.less', source => source
-    .replace(
-      '    overflow-y: auto;\n    text-align: center;\n    -webkit-overflow-scrolling: touch;',
-      '    text-align: center;'
-    )
-    .replace('    max-height: var(--dialog-message-max-height, @dialog-message-max-height);\n', '') + `
-.smart-dialog__message-scroll {
-  max-height: var(--dialog-message-max-height, @dialog-message-max-height);
-}
-
+  change('dialog/index.less', source => source + `
 .smart-dialog__round-button-margin-right {
   margin-right: 6px;
 }
