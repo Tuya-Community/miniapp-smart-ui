@@ -237,7 +237,9 @@ function template(input, rules = [], {
         );
         const slotNames = original.filter(child => child.attribs?.slot).map(child => {
           const name = expression(child.attribs.slot);
-          return child.name === 'slot' ? `(${childrenPresent([child])}) ? ${name} : ''` : name;
+          if (child.name === 'slot' || Object.hasOwn(child.attribs, 'wx:if'))
+            return `(${childrenPresent([child])}) ? ${name} : ''`;
+          return name;
         });
         node.attribs['lynx-slot-names'] = mask(
           slotNames.length ? `{{smartLynxStyle.slotNames([${slotNames.join(',')}])}}` : "{{''}}"

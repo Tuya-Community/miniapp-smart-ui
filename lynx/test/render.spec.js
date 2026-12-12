@@ -31,7 +31,7 @@ const variants = {
   icon: 'name="{{props.name}}" size="{{props.size}}" color="{{props.color}}" info="{{props.info}}" dot="{{props.dot}}" custom-style="{{props.customStyle}}"',
   loading: 'type="{{props.type}}" size="{{props.size}}" color="{{props.color}}"',
   switch: 'loading="{{true}}" size="{{props.size}}" stop-click-propagation="{{props.stopPropagation}}"',
-  search: 'input-align="center" placeholder="Find a device"',
+  search: 'input-align="center" placeholder="Find a device" search-text="{{props.searchText}}" lynx-slot-names=""',
   'picker-column':
     'options="{{props.options}}" value-key="{{props.valueKey}}" item-height="44" visible-item-count="5" active-index="0"',
   picker: 'columns="{{props.columns}}" value-key="{{props.valueKey}}"',
@@ -366,6 +366,14 @@ test('Search forwards centered alignment to the actual Field input', async () =>
   const input = comp.dom.querySelector('[class*="smart-field__control--center"]');
   expect(input).not.toBeNull();
   expect(input.className).toContain('smart-search__input');
+});
+
+test.each(['', 'Find'])('Search reserves Field button space only for a rendered action (%j)', async searchText => {
+  const comp = mount('search', { searchText });
+  await simulate.sleep(10);
+  const button = comp.dom.querySelector('[class*="smart-field__button"]');
+  expect(button?.textContent || null).toBe(searchText || null);
+  expect(Boolean(button)).toBe(Boolean(searchText));
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {
