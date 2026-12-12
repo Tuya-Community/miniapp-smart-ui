@@ -7,6 +7,20 @@ export function apply(options: Options) {
   options.data = { ...options.data, lynxProbeBottomInset: false, lynxSafeBottomOffset: null };
   extend(options, {
     methods: {
+      replace: {
+        observeClass() {
+          const { transition, position, duration } = this.data;
+          const patch: Record<string, unknown> = { name: transition || position };
+          if (transition === 'none') {
+            if (duration !== 0 || this.originDuration == null) this.originDuration = duration;
+            patch.duration = 0;
+          } else if (this.originDuration != null) {
+            patch.duration = this.originDuration;
+            this.originDuration = undefined;
+          }
+          setChangedData(this, patch);
+        },
+      },
       add: {
         refreshLynxPopupInsets() {
           if (!this._lynxPopupMounted) return;
