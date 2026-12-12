@@ -106,7 +106,7 @@ test('NavBar leaves intrinsic sizing to the non-wrapping Android left title', ()
   for (const node of labels.filter(node => node !== leftLabel)) assert.equal(node.attribs['text-maxline'], '1');
 });
 
-test('IndexBar keeps the rail outside its own height-constrained scroller', () => {
+test('IndexBar layers the rail after its height-constrained scroller without z-index', () => {
   const doc = parseDocument(read('index-bar', 'wxml'), { xmlMode: true });
   const sidebar = DomUtils.findOne(node => /\bsmart-index-bar__sidebar\b/.test(node.attribs.class || ''), doc.children);
   const scroller = DomUtils.findOne(node => node.name === 'scroll-view', doc.children);
@@ -114,8 +114,17 @@ test('IndexBar keeps the rail outside its own height-constrained scroller', () =
   assert.equal(sidebar.parent, scroller.parent);
   assert.equal(scroller.attribs['scroll-y'], '{{true}}');
   assert.ok(DomUtils.findOne(node => node.name === 'slot', scroller.children));
-  assert.match(sidebar.attribs.style, /zIndex\s*\+\s*1/);
+  assert.equal(DomUtils.nextElementSibling(scroller), sidebar);
+  for (const node of [sidebar, railItem]) {
+    assert.doesNotMatch(node.attribs.style || '', /\bz-index\s*:/i);
+  }
+  for (const selector of ['.smart-index-bar__sidebar', '.smart-index-bar__index']) {
+    assert.equal(declarations('index-bar', selector)['z-index'], undefined);
+  }
   assert.equal(sidebar.attribs['bind:touchstart'], 'onLynxRailStart');
+  assert.equal(sidebar.attribs['catch:touchmove'], 'onLynxRailMove');
+  assert.equal(sidebar.attribs['bind:touchend'], 'onLynxRailEnd');
+  assert.equal(sidebar.attribs['bind:touchcancel'], 'cancelLynxRail');
   assert.equal(railItem.attribs['catch:tap'], undefined);
   assert.equal(declarations('index-bar', ':host').height, '100%');
   assert.equal(declarations('index-bar', '.smart-index-bar__scroll').height, '100%');

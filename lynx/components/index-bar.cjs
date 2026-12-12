@@ -22,6 +22,7 @@ module.exports = function ({ change }) {
         'style="position:relative;top:0;z-index:0;transform:none;--smart-index-anchor-highlight:var(--index-anchor-text-color,var(--app-B6-N1,#000000));{{ anchorStyle }}"'
       )
   );
+  // The rail follows the scroller in paint order without a separate native layer.
   change('index-bar/index.wxml', source =>
     source
       .replace('<view class="smart-index-bar">', `<view
@@ -42,7 +43,7 @@ module.exports = function ({ change }) {
       .replace('catch:touchmove="onTouchMove"', 'catch:touchmove="onLynxRailMove"')
       .replace('catch:touchend="onTouchStop"', 'bind:touchend="onLynxRailEnd"')
       .replace('catch:touchcancel="onTouchStop"', 'bind:touchcancel="cancelLynxRail"')
-      .replace('class="smart-index-bar__sidebar"', 'class="smart-index-bar__sidebar" style="z-index:{{ zIndex + 1 }}"')
+      .replace('z-index: {{ zIndex + 1 }};', '')
   );
   change('index-bar/index.ts', source =>
     source
