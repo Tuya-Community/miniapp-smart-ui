@@ -1162,6 +1162,32 @@ test('a late GridItem SVG starts with the variable color already resolved', asyn
   expect(fills).toEqual(['rgba(0, 0, 0, 0.7)']);
 });
 
+test.each([
+  ['down', 88, 'z-index: 10;top: 100px;'],
+  ['up', 88, 'z-index: 10;top: 0;height: 54px'],
+  ['down', 0, 'z-index: 10;top: 188px;'],
+  ['up', undefined, 'z-index: 10;top: 0;height: 142px'],
+])('DropdownMenu anchors %s within the fixed viewport (origin %s)', async (direction, origin, style) => {
+  const menu = mount('sparse-menu', { sibling: 'Filter', options: [] });
+  menu.setData({ direction });
+  const query = jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
+    let selector;
+    const chain = {
+      in: () => chain,
+      select: value => ((selector = value), chain),
+      boundingClientRect: () => chain,
+      exec: callback => callback([selector === '.smart-dropdown-menu' ? { top: 142, bottom: 188 } : { top: origin }]),
+    };
+    return chain;
+  });
+  try {
+    expect(await menu.instance.getChildWrapperStyle()).toBe(style);
+    expect(menu.querySelector('.smart-dropdown-menu__viewport-origin')).toBeDefined();
+  } finally {
+    query.mockRestore();
+  }
+});
+
 test('sparse option refresh keeps the other dropdown title and selects the first exact value', async () => {
   const menu = mount('sparse-menu', { sibling: 'Before', options: [{ value: 1, text: 'Old' }] });
   await simulate.sleep(10);
