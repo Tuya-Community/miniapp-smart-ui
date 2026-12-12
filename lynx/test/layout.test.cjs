@@ -235,6 +235,21 @@ test('Stepper input uses the borderless WebView value field', () => {
   assert.equal(input['border-width'], '0');
 });
 
+test('Stepper read-only text uses the WebView disabled color directly', () => {
+  const webCss = fs.readFileSync(path.join(__dirname, '../../lib/stepper/index.css'), 'utf8');
+  let disabledColor;
+  postcss.parse(webCss).walkRules('.smart-stepper__input--disabled', rule => {
+    rule.walkDecls('color', declaration => { disabledColor = declaration.value; });
+  });
+  assert.match(disabledColor, /--stepper-input-disabled-text-color.+--app-B6-N7/);
+  const doc = parseDocument(read('stepper', 'wxml'), { xmlMode: true });
+  const value = DomUtils.findOne(node => node.name === 'text' &&
+    /smart-stepper__readonly/.test(node.parent.attribs.class || ''), doc.children);
+  assert.match(value.attribs.class, /\bsmart-lynx-text\b/);
+  const lynxColor = declarations('stepper', '.smart-stepper__readonly > .smart-lynx-text').color;
+  assert.equal(lynxColor?.replace(/\s+/g, '').replace(/0\.1\)/, '.1)'), disabledColor);
+});
+
 test('Tabbar badges use the icon box without taking space from the label', () => {
   const doc = parseDocument(read('tabbar-item', 'wxml'), { xmlMode: true });
   const badge = DomUtils.findOne(node => node.name === 'smart-info', doc.children);

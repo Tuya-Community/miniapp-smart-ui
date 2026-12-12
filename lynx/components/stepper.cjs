@@ -38,7 +38,12 @@ async function patch({ change, declared }) {
   inlineStyles(change, 'stepper');
   change('stepper/index.less', source =>
     source.replace('border-width: 1px 0;', 'border-width: 0;') +
-    '\n.smart-stepper__readonly { align-items:center; justify-content:center; }\n'
+    `
+.smart-stepper__readonly { align-items:center; justify-content:center; }
+.smart-stepper__readonly > .smart-lynx-text {
+  color:var(--stepper-input-disabled-text-color, @stepper-input-disabled-text-color);
+}
+`
   );
   change(
     'stepper/index.wxml',
