@@ -110,6 +110,18 @@ test('Image emits native bitmap tint and reserves its full-size layer for SVG', 
   assert.equal(declarations('.smart-image')['z-index'], '0');
 });
 
+test('native Image requests original-size decoding on its bitmap branch', () => {
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  for (const [folder, native] of [['lynx/lib', true], ['lib', false]]) {
+    const markup = fs.readFileSync(path.join(root, folder, 'image/index.wxml'), 'utf8');
+    const { children } = parseDocument(markup, { xmlMode: true });
+    const bitmaps = DomUtils.findAll(node => node.name === 'image', children);
+    assert.equal(bitmaps[0].attribs['disable-default-resize'], native ? '{{true}}' : undefined);
+    assert.equal(bitmaps[0].attribs.downsampling, native ? '{{false}}' : undefined);
+    assert.equal(bitmaps[1].attribs['disable-default-resize'], undefined);
+  }
+});
+
 test('Charging Battery supplies the native SVG before any lifecycle callback', () => {
   const vm = require('node:vm');
   const { parseDocument, DomUtils } = require('htmlparser2');
