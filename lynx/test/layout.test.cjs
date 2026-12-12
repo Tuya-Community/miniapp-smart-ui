@@ -334,6 +334,20 @@ test('Field error text fills its alignment box', () => {
   assert.equal(declarations('field', '.smart-field__error-message--center')['--smart-lynx-text-align'], 'center');
 });
 
+test('Field textarea keeps both word-limit values on one line', () => {
+  const row = declarations('field', '.smart-field__word-limit');
+  assert.equal(row['flex-direction'], 'row');
+  assert.equal(row['flex-wrap'], 'nowrap');
+  assert.equal(declarations('field', '.smart-field__word-limit > text')['flex-shrink'], '0');
+  const source = fs.readFileSync(path.join(__dirname, '../lib/field/cell-textarea.wxml'), 'utf8');
+  const doc = parseDocument(source, { xmlMode: true });
+  const counter = DomUtils.findOne(node => node.attribs.class?.startsWith('smart-field__word-limit '), doc.children);
+  const values = counter.children.filter(node => node.type === 'tag');
+  assert.deepEqual(values.map(node => node.name), ['text', 'text']);
+  assert.match(values[0].attribs.class, /field__word-num/);
+  assert.match(DomUtils.innerText(values[1]), /\/.*maxlength/);
+});
+
 test('Field forwards its icon class without reserving pseudo views in Icon', () => {
   const fieldInput = fs.readFileSync(path.join(__dirname, '../lib/field/cell-input.wxml'), 'utf8');
   assert.match(fieldInput, /class="smart-field__icon-root {{ iconClass }}/);

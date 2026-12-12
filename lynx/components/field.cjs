@@ -38,8 +38,14 @@ async function patch({ change, declared }) {
 @import '../cell/index.less';
 .smart-field { z-index:0; }
 .smart-field__error-message > .smart-lynx-text { width:100%; }
+.smart-field__word-limit { display:flex; flex-direction:row; flex-wrap:nowrap; }
+.smart-field__word-limit > text { flex-shrink:0; }
 `
   );
+  change('field/cell-textarea.wxml', s => s.replace(
+    `<view class="{{ utils.bem('field__word-num', { full: value.length >= maxlength }) }}">{{ value.length >= maxlength ? maxlength : value.length }}</view>/{{ maxlength }}`,
+    `<text class="{{ utils.bem('field__word-num', { full: value.length >= maxlength }) }}" text-maxline="1">{{ value.length >= maxlength ? maxlength : value.length }}</text><text text-maxline="1">/{{ maxlength }}</text>`
+  ));
   // MiniApp uses -1 for unlimited, but Android's native length filter rejects
   // every character for a negative bound. Keep below the 32-bit boundary:
   // INT_MAX is unsafe through the current bridge. JS keeps -1; explicit bounds stay.
