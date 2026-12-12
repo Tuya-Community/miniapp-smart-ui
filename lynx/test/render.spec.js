@@ -470,17 +470,24 @@ test('NoticeBar puts the one-line overflow rule on the visible text', async () =
   expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
 });
 
-test('NoticeBar wraps its text and tappable action in one text element', async () => {
+test('NoticeBar wraps a native action view with the body text', async () => {
   const comp = mount('notice-bar', { type: 'info', wrapable: true, btnText: 'Family Settings' });
   const emit = jest.spyOn(comp.instance, '$emit');
   await simulate.sleep(10);
   const action = comp.querySelector('.smart-notice-bar__content__btn');
+  expect(action.dom.tagName.toLowerCase()).toBe('wx-view');
+  const markup = fs.readFileSync(path.join(root, 'notice-bar/index.wxml'), 'utf8');
+  expect(markup).toMatch(/<view flatten="\{\{false\}\}"[^>]+catch:tap="onClickBtnText">/);
+  expect(markup).toMatch(/<text [^>]*smart-notice-bar__action-label[^>]*btnTextColor[^>]*>\{\{ btnText \}\}<\/text>/);
   expect(action.dom.parentElement.tagName.toLowerCase()).toBe('wx-text');
-  expect(action.dom.parentElement.textContent).toBe('Read this in Family Settings');
-  expect(action.dom.style.color).toBe('rgb(18, 52, 86)');
+  expect(action.dom.parentElement.textContent.trim()).toBe('Read this in Family Settings');
   action.dispatchEvent('tap', { bubbles: true, composed: true });
   await simulate.sleep(0);
   expect(emit.mock.calls.map(([name]) => name)).toEqual(['btn-click']);
+  comp.querySelector('.smart-notice-bar__content')
+    .dispatchEvent('tap', { bubbles: true, composed: true });
+  await simulate.sleep(0);
+  expect(emit.mock.calls.map(([name]) => name)).toEqual(['btn-click', 'click']);
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {
