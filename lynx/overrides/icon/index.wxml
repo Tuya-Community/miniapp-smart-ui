@@ -3,9 +3,9 @@
   <view wx:if="{{info !== null || dot}}" class="smart-icon__badge-host">
     <smart-info dot="{{dot}}" info="{{info}}" custom-class="smart-icon__info info-class" />
   </view>
-  <template is="glyph" data="{{glyph: computed.confirmed(lynxIconFrame)}}" />
+  <template is="glyph" data="{{glyph: computed.visual(name, color, customStyle, lynxIconTheme, lynxIconTint, true)}}" />
 </view>
 <template name="glyph">
-  <svg-render wx:if="{{glyph.svg}}" class="smart-icon__image" source="{{glyph.svg}}" />
+  <svg-render wx:if="{{glyph.svg || glyph.pending}}" class="smart-icon__image" source="{{glyph.svg}}" />
   <image wx:elif="{{glyph.src}}" class="smart-icon__image" src="{{glyph.src}}" mode="aspectFit" />
 </template>

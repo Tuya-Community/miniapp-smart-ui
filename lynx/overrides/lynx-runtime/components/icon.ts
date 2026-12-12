@@ -1,16 +1,15 @@
 import { Options } from '../extend';
-import { applyDrawing, selectIcon, resolveDrawing } from '../icon-drawing';
+import { applyIconTint } from '../icon-tint';
+import { iconColorInput } from '../icon-visual';
 
 export const themeMethod = 'refreshLynxIcon';
 
 export function apply(options: Options) {
-  applyDrawing(options, {
+  applyIconTint(options, {
     method: themeMethod,
-    field: 'lynxIconFrame',
-    props: ['name', 'color', 'customStyle'],
-    draw(owner, initial) {
-      const { name, color, customStyle } = owner.data;
-      return resolveDrawing(owner, selectIcon(name), color, customStyle, initial);
-    },
+    themeField: 'lynxIconTheme',
+    tintField: 'lynxIconTint',
+    props: ['color', 'customStyle'],
+    input: ({ color, customStyle }) => iconColorInput(color, customStyle, ''),
   });
 }

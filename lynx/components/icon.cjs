@@ -1,1 +1,1 @@
-module.exports = { fields: ['lynxIconFrame'] };
+module.exports = { fields: ['lynxIconTheme', 'lynxIconTint'] };

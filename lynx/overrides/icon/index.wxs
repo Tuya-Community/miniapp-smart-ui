@@ -15,15 +15,9 @@ function visual(name, color, style, theme, tint, atomic) {
   var paint = variable && tint ? tint.value
     : variable && explicit ? null
     : drawing.resolveColor(input, theme);
-  return drawable(name, paint);
-}
-function drawable(name, paint) {
   var preset = named.test(name)
     ? names[name.replace(separators, '').toLowerCase()]
     : null;
   return drawing.draw(typeof preset === 'string' ? preset : name, paint);
 }
-function confirmed(frame) {
-  return frame ? drawable(frame.name, frame.color) : {};
-}
-module.exports = {rootStyle: rootStyle, visual: visual, confirmed: confirmed};
+module.exports = {rootStyle: rootStyle, visual: visual};
