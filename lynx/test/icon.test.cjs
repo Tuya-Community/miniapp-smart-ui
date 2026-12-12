@@ -157,8 +157,9 @@ test('Icon passes image sources through verbatim and leaves unknown names unload
 test('Grid inline SVG resolves scoped colors on mount', async () => {
   let listener;
   let hostColor = '#113355';
+  const customPaint = '#663355';
   const host = {
-    getThemeInfo: () => ({ '--icon-color': hostColor }),
+    getThemeInfo: () => ({ '--icon-color': hostColor, '--custom-paint': customPaint }),
     onThemeChange: callback => { listener = callback; },
     offThemeChange: () => { listener = undefined; },
   };
@@ -175,11 +176,12 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
     data: { ...options.data, icon: 'check', iconPrefix: 'smart-icon' },
     getRelationNodes: () => providers,
     setData(data) { writes.push(data); Object.assign(this.data, data); },
+    setView(data) { this.setData(data); },
     parent: {},
   };
   options.created.call(tile);
   await Promise.resolve();
-  assert.equal(tile.data.lynxInlineIconTheme['--icon-color'], '#113355');
+  assert.deepEqual({ ...tile.data.lynxInlineIconTheme }, { '--icon-color': '#113355' });
   assert.deepEqual(writes, []);
 
   const relation = options.relation.relations['../config-provider/index'];
@@ -205,6 +207,17 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
   await Promise.resolve();
   assert.equal(tile.data.lynxInlineIconTint.value, '#558877');
   assert.equal(writes.length, 2);
+
+  tile.data.icon = '';
+  tile.data.iconColor = 'var(--custom-paint)';
+  options.props.iconColor.observer.call(tile);
+  assert.equal(writes.length, 2);
+  tile.data.icon = 'check';
+  options.props.icon.observer.call(tile);
+  assert.equal(tile.data.lynxInlineIconTint.value, customPaint);
+  assert.equal(writes.length, 3);
+  await Promise.resolve();
+  assert.equal(writes.length, 3);
 
   options.destroyed.call(tile);
   assert.equal(listener, undefined);
