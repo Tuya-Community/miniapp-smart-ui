@@ -14,6 +14,7 @@ const variants = {
   'dropdown-item': '',
   'normal-slider': 'value="{{20}}"',
   notify: '',
+  'notice-bar': 'type="{{props.type}}" left-icon="Check" left-icon-color="{{props.leftColor}}" right-icon-color="{{props.rightColor}}" mode="closeable" scrollable="{{false}}" wrapable="{{true}}" text="Read this in " btn-text="Family Settings" btn-text-color="#123456"',
   radio: 'name="test" value="{{props.value}}"',
   'radio-group': '',
   'grid-item': 'icon="{{props.icon}}" icon-color="{{props.color}}" icon-prefix="{{props.prefix}}" info="{{props.info}}" badge="{{props.badge}}" dot="{{props.dot}}"',
@@ -374,6 +375,20 @@ test.each(['', 'Find'])('Search reserves Field button space only for a rendered 
   const button = comp.dom.querySelector('[class*="smart-field__button"]');
   expect(button?.textContent || null).toBe(searchText || null);
   expect(Boolean(button)).toBe(Boolean(searchText));
+});
+
+test.each([
+  ['info', '', '', '#1989fa', 'rgba(0, 0, 0, 0.2)'],
+  ['warning', '', '', '#ffa000', 'rgba(0, 0, 0, 0.2)'],
+  ['error', '', '', '#f04c4c', 'rgba(0, 0, 0, 0.2)'],
+  ['warning', '#112233', '#445566', '#112233', '#445566'],
+])('NoticeBar %s paints its left and right icon with their own colors', async (type, leftColor, rightColor, left, right) => {
+  const comp = mount('notice-bar', { type, leftColor, rightColor });
+  await simulate.sleep(10);
+  for (const [side, color] of [['left', left], ['right', right]]) {
+    const icon = comp.querySelector('.smart-notice-bar__' + side + '-icon');
+    expect(icon.querySelector('.smart-icon__image').instance.data.source).toContain(`fill="${color}"`);
+  }
 });
 
 test('Picker column displays option text and preserves get/set value API', async () => {
