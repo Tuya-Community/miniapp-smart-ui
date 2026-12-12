@@ -583,3 +583,93 @@ test('T02 Lynx ellipsis and subtitle changes retain the shared flags until a rel
   await settle();
   expect(tabs.data.hasSubTitle).toBe(true);
 });
+
+test('Rate enables and lowers the score in one update', async () => {
+  const p = mount('rate', { count: 5, value: 3, disabled: true });
+  await settle();
+  const third = stars(target(p))[2].instance;
+  events.length = 0;
+  set(p, { value: 2, disabled: false });
+  await settle();
+  expect(stars(target(p))[2].instance).toBe(third);
+  const seq = events.filter(e => e.node === third).map(e => {
+    const v = paint(e.source);
+    return e.lifecycle || (v && [v[0].split(' ')[0], v[1]]);
+  });
+  expect(seq).toEqual([['M511.658667', gray]]);
+});
+
+test.each(['icon', 'grid'])('%s stays painted on reattach and replay', async kind => {
+  const p = mount(kind, { name: check, color: 'var(--app-M4)' });
+  await settle();
+  const host = p.dom.parentNode;
+  const node = glyph(target(p)).instance;
+  events.length = 0;
+  det(p);
+  attach(p, host);
+  target(p).setData(kind === 'icon' ? { customStyle: 'width:30px' } : { dot: false });
+  await settle();
+  expect(glyph(target(p)).instance).toBe(node);
+  expect(events.map(e => e.lifecycle || e.source)).toEqual(['detached', 'attached']);
+});
+
+test.each(['', '/one.png'])('Icon ignores a pending tint from %j', async name => {
+  const p = mount('icon', { name, color: '' });
+  await settle();
+  events.length = 0;
+  set(p, { color: 'var(--app-M4)' });
+  set(p, { name: check, color: '' });
+  await settle();
+  const sources = events.filter(e => !e.lifecycle).map(e => paint(e.source));
+  expect(sources).toEqual([[check, 'rgba(0, 0, 0, 0.9)']]);
+});
+
+test('Rate preserves local selection when the parent disables it without updating value', async () => {
+  const p = mount('rate', { value: 2, count: 5, disabled: false });
+  await settle();
+  stars(target(p))[3].dispatchEvent('tap', { bubbles: true, composed: true });
+  await simulate.sleep(30);
+  expect([p.data.rateInput, p.data.rateChange]).toEqual([4, 4]);
+  p.setData({ 'p.disabled': true });
+  await simulate.sleep(90);
+  const full = stars(target(p)).filter(s => paint(s.data.source)[0].startsWith('M639.232'));
+  expect([target(p).data.innerValue, full.length]).toEqual([4, 4]);
+});
+
+test.each(['scoped-icon', 'scoped-grid'])('%s uses the scoped default when the new glyph clears a same-stack explicit color', async kind => {
+  const parent = mount(kind, { name: check, color: '', vars: { iconColor: '#ad1234' } });
+  await settle();
+  const original = glyph(target(parent)).instance;
+  events.length = 0;
+  set(parent, { color: 'var(--app-M4)' });
+  set(parent, { name: plus, color: '' });
+  await settle();
+  expect(glyph(target(parent)).instance).toBe(original);
+  expect(paints().filter(([shape]) => shape === plus)).toEqual([[plus, '#ad1234']]);
+});
+
+test('GridItem ignores a pending tint from an unknown glyph before restoring a default-color SVG', async () => {
+  const parent = mount('grid', { name: 'unknown_stamp', color: '' });
+  await settle();
+  expect(glyph(target(parent))).toBeFalsy();
+  events.length = 0;
+  set(parent, { color: 'var(--app-M4)' });
+  set(parent, { name: check, color: '' });
+  await settle();
+  expect(events.filter(event => !event.lifecycle).map(event => paint(event.source)))
+    .toEqual([[check, 'rgba(0, 0, 0, 0.9)']]);
+});
+
+test.each(['icon', 'grid'])('%s resumes with the tint changed while detached', async kind => {
+  const parent = mount(kind, { name: check, color: 'var(--app-M4)' });
+  await settle();
+  const host = parent.dom.parentNode;
+  const original = glyph(target(parent)).instance;
+  det(parent);
+  set(parent, { color: 'var(--app-M1)' });
+  await Promise.resolve();
+  attach(parent, host);
+  const resumed = glyph(target(parent));
+  expect(resumed.instance).toBe(original);
+  expect(paint(resumed.data.source)).toEqual([check, orange]);
+});
