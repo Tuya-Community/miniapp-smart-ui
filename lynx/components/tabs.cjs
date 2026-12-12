@@ -24,6 +24,10 @@ module.exports = function ({ change }) {
             />
             <view class="smart-tab-content">`
       )
+      .replace(
+        'scroll-left="{{ scrollLeft }}"',
+        'scroll-left="{{ scrollLeft }}" bind:layoutchange="onTabsViewportLayout"'
+      )
       .replace('navStyle(color, type)', 'navStyle(color, type, lynxViewportWidth, swipeThreshold, tabs.length, scrollable && ellipsis)')
       .replace('swipeThreshold, scrollable })', 'swipeThreshold, scrollable, lynxViewportWidth })')
   );

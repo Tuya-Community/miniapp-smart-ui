@@ -12,6 +12,7 @@ type Layout = {
   detached: boolean;
   animationQueued?: boolean;
   scrollOffset?: number;
+  viewportLayoutWidth?: number;
   pendingViewportWidth?: number;
   geometry?: { start: number; end: number; viewport: number };
   transition?: ReturnType<typeof setTimeout>;
@@ -36,15 +37,19 @@ function measure(owner: any, { titles, line, viewport, nav }: Request) {
   });
 }
 
+function hasPercentageLine({ type, scrollable, lineWidth }: Options) {
+  return type === 'line' && scrollable && typeof lineWidth === 'string' && lineWidth.trim().endsWith('%');
+}
+
 function measureLayout(owner: any, layout: Layout) {
-  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth, swipeThreshold, lineWidth } =
+  const { currentIndex, ellipsis, scrollable, type, lynxViewportWidth, swipeThreshold } =
     owner.data;
   if (!owner.data.tabs[currentIndex]) return;
   const revision = layout.revision;
   const fixedTabs = scrollable && ellipsis;
   const line = type === 'line';
   const titleLine = line && scrollable;
-  const navRelative = titleLine && typeof lineWidth === 'string' && lineWidth.trim().endsWith('%');
+  const navRelative = hasPercentageLine(owner.data);
   if (!line || !fixedTabs) layout.pendingViewportWidth = undefined;
   const current = () =>
     !layout.detached && !layout.hidden && layout.revision === revision &&
@@ -159,6 +164,15 @@ export function applyTabsLayout(options: Options) {
   extend(options, {
     methods: {
       add: {
+        onTabsViewportLayout(this: any, event: { detail?: { width?: number } }) {
+          const width = event.detail?.width;
+          if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return;
+
+          const layout = state(this);
+          const previous = layout.viewportLayoutWidth ?? layout.geometry?.viewport;
+          layout.viewportLayoutWidth = width;
+          if (width !== previous && hasPercentageLine(this.data)) this.requestTabsLayout();
+        },
         recordTabsScroll(this: any, scrollLeft: number) {
           if (Number.isFinite(scrollLeft)) state(this).scrollOffset = scrollLeft;
         },
