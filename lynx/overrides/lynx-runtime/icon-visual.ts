@@ -23,10 +23,11 @@ const utf8Escape = new RegExp(
   'gi'
 );
 
-function iconColorInput(color: string, style: string) {
+function iconColorInput(color: string, style: string, fallback?: string) {
+  if (fallback === undefined) fallback = iconDefaultColor;
   if (color) return color;
   const match = (style || '').match(styleColor);
-  return (match && match[1]) || iconDefaultColor;
+  return (match && match[1]) || fallback;
 }
 
 function resolveColor(

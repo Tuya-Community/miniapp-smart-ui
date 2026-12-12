@@ -18,13 +18,14 @@ export function applyIconTint(options: Options, { method, themeField, tintField,
   options.data = { ...options.data, [themeField]: seed, [tintField]: null };
 
   batchRefresh(options, method, owner => {
-    const value = input(owner.data);
-    if (!value) return;
+    const explicit = input(owner.data);
+    if (explicit === undefined) return;
+    const value = explicit || defaultInput;
     const previous = owner.data[tintField];
     const variable = value.startsWith('var(');
     if (!variable && !previous) return;
     const paint = resolveColor(value, variable ? themeVars(owner) : {});
-    if (!previous && value === defaultInput && paint === resolveColor(value, seed)) return;
+    if (!previous && !explicit && paint === resolveColor(value, seed)) return;
     if (previous?.input !== value || previous.value !== paint) {
       return { [tintField]: { input: value, value: paint } };
     }

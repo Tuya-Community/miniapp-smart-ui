@@ -991,6 +991,16 @@ test.each(['scoped-icon', 'scoped-grid'])('a %s first receives the local palette
   expect(fills).toEqual(['#123456']);
 });
 
+test.each(['scoped-icon', 'scoped-grid'])('an explicit default-shaped %s color still waits for its scope', async kind => {
+  fills.length = 0;
+  mount(kind, {
+    vars: { iconColor: '#552233' },
+    color: 'var(--icon-color, var(--app-B4-N1, #323233))',
+  });
+  await simulate.sleep(5);
+  expect(fills).toEqual(['#552233']);
+});
+
 test.each(['scoped-icon', 'scoped-grid'])('a %s stays mounted while switching variables or returning to a previously used expression', async kind => {
   mount(kind, { vars: { brand: '#123456', second: '#334466' }, color: 'var(--brand, #abadab)' });
   await simulate.sleep(5);

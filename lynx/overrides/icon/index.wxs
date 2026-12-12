@@ -9,10 +9,11 @@ function rootStyle(data) {
 }
 function visual(name, color, style, theme, tint, atomic) {
   name = name || '';
-  var input = drawing.colorInput(color, style);
+  var explicit = drawing.colorInput(color, style, '');
+  var input = explicit || drawing.colorInput('', '');
   var variable = atomic && input.indexOf('var(') === 0;
   var paint = variable && tint ? tint.value
-    : variable && input !== drawing.colorInput('', '') ? null
+    : variable && explicit ? null
     : drawing.resolveColor(input, theme);
   var preset = named.test(name)
     ? names[name.replace(separators, '').toLowerCase()]

@@ -16,7 +16,7 @@ export function applyGridIcon(options: Options) {
         const header = icon.split(',', 1)[0];
         if (!header.startsWith('data:image/svg+xml') || header.includes(';base64')) return;
       }
-      return iconColorInput(iconColor, '');
+      return iconColorInput(iconColor, '', '');
     },
   });
 }
