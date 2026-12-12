@@ -105,7 +105,7 @@ test('Icon passes image sources through verbatim and leaves unknown names unload
   assert.equal(missing.svg, '');
 });
 
-test('Grid inline SVG resolves scoped colors before track width is available', async () => {
+test('Grid inline SVG resolves scoped colors on mount', async () => {
   let listener;
   let hostColor = '#113355';
   const host = {

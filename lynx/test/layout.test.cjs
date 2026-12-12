@@ -29,6 +29,16 @@ test('Row and Grid arrange percentage-width items across wrapping rows', () => {
   assert.equal(declarations('col', '.smart-col--offset-6')['margin-left'], '25%');
 });
 
+test('GridItem host takes the entire track without flex resizing', () => {
+  const host = declarations('grid-item', ':host');
+  assert.equal(host.width, 'var(--smart-grid-track-width)');
+  assert.equal(host['flex-basis'], 'var(--smart-grid-track-width)');
+  assert.equal(host['flex-grow'], '0');
+  assert.equal(host['flex-shrink'], '0');
+  assert.equal(host['box-sizing'], 'border-box');
+  assert.equal(host['min-width'], '0');
+});
+
 test('Calendar month and year choices keep four columns and a full-width tap target', () => {
   for (const list of ['calendar-month-list', 'calendar-year-list']) {
     const row = declarations(list, '.calendar-choice-row');
@@ -143,7 +153,7 @@ test('Row reuses initial geometry at the same viewport width and only changes ch
   });
   const relation = { linked() {} };
   const options = { relation: { relations: { '../col/index': relation } } };
-  measureTracks(options, '.smart-row', '../col/index');
+  measureTracks(options);
   const widths = [];
   const child = {
     data: {},
@@ -165,17 +175,17 @@ test('Row reuses initial geometry at the same viewport width and only changes ch
   assert.deepEqual(widths, [345, 215, 215]);
 });
 
-test('Grid retries after a zero width on initial resize', async () => {
+test('Row retries after a zero width on initial resize', async () => {
   const { sourceModule } = require('./helpers.cjs');
   const rects = [null, { width: 250 }];
   const { measureTracks } = sourceModule('lynx-runtime/tracks.ts', {
     '../common/utils': { getRect: async () => rects.shift() },
   });
-  const options = { relation: { relations: { '../grid-item/index': {} } } };
-  measureTracks(options, '.smart-grid', '../grid-item/index');
-  const grid = { children: [], ...options.methods };
-  await Promise.all([grid.measureLynxTracks(393, false), grid.measureLynxTracks(393, true)]);
-  assert.equal(grid.lynxTrackWidth, 250);
+  const options = { relation: { relations: { '../col/index': {} } } };
+  measureTracks(options);
+  const row = { children: [], ...options.methods };
+  await Promise.all([row.measureLynxTracks(393, false), row.measureLynxTracks(393, true)]);
+  assert.equal(row.lynxTrackWidth, 250);
 });
 
 test('Duo layout selectors are rewritten to class selectors the native compiler keeps', () => {

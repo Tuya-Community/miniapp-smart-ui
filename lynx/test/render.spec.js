@@ -441,18 +441,22 @@ test('Image without tint displays original; SVG XML uses svg-render instead of m
   expect(svg.data.lynxImageSvg).toBe(colors);
   expect(svg.dom.querySelector('wx-image.smart-image__img')).toBeNull();
 });
-test('Column and tile roots receive their width as direct children of the wrapping row', async () => {
+test('Column and tile content stays projected into its wrapping row', async () => {
   const comp = mount('columns', {});
   await simulate.sleep(30);
-  for (const [parentClass, children] of [
-    ['smart-row--smart-row', ['A', 'B']],
-    ['smart-grid--smart-grid', ['C', 'D']],
+  for (const [parentClass, children, width] of [
+    ['smart-row--smart-row', ['A', 'B'], '50%'],
+    ['smart-grid--smart-grid', ['C', 'D'], '100%'],
   ]) {
     const row = comp.dom.querySelector('.' + parentClass);
     const items = Array.from(row.children).filter(node => getComputedStyle(node).display !== 'none');
     expect(items.map(node => node.textContent.trim())).toEqual(children);
-    for (const item of items) expect(getComputedStyle(item).width).toBe('50%');
+    for (const item of items) expect(getComputedStyle(item).width).toBe(width);
   }
+  // The simulator flattens virtual hosts. Check the track exposed to the native host.
+  expect(comp.dom.querySelector('.smart-grid--smart-grid').style.getPropertyValue(
+    '--smart-grid-track-width'
+  )).toBe('50%');
 });
 
 test('Stepper preserves numeric button changes across native input echoes', () => {

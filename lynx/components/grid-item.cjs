@@ -44,7 +44,6 @@ function patch({ change }) {
   change('grid-item/index.wxml', source =>
     initialParentFields(
       source
-        .replace('columnNum, index', 'columnNum, index, lynxTrackWidth')
         .replace(
           'size="{{ iconSize }}"',
           'size="{{ iconSize || \'var(--grid-item-icon-size,26px)\' }}"'
@@ -55,9 +54,19 @@ function patch({ change }) {
   change('grid-item/index.wxs', source =>
     source.replace(
       "100 / data.columnNum + '%'",
-      "data.lynxTrackWidth && data.columnNum ? addUnit(Math.floor(data.lynxTrackWidth / data.columnNum)) : 100 / data.columnNum + '%'"
+      "'100%'"
     )
   );
+  change('grid-item/index.less', source => source + `
+:host {
+  width: var(--smart-grid-track-width);
+  flex-basis: var(--smart-grid-track-width);
+  flex-grow: 0;
+  flex-shrink: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+`);
   inlineGridIcon(change);
 }
 
@@ -65,7 +74,6 @@ module.exports = {
   patch,
   virtualHost: true,
   fields: [
-    'lynxTrackWidth',
     'lynxParentProps',
     'lynxRelationData',
     'lynxInlineIconTheme',

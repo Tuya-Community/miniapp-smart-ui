@@ -1,6 +1,5 @@
 import { extend, Options } from '../extend';
 import { hasGridGutter } from '../relation-props';
-import { measureTracks } from '../tracks';
 
 const relation = '../grid-item/index';
 const pending = new WeakSet<object>();
@@ -18,7 +17,6 @@ function updateIndices(this: any) {
 }
 
 export function apply(options: Options) {
-  measureTracks(options, '.smart-grid', relation);
   extend(options, {
     lifetimes: {
       destroyed() {

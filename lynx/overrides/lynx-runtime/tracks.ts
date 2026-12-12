@@ -24,7 +24,7 @@ function currentViewport() {
   return readyViewport;
 }
 
-export function measureTracks(options: Options, selector: string, relation: string) {
+export function measureTracks(options: Options) {
   const measurements = new WeakMap<object, Measurement>();
   extend(options, {
     methods: {
@@ -44,7 +44,7 @@ export function measureTracks(options: Options, selector: string, relation: stri
             viewport,
             fromReady,
             initial: !previous,
-            width: getRect(this, selector).then(rect => rect?.width || 0),
+            width: getRect(this, '.smart-row').then(rect => rect?.width || 0),
           };
           measurements.set(this, measurement);
           const width = await measurement.width;
@@ -67,7 +67,7 @@ export function measureTracks(options: Options, selector: string, relation: stri
       },
     },
     relations: {
-      [relation]: {
+      '../col/index': {
         linked(this: any, child) {
           if (this.lynxTrackWidth) setChangedData(child, { lynxTrackWidth: this.lynxTrackWidth });
         },
