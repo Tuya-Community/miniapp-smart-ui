@@ -2,10 +2,7 @@ module.exports = function ({ change }) {
   change('image/index.wxml', s =>
     s
       .replace('wx:if="{{ !error }}"', 'wx:if="{{ !error && lynxBitmapSrc }}"')
-      .replace(
-        'src="{{ src }}"',
-        'src="{{ lynxBitmapSrc }}" tint-color="{{ lynxImageTint }}" disable-default-resize="{{true}}" downsampling="{{false}}"'
-      )
+      .replace('src="{{ src }}"', 'src="{{ lynxBitmapSrc }}" tint-color="{{ lynxImageTint }}"')
       .replace("style=\"visibility:{{ tintColor ? 'hidden' : '' }};\"", '')
       .replace(/  <view\s+wx:if="{{ tintColor }}"[\s\S]*?<\/view>/, '')
       .replace(
