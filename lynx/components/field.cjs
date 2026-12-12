@@ -7,9 +7,10 @@ async function patch({ change, declared }) {
     s
       .replace(/^import Xmark from [^\n]+\n/m, '')
       .replace('value: Xmark,', "value: 'xmark',")
-      .replace(
-        '\n      this.setData({ innerValue: displayValue });',
-        '\n      this.setView({ innerValue: displayValue });'
+      .replaceAll(
+        'this.setData({ innerValue: displayValue });',
+        'this.writeLynxDisplayValue(displayValue);',
+        2
       )
   );
   // Native slot projection must not split a Field's background and input into
