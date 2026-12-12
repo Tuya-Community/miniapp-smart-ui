@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseDocument, DomUtils } = require('htmlparser2');
+const postcss = require('postcss');
 
 function template(component) {
   const source = fs.readFileSync(path.join(__dirname, '../lib', component, 'index.wxml'), 'utf8');
@@ -28,4 +29,26 @@ test('Round Dialog insets the entire GoodsAction projection host', () => {
 
   const root = DomUtils.findOne(node => node.name === 'view', template('goods-action'));
   assert.match(root.attribs.style, /lynxRootStyle/);
+});
+
+test('Round Dialog reserves six pixels on each inner edge only when both buttons show', () => {
+  const footer = DomUtils.findOne(node => node.name === 'smart-goods-action', template('dialog'));
+  const buttons = DomUtils.findAll(node => node.name === 'smart-goods-action-button', footer.children);
+  const css = postcss.parse(fs.readFileSync(path.join(__dirname, '../lib/dialog/index.css'), 'utf8'));
+
+  for (const [button, sibling, edge, event] of [
+    [buttons[0], 'showConfirmButton', 'right', 'Cancel'],
+    [buttons[1], 'showCancelButton', 'left', 'Confirm'],
+  ]) {
+    const name = 'smart-dialog__round-button-margin-' + edge;
+    assert.ok(button.attribs.class.includes(`${sibling} ? '${name}' : ''`));
+    const margins = [];
+    css.walkRules('.' + name, rule => rule.walkDecls(declaration => {
+      margins.push([declaration.prop, declaration.value]);
+    }));
+    assert.deepEqual(margins, [['margin-' + edge, '6px']]);
+    assert.equal(button.attribs['bind:click'], 'on' + event);
+    assert.equal(button.attribs['is-first'], undefined);
+    assert.equal(button.attribs['is-last'], undefined);
+  }
 });
