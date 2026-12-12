@@ -10,6 +10,7 @@ export function apply(options: Options) {
       ...(icon ? [decorativeIconColor] : []),
       ...(isLink ? [lynxCellArrowColor] : []),
     ],
-    ['icon', 'isLink']
+    ['icon', 'isLink'],
+    () => undefined
   );
 }

@@ -20,10 +20,12 @@ export function applyInlineIconColors(
   options: Options,
   inputs: (data: Options) => string[],
   props: string[] = [],
-  initialTheme: (vars: Record<string, string>) => Record<string, string> = vars => vars
+  initialTheme: (vars: Record<string, string>) => Record<string, string> | undefined = vars => vars
 ) {
   const initial = themeVars(null);
-  Object.assign(options.data, { lynxInlineIconTheme: initialTheme(initial), lynxInlineIconColors: {} });
+  const seed = initialTheme(initial);
+  if (seed) options.data.lynxInlineIconTheme = seed;
+  options.data.lynxInlineIconColors = {};
   batchRefresh(options, themeMethod, owner => {
     const { data } = owner;
     const colors: Record<string, string> = {};
