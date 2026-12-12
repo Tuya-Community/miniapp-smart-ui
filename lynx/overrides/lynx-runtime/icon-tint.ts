@@ -10,14 +10,16 @@ type Tint = {
   tintField: string;
   props: string[];
   watchProps?: string[];
+  glyphKey?: 'name' | 'icon';
+  hasSvg?: (name: string | undefined) => boolean;
   input: (data: Options) => string | undefined;
 };
 
-type Phase = 'attaching' | 'ready' | 'detached' | 'reattaching';
+type Phase = 'attaching' | 'ready' | { detachedGlyph: string | undefined };
 
 export function applyIconTint(
   options: Options,
-  { method, themeField, tintField, props, watchProps = props, input }: Tint
+  { method, themeField, tintField, props, watchProps = props, glyphKey = 'icon', hasSvg, input }: Tint
 ) {
   const defaultInput = iconColorInput('', '');
   const seed = seedIconColors([defaultInput], themeVars(null));
@@ -39,9 +41,9 @@ export function applyIconTint(
 
   batchRefresh(options, method, owner => {
     const phase = phases.get(owner);
-    if (phase === 'detached') return;
+    if (typeof phase === 'object') return;
     const patch = derive(owner, input(owner.data));
-    if (phase === 'attaching' || phase === 'reattaching') phases.set(owner, 'ready');
+    if (phase === 'attaching') phases.set(owner, 'ready');
     return patch;
   });
   // Property observers can run before ancestor relations are linked. The
@@ -50,10 +52,10 @@ export function applyIconTint(
     observers: refreshOn(props, method),
     lifetimes: {
       created() {
-        phases.set(this, phases.get(this) === 'detached' ? 'reattaching' : 'attaching');
+        phases.set(this, 'attaching');
       },
       destroyed() {
-        phases.set(this, 'detached');
+        phases.set(this, { detachedGlyph: this.data[glyphKey] });
       },
     },
     watch: {
@@ -61,13 +63,17 @@ export function applyIconTint(
         const phase = phases.get(this);
         if (!phase || phase === 'attaching') return;
 
+        const glyph = this.data[glyphKey];
+        if (typeof phase === 'object' && (phase.detachedGlyph === glyph || !this.data[tintField])) {
+          return;
+        }
         const explicit = input(this.data);
-        if (!explicit?.startsWith('var(')) return;
+        if (!explicit?.startsWith('var(') || (hasSvg && !hasSvg(glyph))) return;
         if (phase === 'ready') {
           const patch = derive(this, explicit);
           if (patch) setChangedData(this, patch);
-        } else if (this.data[tintField]) {
-          // A reused instance must wait for its new scope before showing a tint.
+        } else {
+          // Discard stale tint only when the detached instance receives a new glyph.
           setChangedData(this, { [tintField]: null });
         }
       },

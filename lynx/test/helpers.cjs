@@ -6,9 +6,11 @@ const root = path.resolve(__dirname, '..');
 function sourceModule(file, imports = {}, globals = {}) {
   return loadSource(file, imports, globals, new Map());
 }
+const generatedModules = new Set(['lynx-runtime/component-registry.ts', 'lynx-runtime/icon-names.ts']);
+
 function loadSource(file, imports, globals, cache) {
   if (cache.has(file)) return cache.get(file);
-  const generated = file === 'lynx-runtime/component-registry.ts';
+  const generated = generatedModules.has(file);
   const source = fs.readFileSync(path.join(root, generated ? '.generated/packages' : 'overrides', file), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -21,7 +23,7 @@ function loadSource(file, imports, globals, cache) {
       if (Object.hasOwn(imports, name)) return imports[name];
       const local = path.posix.normalize(path.posix.join(path.posix.dirname(file), name + '.ts'));
       if (name.startsWith('.') && local.startsWith('lynx-runtime/') &&
-          (local === 'lynx-runtime/component-registry.ts' || fs.existsSync(path.join(root, 'overrides', local)))) {
+          (generatedModules.has(local) || fs.existsSync(path.join(root, 'overrides', local)))) {
         return loadSource(local, imports, globals, cache);
       }
       throw Error('Unmocked module ' + name + ' from ' + file);
