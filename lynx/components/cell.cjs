@@ -3,8 +3,19 @@ const {
   inlineStyles,
   seedCellArrowColor,
 } = require('../../build/lynx-inline-icon.cjs');
+const { withStaticIcons } = require('../../build/lynx-static-icons.cjs');
+
+const arrows =
+  "{{ !arrowDirection || arrowDirection === 'right' ? staticIcons.right " +
+  ": arrowDirection === 'up' ? staticIcons.up : arrowDirection === 'down' ? staticIcons.down " +
+  ": arrowDirection === 'left' ? staticIcons.left : '' }}";
 
 async function patch({ change, declared }) {
+  change('cell/index.ts', source =>
+    source
+      .replace(/^import (upIcon|downIcon|leftIcon|rightIcon) from [^\n]+\n/gm, '', 4)
+      .replace(/^    arrowIcons: \{[\s\S]*?^    arrowIcon: rightIcon,\n/m, '')
+  );
   change('cell/index.wxml', s =>
     s.replace(
       /  <smart-icon\n    wx:if="{{ icon }}"/,
@@ -28,10 +39,14 @@ async function patch({ change, declared }) {
   change('cell/index.ts', s =>
     s.replace('  props: {', '  props: {\n    lynxProjectedIconColors: Object,')
   );
-  change('cell/index.wxml', s =>
-    s.replace(
-      'custom-class="smart-cell__right-icon"',
-      'custom-class="smart-cell__right-icon"\n    color="{{ lynxCellArrowColor }}"'
+  change('cell/index.wxml', source =>
+    withStaticIcons(
+      source
+        .replace('{{ arrowDirection ? arrowIcons[arrowDirection] : arrowIcons.right }}', arrows)
+        .replace(
+          'custom-class="smart-cell__right-icon"',
+          'custom-class="smart-cell__right-icon"\n    color="{{ lynxCellArrowColor }}"'
+        )
     )
   );
   change(
@@ -43,7 +58,7 @@ async function patch({ change, declared }) {
   const colors = 'lynxProjectedIconColors || lynxInlineIconColors';
   inlineDecorativeIcons(change, 'cell/index.wxml', {
     '{{ icon }}': { fallback: true, attrs: ['custom-class'], colors },
-    '{{ arrowDirection ? arrowIcons[arrowDirection] : arrowIcons.right }}': {
+    [arrows]: {
       fallback: true,
       attrs: ['custom-class', 'color'],
       colors,
@@ -54,5 +69,6 @@ async function patch({ change, declared }) {
 
 module.exports = {
   patch,
+  staticIcons: ['up', 'down', 'left', 'right'],
   fields: ['lynxInlineIconTheme', 'lynxInlineIconColors', 'lynxInlineIconDefault'],
 };

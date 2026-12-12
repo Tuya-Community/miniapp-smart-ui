@@ -551,6 +551,17 @@ async function prepare(styleCache = createStyleCache(styles)) {
     if (icons[name]) icons[alias] = icons[name];
   }
   write(path.join(staged, 'icon/names.wxs'), 'module.exports = ' + JSON.stringify(icons) + ';\n');
+  const staticIcons = {};
+  for (const unit of units.values()) {
+    for (const name of unit.staticIcons || []) {
+      if (!Object.hasOwn(icons, name)) throw new Error('Missing Lynx static icon: ' + name);
+      staticIcons[name] = icons[name];
+    }
+  }
+  write(
+    path.join(staged, 'lynx-runtime/static-icons.wxs'),
+    'module.exports = ' + JSON.stringify(staticIcons) + ';\n'
+  );
   const visual = fs.readFileSync(path.join(staged, 'lynx-runtime/icon-visual.ts'), 'utf8');
   // WXS runs in the template and exposes its own regular expression constructor.
   const compiledVisual = ts

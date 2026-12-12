@@ -6,6 +6,16 @@ import { batchRefresh } from './refresh';
 export const decorativeIconColor = 'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))';
 export const themeMethod = 'refreshLynxInlineIcons';
 
+export function seedIconColors(inputs: string[], vars: Record<string, string>) {
+  const colors: Record<string, string> = {};
+  for (const input of inputs) {
+    if (!input.startsWith('var(')) continue;
+    const key = input.slice(4, -1).split(',', 1)[0].trim();
+    colors[key] = resolveColor(input, vars);
+  }
+  return colors;
+}
+
 export function applyInlineIconColors(
   options: Options,
   inputs: (data: Options) => string[],
