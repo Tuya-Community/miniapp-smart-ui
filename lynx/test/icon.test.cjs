@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { adapterRuntime, sourceModule } = require('./helpers.cjs');
 
-function icon(data) {
+function icon(data, waitsForProvider = false) {
   let themeListener;
   const hostColors = { '--icon-color': '#123456', '--custom-paint': '#226688' };
   const host = {
@@ -34,8 +34,13 @@ function icon(data) {
     setView(patch) { this.setData(patch); },
     ...options.methods,
   };
+  const watch = options.watch['name,color,customStyle,lynxIconRequest'];
+  if (waitsForProvider) {
+    const config = adapt('config-provider', {});
+    config.beforeCreate.call({});
+  }
+  watch.call(instance);
   options.created.call(instance);
-  for (const key of Object.keys(data)) options.props[key]?.observer?.call(instance);
   const relation = options.relation.relations['../config-provider/index'];
   return {
     data: instance.data,
@@ -43,7 +48,7 @@ function icon(data) {
     afterWrite(callback) { afterWrite = callback; },
     change(props) {
       Object.assign(instance.data, props);
-      for (const key of Object.keys(props)) options.props[key]?.observer?.call(instance);
+      watch.call(instance);
     },
     setTheme(value) {
       hostColors['--icon-color'] = value;
@@ -81,7 +86,7 @@ test('Icon coalesces a batch of glyph and tint changes, including a change durin
 });
 
 test('Icon resolves the final scope and keeps expressions distinct even when they resolve to the same color', async () => {
-  const comp = icon({ name: 'M0 0 L1 1 Z', customStyle: 'color:var(--custom-paint)' });
+  const comp = icon({ name: 'M0 0 L1 1 Z', customStyle: 'color:var(--custom-paint)' }, true);
   assert.equal(comp.data.lynxIconFrame, null);
   comp.linkProvider('#abcdef');
   await Promise.resolve();
@@ -162,8 +167,8 @@ test('Icon cancels pending theme work when destroyed', async () => {
   comp.setTheme('#fedcba');
   comp.destroy();
   await Promise.resolve();
-  assert.equal(comp.writes.length, 1);
-  assert.equal(comp.data.lynxIconFrame.color, '#123456');
+  assert.equal(comp.writes.length, 2);
+  assert.equal(comp.data.lynxIconFrame, null);
 });
 
 test('Icon passes image sources through verbatim and leaves unknown names unloaded', () => {
@@ -206,6 +211,7 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
   options.created.call(tile);
   await Promise.resolve();
   const frame = () => tile.data.lynxGridIconFrame;
+  const notify = () => options.watch['icon,iconColor,iconPrefix,dot,badge,info,useSlot'].call(tile);
   assert.equal(frame().color, '#113355');
   assert.equal(writes.length, 1);
 
@@ -221,7 +227,7 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
   assert.equal(writes.length, 2);
 
   tile.data.badge = 8;
-  options.props.badge.observer.call(tile);
+  notify();
   providers.pop();
   relation.unlinked.call(tile);
   await Promise.resolve();
@@ -231,18 +237,18 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
 
   tile.data.badge = null;
   tile.data.icon = 'data:image/svg+xml;utf8,%3Csvg%3E%3C%2Fsvg%3E';
-  options.props.badge.observer.call(tile);
+  notify();
   await Promise.resolve();
   assert.equal(frame().mode, 'draw');
   assert.equal(frame().color, '#558877');
   assert.equal(writes.length, 4);
 
   tile.data.icon = '';
-  options.props.icon.observer.call(tile);
+  notify();
   tile.data.iconColor = 'var(--custom-paint)';
-  options.props.iconColor.observer.call(tile);
+  notify();
   tile.data.icon = 'check';
-  options.props.icon.observer.call(tile);
+  notify();
   assert.equal(writes.length, 4);
   await Promise.resolve();
   assert.equal(frame().mode, 'draw');
@@ -251,4 +257,37 @@ test('Grid inline SVG resolves scoped colors on mount', async () => {
 
   options.destroyed.call(tile);
   assert.equal(listener, undefined);
+});
+
+test('the first unscoped Icon property batch reads the current host color', async () => {
+  let paint = '#123456';
+  const { adapt } = adapterRuntime({ globals: { ty: { getThemeInfo: () => ({ '--icon-color': paint }) } } });
+  const options = adapt('icon', { props: {name: String, color: String, customStyle: String} });
+  const writes = [];
+  const owner = {
+    ...options.methods,
+    data: {...options.data, name: 'Check'},
+    setData(patch) { writes.push(patch); Object.assign(this.data, patch); },
+  };
+  paint = '#cd3412';
+  options.watch['name,color,customStyle,lynxIconRequest'].call(owner);
+  assert.equal(owner.data.lynxIconFrame.color, '#cd3412');
+  options.created.call(owner);
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+  options.destroyed.call(owner);
+});
+
+test('a queued refresh cannot consume the pending work from a synchronous reattach', async () => {
+  const { batchRefresh } = sourceModule('lynx-runtime/refresh.ts');
+  const marks = [];
+  const options = {};
+  batchRefresh(options, 'refresh', () => { marks.push('refresh'); });
+  const owner = { ...options.methods };
+  owner.refresh();
+  options.destroyed.call(owner);
+  Promise.resolve().then(() => marks.push('reattached'));
+  owner.refresh();
+  await Promise.resolve();
+  assert.deepEqual(marks, ['reattached', 'refresh']);
 });

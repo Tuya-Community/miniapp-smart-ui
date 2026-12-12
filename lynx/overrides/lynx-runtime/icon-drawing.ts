@@ -1,7 +1,7 @@
-import { extend, Options, refreshOn } from './extend';
+import { extend, Options } from './extend';
 import { iconNames } from './icon-names';
 import { iconColorInput, iconSourceKind, resolveColor } from './icon-visual';
-import { theme, themeVars } from './palette';
+import { canReadHostPalette, theme, themeVars } from './palette';
 import { batchRefresh, setChangedData } from './refresh';
 
 export function selectIcon(name: string | undefined) {
@@ -23,7 +23,7 @@ export function resolveDrawing(
   const supplied = iconColorInput(color, style, '');
   const expression = supplied || iconColorInput('', '');
   const scoped = expression.startsWith('var(');
-  if (initial && scoped) return;
+  if (initial && scoped && !canReadHostPalette()) return;
   const vars = scoped ? themeVars(owner) : undefined;
   return { name: glyph.name, color: resolveColor(expression, vars), expression, explicit: !!supplied };
 }
@@ -58,24 +58,33 @@ export function applyDrawing(options: Options, { method, field, props, draw }: D
     if (closed.has(owner)) return;
     const next = draw(owner, initial);
     if (next === undefined) return;
-    if (unchanged(confirmed.get(owner) ?? null, next)) return;
+    if (confirmed.has(owner) && unchanged(confirmed.get(owner)!, next)) return;
     confirmed.set(owner, next);
     const view = viewOf(next);
     if (!unchanged(owner.data[field], view)) return { [field]: view };
   };
   batchRefresh(options, method, owner => changes(owner, false));
-  // Resolve the final inputs and provider chain together after synchronous mount updates.
+  const firstDrawing = function (this: any) {
+    const first = changes(this, true);
+    if (first) setChangedData(this, first);
+  };
   extend(options, {
-    observers: refreshOn(props, method),
+    watch: {
+      [props.join(',')]() {
+        if (closed.has(this)) return;
+        if (!confirmed.has(this)) firstDrawing.call(this);
+        this[method]();
+      },
+    },
     lifetimes: {
       created() {
         closed.delete(this);
-        const first = changes(this, true);
-        if (first) setChangedData(this, first);
+        if (!confirmed.has(this)) firstDrawing.call(this);
       },
       destroyed() {
         closed.add(this);
         confirmed.delete(this);
+        if (this.data[field] != null) setChangedData(this, { [field]: null });
       },
     },
   });

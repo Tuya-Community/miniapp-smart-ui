@@ -14,15 +14,17 @@ export function batchRefresh(
   method: string,
   derive: (owner: any) => Record<string, unknown> | void
 ) {
-  const pending = new WeakSet<object>();
+  const pending = new WeakMap<object, object>();
   extend(options, {
     methods: {
       add: {
         [method]() {
           if (pending.has(this)) return;
-          pending.add(this);
+          const request = {};
+          pending.set(this, request);
           Promise.resolve().then(() => {
-            if (!pending.delete(this)) return;
+            if (pending.get(this) !== request) return;
+            pending.delete(this);
             const next = derive(this);
             if (next) setChangedData(this, next);
           });

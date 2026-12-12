@@ -75,6 +75,8 @@ fs.writeFileSync(
   Object.entries(variants)
     .map(([name, attrs]) => `<smart-${name} wx:if="{{kind === '${name}'}}" id="target" ${attrs}/>`)
     .join('') +
+    `<smart-grid-item wx:if="{{kind === 'default-grid-slot'}}" id="target"><text slot="icon">Unbound icon slot</text></smart-grid-item>` +
+    `<smart-rate wx:if="{{kind === 'default-rate'}}" id="target" value="{{props.value}}" allow-half="{{props.allowHalf}}" />` +
     `<smart-calendar wx:if="{{kind === 'slotted-calendar'}}" id="target" show-title="{{true}}" title="Default title" lynx-slot-names="{{'title'}}" min-date="{{props.date}}" max-date="{{props.date}}">
       <text slot="title">Custom title</text>
     </smart-calendar>` +
@@ -92,8 +94,8 @@ fs.writeFileSync(
     </smart-tabs>` +
     `<smart-config-provider wx:if="{{kind === 'scoped-icon' || kind === 'scoped-grid'}}" id="target" theme-vars="{{props.vars}}">
       <smart-icon wx:if="{{kind === 'scoped-icon'}}" name="{{props.name || 'Check'}}" color="{{props.color}}"/>
-      <smart-grid wx:else><smart-grid-item icon="{{props.icon}}" icon-color="{{props.color}}" dot="{{props.dot}}" badge="{{props.badge == null ? null : props.badge}}" info="{{props.info == null ? null : props.info}}" icon-prefix="{{props.prefix || 'smart-icon'}}" use-slot="{{props.useSlot}}">
-        <text slot="icon">Business glyph</text><text>Business content</text>
+      <smart-grid wx:else><smart-grid-item id="scoped-tile" icon="{{props.icon}}" icon-color="{{props.color}}" dot="{{props.dot}}" badge="{{props.badge == null ? null : props.badge}}" info="{{props.info == null ? null : props.info}}" icon-prefix="{{props.prefix || 'smart-icon'}}" use-slot="{{props.useSlot}}">
+        <text slot="icon">Business glyph</text><text slot="text">Business text</text><text>Business content</text>
       </smart-grid-item></smart-grid>
     </smart-config-provider>` +
     `<view wx:if="{{kind === 'columns'}}" id="target">
@@ -1213,4 +1215,126 @@ test('Rate preserves half-score taps, disabled colors, and retained stars when c
     .dispatchEvent('tap', {bubbles: true, composed: true});
   await simulate.sleep(5);
   expect([parent.data.rateInput, parent.data.rateChange]).toEqual([2.5, 2.5]);
+});
+
+test('an Icon instance reused with an empty or invalid name discards its previous drawing', async () => {
+  const parent = simulate.render(holder, {kind: 'icon', props: {name: 'Check', color: '#112233'}});
+  const host = document.createElement('host');
+  parent.attach(host);
+  await simulate.sleep(5);
+  const icon = parent.querySelector('#target').instance;
+  parent.detach();
+  parent.setData({'props.name': ''});
+  expect(parent.querySelector('#target').querySelector('.smart-icon__image')).toBeFalsy();
+  parent.attach(host);
+  created.push(parent);
+  await simulate.sleep(5);
+  expect(parent.querySelector('#target').instance).toBe(icon);
+  expect(parent.querySelector('#target').querySelector('.smart-icon__image')).toBeFalsy();
+  parent.setData({'props.name': 'Plus'});
+  await simulate.sleep(5);
+  expect(parent.querySelector('#target').querySelector('.smart-icon__image')).toBeTruthy();
+  parent.detach();
+  parent.setData({'props.name': 'unrecognized_glyph'});
+  parent.attach(host);
+  await simulate.sleep(5);
+  expect(parent.querySelector('#target').querySelector('.smart-icon__image')).toBeFalsy();
+});
+
+test.each([
+  ['icon', {name: 'Check', color: '#aa2211'}, 'svg-render', '#aa2211'],
+  ['icon', {name: 'Check', customStyle: 'color:#aa2211'}, 'svg-render', '#aa2211'],
+  ['icon', {name: '/signed.png?x=a+b%2Fc'}, 'image', '/signed.png?x=a+b%2Fc'],
+  ['icon', {name: 'Check'}, 'svg-render', 'rgba(0, 0, 0, 0.9)'],
+  ['grid-item', {icon: 'Check', prefix: 'smart-icon', info: null, badge: null}, 'svg-render', 'rgba(0, 0, 0, 0.9)'],
+])('%s publishes its first %j drawing in the property batch', (kind, props, node, content) => {
+  const parent = simulate.render(holder, {kind, props});
+  const glyph = parent.querySelector('#target').querySelector('.smart-icon__image');
+  expect(glyph).toBeTruthy();
+  if (node === 'svg-render') expect(glyph.instance.data.source).toContain(content);
+  else {
+    expect(glyph.dom.tagName.toLowerCase()).toBe('wx-image');
+    expect(parent.querySelector('#target').data.lynxIconFrame.name).toBe(content);
+  }
+});
+
+test.each([
+  [true, 'Business content', 'Business text'],
+  [false, 'Business glyph', 'Business content'],
+])('GridItem selects its slot before attachment (useSlot: %s)', (useSlot, expected, excluded) => {
+  const parent = simulate.render(holder, { kind: 'scoped-grid', props: { useSlot } });
+  expect(parent.dom.textContent).toContain(expected);
+  expect(parent.dom.textContent).not.toContain(excluded);
+  parent.attach(document.createElement('host'));
+  created.push(parent);
+});
+
+
+test.each([[2, false, 5], [2.5, true, 10]])(
+  'default Rate uses compact drawings from its initial property batch (%s, half %s)',
+  async (value, allowHalf, count) => {
+    const parent = simulate.render(holder, { kind: 'default-rate', props: { value, allowHalf } });
+    const icons = parent.querySelector('#target').querySelectorAll('.smart-rate__icon');
+    expect(icons).toHaveLength(count);
+    const keys = icons.map(icon => icon.data.lynxIconFrame.name);
+    expect(keys).toEqual(allowHalf
+      ? ['checkmarkcircle','checkmarkcircle','checkmarkcircle','checkmarkcircle',
+        'checkmarkcirclevoid','checkmarkcircle','checkmarkcirclevoid','checkmarkcirclevoid',
+        'checkmarkcirclevoid','checkmarkcirclevoid']
+      : ['checkmarkcircle','checkmarkcircle','checkmarkcirclevoid','checkmarkcirclevoid','checkmarkcirclevoid']);
+    const first = icons.map(icon => ({lynxIconFrame:icon.data.lynxIconFrame}));
+    const bytes = first.reduce((total, patch) => total + Buffer.byteLength(JSON.stringify(patch)), 0);
+    expect(bytes).toBe(allowHalf ? 695 : 355);
+    parent.attach(document.createElement('host'));
+    created.push(parent);
+    await simulate.sleep(5);
+    const selected = icons[allowHalf ? 4 : 2];
+    const bridge = jest.spyOn(selected.instance, 'setData');
+    parent.setData({'props.value': 3});
+    await simulate.sleep(5);
+    const writes = bridge.mock.calls.filter(([patch]) => 'lynxIconFrame' in patch);
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0].lynxIconFrame.name).toBe('checkmarkcircle');
+    expect(Buffer.byteLength(JSON.stringify(writes[0][0]))).toBe(62);
+  }
+);
+
+
+test('an unbound GridItem shows its named icon slot in the initial template', () => {
+  const parent = simulate.render(holder, {kind:'default-grid-slot'});
+  expect(parent.dom.textContent).toContain('Unbound icon slot');
+});
+
+test('a reused GridItem drops its old projection and uses the new scoped drawing', async () => {
+  const props = {icon:checkPath, color:'var(--brand,#abadab)', vars:{brand:'#112233'}};
+  const parent = simulate.render(holder, {kind:'scoped-grid', props});
+  const host = document.createElement('host');
+  parent.attach(host);
+  await simulate.sleep(5);
+  const tile = parent.querySelector('#scoped-tile');
+  const instance = tile.instance;
+  expect(tile.querySelector('.smart-icon__image').instance.data.source).toContain('#112233');
+  parent.detach();
+  parent.setData({props:{...props, icon:plusPath, vars:{brand:'#cc2233'}}});
+  const offset = svgSourceEvents.length;
+  parent.attach(host);
+  created.push(parent);
+  await simulate.sleep(5);
+  expect(parent.querySelector('#scoped-tile').instance).toBe(instance);
+  expect(paintSequence(svgSourceEvents.slice(offset))).toEqual([[plusPath, '#cc2233'], 'attached']);
+});
+
+test('Rate keeps custom SVG URIs intact and restores the short default key', async () => {
+  const rate = mount('default-rate', { value: 2, allowHalf: false });
+  const original = rate.data.icon;
+  const custom = 'data:image/svg+xml,' + encodeURIComponent('<svg><path d="M0 0 L6 6 Z" /></svg>');
+  const first = rate.querySelector('.smart-rate__icon');
+  expect(first.data.lynxIconFrame.name).toBe('checkmarkcircle');
+  rate.setData({icon:custom});
+  await simulate.sleep(5);
+  expect(first.data.lynxIconFrame.name).toBe(custom);
+  expect(first.querySelector('.smart-icon__image').instance.data.source).toContain('M0 0 L6 6 Z');
+  rate.setData({icon:original});
+  await simulate.sleep(5);
+  expect(first.data.lynxIconFrame.name).toBe('checkmarkcircle');
 });
