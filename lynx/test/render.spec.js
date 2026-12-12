@@ -78,6 +78,9 @@ fs.writeFileSync(
   Object.entries(variants)
     .map(([name, attrs]) => `<smart-${name} wx:if="{{kind === '${name}'}}" id="target" ${attrs}/>`)
     .join('') +
+    `<smart-button wx:if="{{kind === 'button-icons'}}" id="target" type="{{props.type}}"
+      plain="{{props.plain}}" color="{{props.color}}" custom-style="{{props.style}}"
+      icon="check" right-icon="check">Action</smart-button>` +
     `<smart-calendar wx:if="{{kind === 'slotted-calendar'}}" id="target" show-title="{{true}}" title="Default title" lynx-slot-names="{{'title'}}" min-date="{{props.date}}" max-date="{{props.date}}">
       <text slot="title">Custom title</text>
     </smart-calendar>` +
@@ -1265,4 +1268,15 @@ test.each([false, true])('the first Tabs batch keeps its pane before the microta
   expect(tabs.instance.children.map(child => [
     child.data.title, !!child.data.active, !!child.data.shouldShow,
   ])).toEqual([['A', false, false], ['B', true, true], ['C', false, false]]);
+});
+
+test.each([
+  [{ type: 'primary' }, '#ffffff'],
+  [{ type: 'info', plain: true, color: '#186649' }, '#186649'],
+  [{ type: 'primary', color: '#207744', style: 'color:#655096; border-color:#123456; color:#462989' }, '#462989'],
+])('Button paints leading and trailing icons with its foreground (%j)', async (props, expected) => {
+  fills.length = 0;
+  mount('button-icons', props);
+  await simulate.sleep(0);
+  expect(fills.slice(-2).map(color => color === '#fff' ? '#ffffff' : color)).toEqual([expected, expected]);
 });
