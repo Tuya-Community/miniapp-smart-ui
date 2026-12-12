@@ -92,7 +92,7 @@ test('Icon sends only the color when asynchronous theme context changes the draw
   ]);
 });
 
-test('Field seeds only its left SVG color and still forwards scoped arrow color', async () => {
+test('Field seeds its two SVG colors and still forwards scoped arrow color', async () => {
   let themeChange;
   const vars = { '--icon-color': 'var(--host-paint)', '--host-paint': '#123456', '--unused': '#fedcba' };
   const host = {
@@ -113,7 +113,10 @@ test('Field seeds only its left SVG color and still forwards scoped arrow color'
     setData(values) { Object.assign(this.data, values); },
   };
   options.created.call(field);
-  assert.deepEqual({ ...field.data.lynxInlineIconTheme }, { '--icon-color': '#123456' });
+  assert.deepEqual({ ...field.data.lynxInlineIconTheme }, {
+    '--icon-color': '#123456',
+    '--cell-right-icon-color': '#cccccc',
+  });
   await Promise.resolve();
   assert.deepEqual({ ...field.data.lynxInlineIconColors }, {});
 
@@ -132,6 +135,19 @@ test('Field seeds only its left SVG color and still forwards scoped arrow color'
     'var(--icon-color, var(--app-B4-N2, rgba(0, 0, 0, 0.7)))': '#654321',
   });
   options.destroyed.call(field);
+});
+
+test('Field resolves its link arrow from the host palette on the first render', () => {
+  const palette = { '--app-B6-N6': 'rgba(255, 255, 255, 0.2)' };
+  const { adapt } = adapterRuntime({ globals: { ty: { getThemeInfo: () => palette } } });
+  const arrow = 'var(--cell-right-icon-color, var(--app-B6-N6, rgba(0, 0, 0, 0.2)))';
+  const options = adapt('field', {
+    data: { lynxCellArrowColor: arrow },
+    props: { type: String, leftIcon: String, isLink: Boolean },
+  });
+  const { resolveColor } = sourceModule('lynx-runtime/icon-visual.ts');
+  const { lynxInlineIconTheme } = options.data;
+  assert.equal(resolveColor(arrow, lynxInlineIconTheme), 'rgba(255, 255, 255, 0.2)');
 });
 
 test('Icon cancels pending theme work when destroyed', async () => {

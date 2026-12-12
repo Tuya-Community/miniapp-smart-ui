@@ -1,6 +1,5 @@
 import { extend, Options } from '../extend';
-import { resolveColor } from '../icon-visual';
-import { applyInlineIconColors, decorativeIconColor } from '../inline-icon';
+import { applyInlineIconColors, decorativeIconColor, seedIconColors } from '../inline-icon';
 
 export { themeMethod } from '../inline-icon';
 
@@ -15,7 +14,7 @@ export function apply(options: Options) {
         ? []
         : [...(leftIcon ? [decorativeIconColor] : []), ...(isLink ? [lynxCellArrowColor] : [])],
     ['leftIcon', 'type', 'isLink'],
-    vars => ({ '--icon-color': resolveColor(decorativeIconColor, vars) })
+    vars => seedIconColors([decorativeIconColor, options.data.lynxCellArrowColor], vars)
   );
   extend(options, {
     lifetimes: {
