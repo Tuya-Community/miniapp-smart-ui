@@ -39,9 +39,7 @@ function icon(data) {
     change(props) {
       Object.assign(instance.data, props);
       for (const key of Object.keys(props)) options.props[key]?.observer?.call(instance);
-      for (const [fields, callback] of Object.entries(options.watch || {})) {
-        if (fields.split(',').some(field => Object.hasOwn(props, field))) callback.call(instance);
-      }
+      options.watch?.['name,color,customStyle']?.call(instance);
     },
     setTheme(value) {
       hostColors['--icon-color'] = value;

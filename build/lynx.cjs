@@ -560,10 +560,6 @@ async function prepare(styleCache = createStyleCache(styles)) {
     if (icons[name]) icons[alias] = icons[name];
   }
   write(path.join(staged, 'icon/names.wxs'), 'module.exports = ' + JSON.stringify(icons) + ';\n');
-  write(
-    path.join(staged, 'lynx-runtime/icon-names.ts'),
-    'export const iconNames = new Set<string>(' + JSON.stringify(Object.keys(icons)) + ');\n'
-  );
   const staticIcons = {};
   for (const unit of units.values()) {
     for (const name of unit.staticIcons || []) {
