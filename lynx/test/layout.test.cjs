@@ -331,6 +331,12 @@ test('Root pseudo views follow the selector subject and only allocate the styled
   ]);
 });
 
+test('Scrollable native Tabs keeps the indicator track inside the clipping wrapper', () => {
+  const viewport = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tabs__scroll--line');
+  assert.equal(viewport.height, '100%');
+  assert.equal(declarations('tabs', '.smart-tabs__wrap').overflow, 'hidden');
+});
+
 test('Scrollable Tabs size their track and labels using the same measured viewport', () => {
   const tab = declarations('tabs', '.smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete)');
   assert.equal(tab['flex-shrink'], '0');

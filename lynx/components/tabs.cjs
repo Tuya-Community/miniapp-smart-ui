@@ -1,5 +1,6 @@
 module.exports = function ({ change }) {
   change('tabs/index.less', source => source + '\n' + `.smart-tabs__scroll { flex:1; min-width:0; }
+.smart-tabs__wrap--scrollable .smart-tabs__scroll--line { height:100%; }
 .smart-tabs__nav { flex-direction:row; min-width:100%; }
 .smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; }
 .smart-tabs__track--animated { flex-direction:row; }` + '\n');
