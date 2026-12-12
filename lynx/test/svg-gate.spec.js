@@ -35,7 +35,7 @@ const holder = path.join(root, '__gate');
 fs.mkdirSync(holder);
 fs.writeFileSync(path.join(holder, 'index.json'), JSON.stringify({
   component: true,
-  usingComponents: Object.fromEntries(['icon', 'grid', 'grid-item', 'rate', 'search', 'config-provider', 'tabs', 'tab', 'dropdown-menu', 'dropdown-item']
+  usingComponents: Object.fromEntries(['icon', 'grid', 'grid-item', 'rate', 'search', 'calendar', 'config-provider', 'tabs', 'tab', 'dropdown-menu', 'dropdown-item']
     .map(name => ['smart-' + name, '/' + name + '/index'])),
 }));
 fs.writeFileSync(path.join(holder, 'index.js'), 'Component({properties:{kind:String,p:Object},methods:{recordRateInput(e){this.setData({rateInput:e.detail});},recordRateChange(e){this.setData({rateChange:e.detail});}}});');
@@ -58,6 +58,12 @@ fs.writeFileSync(path.join(holder, 'index.wxml'), `
     <smart-search id="target" disabled="{{p.disabled}}" use-left-icon-slot="{{p.useSlot}}">
       <smart-icon wx:if="{{p.useSlot}}" name="M0 0 L13 13 Z" color="#778899" slot="left-icon"/>
     </smart-search>
+  </smart-config-provider>
+  <smart-config-provider wx:if="{{kind === 'calendar'}}" theme="{{p.theme}}" theme-vars="{{p.vars}}">
+    <smart-calendar wx:if="{{!p.color}}" id="target" type="{{p.type}}" poppable="{{false}}"
+      min-date="{{p.date}}" max-date="{{p.date}}" default-date="{{p.date}}"/>
+    <smart-calendar wx:else id="target" type="{{p.type}}" header-icon-color="{{p.color}}" poppable="{{false}}"
+      min-date="{{p.date}}" max-date="{{p.date}}" default-date="{{p.date}}"/>
   </smart-config-provider>
   <smart-dropdown-menu wx:if="{{kind === 'sparse-menu'}}" id="target">
     <smart-dropdown-item title="{{p.sibling}}"/>
@@ -154,6 +160,32 @@ test.each([
   expect(target(parent).dom.querySelectorAll('svg-render')).toHaveLength(1);
   const relevant = useSlot ? paints().filter(([shape]) => shape === check) : paints();
   expect(relevant.at(-1)?.[1]).toBe(fill);
+});
+
+test.each([
+  ['single', 'light', {}, undefined, 'rgba(0, 0, 0, 0.7)'],
+  ['month', 'dark', {}, undefined, 'rgba(255, 255, 255, 0.7)'],
+  ['year', 'dark', { calendarHeaderIconColor: '#123456' }, undefined, '#123456'],
+  ['year', 'dark', { calendarHeaderIconColor: '#123456' }, '#778899', '#778899'],
+])('Calendar %s resolves both header arrows in %s with vars %o and color %s', async (type, theme, vars, color, fill) => {
+  const date = new Date(2024, 0, 15).getTime();
+  const parent = mount('calendar', { type, theme, vars, color, date });
+  await settle();
+  const arrows = target(parent).dom.querySelectorAll('svg-render');
+  expect(arrows).toHaveLength(2);
+  expect(fills().slice(-2)).toEqual([fill, fill]);
+  expect(arrows[0].parentElement.style.width).toBe('16px');
+  expect(arrows[1].parentElement.style.width).toBe('16px');
+});
+
+test('Calendar refreshes both default arrows when its provider changes', async () => {
+  const date = new Date(2024, 0, 15).getTime();
+  const parent = mount('calendar', { type: 'single', theme: 'light', date });
+  await settle();
+  events.length = 0;
+  set(parent, { theme: 'dark' });
+  await settle();
+  expect(fills()).toEqual(['rgba(255, 255, 255, 0.7)', 'rgba(255, 255, 255, 0.7)']);
 });
 
 test.each([

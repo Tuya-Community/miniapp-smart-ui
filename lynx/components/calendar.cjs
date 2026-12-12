@@ -1,7 +1,15 @@
-module.exports = function ({ change }) {
+module.exports = async function ({ change, declared }) {
+  const color = await declared('calendar/index.less', '.smart-calendar', '--calendar-header-icon_color');
+  change('calendar/index.ts', source =>
+    source.replace('  data: {', `  data: {\n    lynxCalendarHeaderIconExpression: ${JSON.stringify(color)},`)
+  );
   // Date objects stay in the logic layer; WXS consumes serializable parts only.
   change('calendar/calendar.wxml', s =>
     s
+      .replace(
+        'iconColor="{{headerIconColor}}"',
+        `iconColor="{{ headerIconColor === 'var(--calendar-header-icon_color)' ? lynxCalendarHeaderIconColor : headerIconColor }}"`
+      )
       .replace('formatYearTitle(originCurrentDateMonthly,', 'formatYearTitle(lynxCalendarDate,')
       .replace('formatMonthTitle(months[visibleIndex],', 'formatMonthTitle(lynxCalendarDate,')
       .replace(

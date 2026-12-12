@@ -1,8 +1,22 @@
 import { calendarParts } from '../model';
 import { extend, refreshOn, Options } from '../extend';
-import { setChangedData } from '../refresh';
+import { color, theme } from '../palette';
+import { batchRefresh, setChangedData } from '../refresh';
+
+export const themeMethod = 'refreshLynxCalendarHeaderIcon';
 
 export function apply(options: Options) {
+  const expression = options.data.lynxCalendarHeaderIconExpression;
+  if (expression) {
+    options.data.lynxCalendarHeaderIconColor = color(null, expression);
+    batchRefresh(options, themeMethod, owner =>
+      owner.data.headerIconColor === 'var(--calendar-header-icon_color)'
+        ? { lynxCalendarHeaderIconColor: color(owner, expression) }
+        : {}
+    );
+    extend(options, { observers: refreshOn(['headerIconColor'], themeMethod) });
+    theme(options, themeMethod);
+  }
   extend(options, {
     methods: {
       add: {
