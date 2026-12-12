@@ -452,6 +452,12 @@ test('Scrollable line Tabs anchor their indicator to the active title', () => {
   );
   assert.match(ordinaryIndicator.attribs['wx:if'], /type === 'line' && !scrollable/);
   const offset = declarations('tabs', '.smart-tabs__line--title');
+  const base = declarations('tabs', '.smart-tabs__line');
+  assert.equal(base.position, 'absolute');
+  assert.equal(base.bottom, '0');
+  assert.equal(base['z-index'], undefined);
+  assert.equal(offset['z-index'], undefined);
+  assert.equal(declarations('tabs', '.smart-tabs__nav > .smart-tabs__line')['z-index'], '1');
   assert.equal(offset.left, '50%');
   assert.equal(offset.transform, 'translateX(-50%)');
   assert.equal(offset['pointer-events'], 'none');

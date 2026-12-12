@@ -1,10 +1,13 @@
 module.exports = function ({ change }) {
-  change('tabs/index.less', source => source + '\n' + `.smart-tabs__scroll { flex:1; min-width:0; }
+  change('tabs/index.less', source =>
+    source.replace('    z-index: 1;\n    opacity: 0;', '    opacity: 0;') + '\n' + `.smart-tabs__scroll { flex:1; min-width:0; }
 .smart-tabs__wrap--scrollable .smart-tabs__scroll--line { height:100%; }
 .smart-tabs__nav { flex-direction:row; min-width:100%; }
+.smart-tabs__nav > .smart-tabs__line { z-index:1; }
 .smart-tabs__line--title { left:50%; transform:translateX(-50%); pointer-events:none; }
 .smart-tabs__wrap--scrollable .smart-tab:not(.smart-tab--complete) { flex-grow:0; flex-shrink:0; }
-.smart-tabs__track--animated { flex-direction:row; }` + '\n');
+.smart-tabs__track--animated { flex-direction:row; }` + '\n'
+  );
   change('tabs/index.wxml', source =>
     source
       .replace(
