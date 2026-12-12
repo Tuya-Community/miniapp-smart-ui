@@ -55,7 +55,7 @@ function calibrateRail(touch: Touch, top: number, bottom: number) {
 }
 
 export function apply(options: Options) {
-  options.data = { ...options.data, lynxScrollTop: 0 };
+  options.data = { ...options.data, lynxScrollTop: 0, lynxViewportHeight: 0 };
 
   extend(options, {
     lifetimes: {
@@ -71,6 +71,11 @@ export function apply(options: Options) {
         this.lynxLayoutRevision++;
         this.lynxScrollRevision++;
         this.lynxRailGesture = undefined;
+      },
+    },
+    pageLifetimes: {
+      resize() {
+        this.updateData();
       },
     },
     watch: refreshOn(['indexList', 'sticky', 'stickyPush', 'stickyOffsetTop', 'highlightColor', 'zIndex'], 'updateData'),
@@ -92,9 +97,10 @@ export function apply(options: Options) {
         async measureLynxLayout() {
           const revision = this.lynxLayoutRevision;
           const children: Anchor[] = this.children;
-          const [viewport, content, ...rects] = await Promise.all([
+          const [viewport, content, boundary, ...rects] = await Promise.all([
             getRect(this, '.smart-index-bar__scroll'),
             getRect(this, '.smart-index-bar__content'),
+            getRect(this, '.smart-index-bar__viewport-end'),
             ...children.map(anchor => getRect(anchor as any, '.smart-index-anchor-wrapper')),
           ]);
           if (revision !== this.lynxLayoutRevision) return;
@@ -103,7 +109,22 @@ export function apply(options: Options) {
             return;
           }
 
-          this.lynxMaxScrollTop = Math.max(0, content.height - viewport.height);
+          // Native 100vh includes the space before the component, such as a tab strip.
+          const availableHeight = boundary ? Math.floor(boundary.bottom - viewport.top) : 0;
+          if (
+            availableHeight > 0 &&
+            (viewport.height > availableHeight || this.data.lynxViewportHeight) &&
+            this.data.lynxViewportHeight !== availableHeight
+          ) {
+            this.setData({ lynxViewportHeight: availableHeight }, () => {
+              if (revision === this.lynxLayoutRevision) this.queueLynxMeasurement();
+            });
+            return;
+          }
+
+          // A native geometry read can still report the height from before the cap was applied.
+          const scrollHeight = Math.min(viewport.height, this.data.lynxViewportHeight || viewport.height);
+          this.lynxMaxScrollTop = Math.max(0, content.height - scrollHeight);
           this.lynxAnchors = children.map((anchor, i) => ({
             anchor,
             top: rects[i].top - content.top,

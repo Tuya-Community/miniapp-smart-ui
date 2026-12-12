@@ -72,7 +72,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 | 产物 | 原有 `dist/`、`lib/` | `lynx/dist/`、`lynx/lib/` |
 | 原构建 | 原 `build/compiler.js` 不变 | `yarn build:lynx` |
 | 小程序直接接入 | 原路径不变 | 显式引用 `/lynx/lib/<组件>/index` |
-| IndexBar | 使用页面滚动 | 内部持有竖向 ScrollView，需要定高的父容器。业务无需再套外层 ScrollView |
+| IndexBar | 使用页面滚动 | 使用内部竖向 ScrollView。推荐父容器定高，默认以组件顶部到页面可视区底部的距离为高度上限。 |
 
 `build/lynx.cjs` 先从原目录构建独立工作副本，再应用 Lynx 专用实现；不原地改写
 原组件，也不把两端 Less 混到同一入口。`lynx/webview-baseline.json` 校验原源码和
@@ -88,7 +88,7 @@ Battery 沿用 `Manrope, sans-serif`。iPhone X 的 WebView 实测用了 Manrope
 - Loading：真实节点绘制圆环 / 八段旋转，不依赖 WebKit mask。
 - Switch：保留属性及事件，统一圆点定位，补齐 border-box 的实际总尺寸。
 - Picker / DatetimePicker：真实文字、有限可见行、禁用项、循环、单位、程序设置、父子列接口；去掉 WXS DOM 修改和三维伪元素文字。选中框改成实际边缘节点。Lynx 列通过 `pan-intercept-direction=1` 和 `pan-intercept-scope=1` 隔离祖先纵向原生滚动。禁用列和空列不拦截。
-- IndexBar：父容器设置明确高度（例如 `height: 320px`）。侧栏跟随组件视口，`stickyOffsetTop` 从组件视口的顶边计算。定高父容器应直接包裹 IndexBar，避免把它放到另一个纵向 ScrollView 中。
+- IndexBar：推荐给直接父容器设置可视区内的明确高度（例如 `height: 320px`），用来控制内部滚动区域的大小。父级未定高时，默认以组件顶部到页面可视区底部的距离为高度上限。侧栏跟随组件视口，`stickyOffsetTop` 从组件视口顶边计算。直接把 IndexBar 放在父容器内，避免嵌套另一个纵向 ScrollView。
 - Slider / NormalSlider：独立逻辑层手势，保留范围、步长、方向和事件；处理取消、多指、异步测量、页面隐藏与销毁。React 单值 Slider 继续使用已适配的 TySlider。
 - Popup / Overlay / Dialog / ActionSheet / BottomSheet / Toast：遮罩低于内容；快速切换清理旧动画；嵌套原生锁按持有者计数；关闭、隐藏和销毁清理。
 - Circle：用现有 SvgRender 替换 RJS canvas，保留模式、进度、渐变、颜色、圆角线帽和线宽。

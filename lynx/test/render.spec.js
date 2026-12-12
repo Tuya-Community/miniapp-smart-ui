@@ -475,7 +475,7 @@ test('Raw WXML Stepper slots replace the visible fallback without slot metadata'
   expect(getComputedStyle(minus).display).toBe('flex');
 });
 
-function mockIndexBarLayout(component, anchors, rectForAnchor) {
+function mockIndexBarLayout(component, anchors, rectForAnchor, getLayout = () => ({})) {
   jest.spyOn(component.instance, 'getRelationNodes').mockReturnValue(anchors);
   return jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
     let selector;
@@ -491,6 +491,7 @@ function mockIndexBarLayout(component, anchors, rectForAnchor) {
           '.smart-index-bar__content': { top: 88, height: 600 },
           '.smart-index-bar__sidebar': { top: 180, height: 70 },
           '.smart-index-bar__index': [{ top: 180, bottom: 200 }, { top: 200, bottom: 250 }],
+          ...getLayout(),
         }[selector];
         callback([selector === '.smart-index-anchor-wrapper' ? rectForAnchor(scope) : rect]);
       },
@@ -503,6 +504,31 @@ function indexAnchor(index) {
   const data = { index, active: false, anchorStyle: '', wrapperStyle: '' };
   return { data, setData: values => Object.assign(data, values) };
 }
+
+test.each([
+  ['unbounded parent below the tabs', 120, 724, 808],
+  ['fixed parent', 89, 620, 880],
+])('IndexBar clamps the last anchor to the visible scroll range with a %s', async (_, top, height, target) => {
+  const comp = mount('index-bar', { indexList: ['A', 'B'] });
+  const first = indexAnchor('A');
+  const last = indexAnchor('B');
+  const query = mockIndexBarLayout(comp, [first, last], anchor => ({
+    top: anchor === first ? top : top + 1200,
+    height: 30,
+  }), () => ({
+    '.smart-index-bar__scroll': { top, height },
+    '.smart-index-bar__content': { top, height: 1500 },
+    '.smart-index-bar__viewport-end': { bottom: 812 },
+  }));
+  try {
+    await comp.instance.measureLynxLayout();
+    await simulate.sleep(30);
+    comp.instance.scrollToAnchor('B');
+    expect(comp.data.lynxScrollTop).toBe(target);
+  } finally {
+    query.mockRestore();
+  }
+});
 
 test('IndexBar handles a first tap in page coordinates and clamps the latest drag target', async () => {
   const comp = mount('index-bar', { indexList: [1, 2], scrollable: true });
