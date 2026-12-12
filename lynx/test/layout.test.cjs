@@ -250,6 +250,15 @@ test('Stepper read-only text uses the WebView disabled color directly', () => {
   assert.equal(lynxColor?.replace(/\s+/g, '').replace(/0\.1\)/, '.1)'), disabledColor);
 });
 
+test('Stepper applies iOS disabled-input opacity to the value glyph alone', () => {
+  const doc = parseDocument(read('stepper', 'wxml'), { xmlMode: true });
+  const value = DomUtils.findOne(node => node.name === 'text' &&
+    /smart-stepper__readonly/.test(node.parent.attribs.class || ''), doc.children);
+  assert.match(value.attribs.class, /lynxStepperIOS.*smart-stepper__readonly-text--ios/);
+  assert.equal(declarations('stepper', '.smart-stepper__readonly-text--ios').opacity, '0.4');
+  assert.equal(declarations('stepper', '.smart-stepper__readonly').opacity, undefined);
+});
+
 test('Rate half icons clip a full-size glyph from its left edge', () => {
   const half = declarations('rate', '.smart-rate__icon--half');
   assert.equal(half.width, '0.5em');

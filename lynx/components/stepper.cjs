@@ -18,10 +18,10 @@ async function patch({ change, declared }) {
     roundPlus: await declared(file, '.smart-stepper--round .smart-stepper__plus', 'color'),
   };
   change('stepper/index.ts', source =>
-    source
+    "import { getSystemInfoSync } from '../common/version';\n" + source
       .replace(/^import (Minus|Plus) from [^\n]+\n/gm, '', 2)
       .replace(/^    (Minus|Plus),\n/gm, '', 2)
-      .replace('  data: {', `  data: {\n    lynxStepperIconColors: ${JSON.stringify(colors)},`)
+      .replace('  data: {', `  data: {\n    lynxStepperIconColors: ${JSON.stringify(colors)},\n    lynxStepperIOS: getSystemInfoSync().platform === 'ios',`)
   );
   change(
     'stepper/index.less',
@@ -43,6 +43,7 @@ async function patch({ change, declared }) {
 .smart-stepper__readonly > .smart-lynx-text {
   color:var(--stepper-input-disabled-text-color, @stepper-input-disabled-text-color);
 }
+.smart-stepper__readonly-text--ios { opacity:0.4; }
 `
   );
   change(
@@ -74,7 +75,7 @@ async function patch({ change, declared }) {
         `<view wx:if="{{ (disabled || disableInput) && !focus }}"
           class="smart-manrope input-class smart-stepper__input smart-stepper__input--disabled smart-stepper__readonly"
           style="{{ computed.inputStyle({ buttonSize, inputWidth }) }}">
-          <text text-maxline="1">{{ currentValue }}</text>
+          <text text-maxline="1" class="{{ lynxStepperIOS ? 'smart-stepper__readonly-text--ios' : '' }}">{{ currentValue }}</text>
         </view>
         <input wx:else`
       )
@@ -94,5 +95,5 @@ async function patch({ change, declared }) {
 module.exports = {
   patch,
   staticIcons: ['minus', 'plus'],
-  fields: ['lynxInlineIconTheme', 'lynxInlineIconColors', 'lynxEditingValue'],
+  fields: ['lynxInlineIconTheme', 'lynxInlineIconColors', 'lynxEditingValue', 'lynxStepperIOS'],
 };
