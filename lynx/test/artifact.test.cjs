@@ -311,8 +311,13 @@ test('Field text control and its background share one native root rather than a 
   assert.ok(field, 'Field needs its own background and control layout host');
   const all = []; const visit = node => { all.push(node); (node.children || []).forEach(visit); }; visit(field);
   assert.ok(all.some(node => node.name === 'include' && node.attribs?.src === './input.wxml'));
-  assert.equal(all.filter(node => node.name === 'smart-cell').length, 1, 'only optional trailing arrow may use Cell; it must not own the input slot');
-  const arrow = all.find(node => node.name === 'smart-cell');
-  assert.equal(arrow.attribs['wx:if'], 'EXPR');
-  assert.ok(!(arrow.children || []).some(node => node.name));
+  assert.ok(!all.some(node => node.name === 'smart-cell'), 'Field should own both its layout and arrow');
+  const tail = field.children.find(node => node.name === 'view' && node.attribs?.class?.includes('smart-cell--clickable')
+    && node.attribs?.['wx:if'] === 'EXPR');
+  assert.ok(tail, 'the inline arrow keeps the trailing Cell footprint');
+  assert.equal(tail.attribs['wx:if'], 'EXPR');
+  assert.match(markup, /wx:if="{{ isLink }}"[^>]*width:24px/);
+  assert.match(markup, /<svg-render[^>]+inlineIcon.svg\(computed.arrow\(arrowDirection\)/);
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'lynx/lib/field/index.json'), 'utf8'));
+  assert.ok(!('smart-cell' in config.usingComponents));
 });
