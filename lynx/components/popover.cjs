@@ -9,6 +9,7 @@ function patch({ change }) {
     source
       .replace('<view class="smart-popover custom-class">', `<view class="smart-popover custom-class" flatten="{{false}}">
   <view class="smart-popover-viewport-origin" flatten="{{false}}" />`)
+      .replaceAll('class="smart-popover-button"', 'class="smart-popover-button" flatten="{{false}}"', 2)
       .replace(
         /(<view catch:tap="noop" )wx:if="{{currentShow}}" (class="smart-popover-overlay"[\s\S]*?<\/smart-icon>\n    <\/view>)/g,
         (_, open, content) => `<view wx:if="{{ currentShow && lynxPopoverAnchorStyle }}" class="smart-popover-viewport-frame" style="{{ lynxPopoverAnchorStyle }}">
@@ -28,6 +29,7 @@ function patch({ change }) {
       )
   );
   change('popover/index.less', source => source.replace('    z-index: 102;', '    pointer-events: auto;') + `
+.smart-popover-button { align-self: flex-start; }
 .smart-popover-viewport-origin {
   position: fixed;
   top: 0;

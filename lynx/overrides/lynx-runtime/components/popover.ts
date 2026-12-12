@@ -22,7 +22,7 @@ export function apply(options: Options) {
           nextTick(async () => {
             if (this.lynxPopoverLayoutRequest !== request) return;
             const [anchor, origin] = await Promise.all([
-              getRect(this, '.smart-popover'),
+              getRect(this, '.smart-popover-button'),
               getRect(this, '.smart-popover-viewport-origin'),
             ]);
             if (this.lynxPopoverLayoutRequest !== request || !this.data.currentShow || !anchor || !origin)

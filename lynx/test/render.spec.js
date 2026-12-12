@@ -920,22 +920,29 @@ test('Collapse draws a downward arrow when closed and an upward arrow when expan
   expect(source()).toContain('rgba(0, 0, 0, 0.2)');
 });
 
-function mockPopoverRects(rectForAnchor, origin = { left: 0, top: 0 }) {
+function mockPopoverRects(rectForTrigger, origin = { left: 0, top: 0 }) {
   return jest.spyOn(wx, 'createSelectorQuery').mockImplementation(() => {
     let selector;
     const query = {
       in: () => query,
       select: value => ((selector = value), query),
       boundingClientRect: () => query,
-      exec: callback => callback([selector === '.smart-popover' ? rectForAnchor() : origin]),
+      exec: callback => {
+        const rects = {
+          '.smart-popover': { ...rectForTrigger(), width: 367 },
+          '.smart-popover-button': rectForTrigger(),
+          '.smart-popover-viewport-origin': origin,
+        };
+        callback([rects[selector]]);
+      },
     };
     return query;
   });
 }
 
-test('Popover remeasures its anchor relative to the fixed viewport after a scroll', async () => {
+test('Popover matches the trigger width inside a stretched root and repositions on reopen', async () => {
   let anchorTop = 580;
-  const query = mockPopoverRects(() => ({ top: anchorTop, left: 26, width: 92, height: 48 }), {
+  const query = mockPopoverRects(() => ({ top: anchorTop, left: 26, width: 88, height: 48 }), {
     left: 2, top: 40,
   });
   try {
@@ -943,7 +950,7 @@ test('Popover remeasures its anchor relative to the fixed viewport after a scrol
     const frame = () => popover.querySelector('.smart-popover-viewport-frame');
     popover.setData({ show: true });
     await simulate.sleep(15);
-    expect(frame().dom.style.cssText).toMatch(/left: 24px; top: 540px; width: 92px; height: 48px/);
+    expect(frame().dom.style.cssText).toMatch(/left: 24px; top: 540px; width: 88px; height: 48px/);
     popover.setData({ show: false });
     await simulate.sleep(310);
     expect(frame()).toBeFalsy();
