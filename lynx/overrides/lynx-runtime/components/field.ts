@@ -38,7 +38,7 @@ export function apply(options: Options) {
           this.lynxNativeDraft = undefined;
           if (display === bound && (draft === undefined || draft === display)) return;
 
-          this.lynxDisplayWrite = { display, replaced: draft ?? bound };
+          this.lynxDisplayWrite = { display };
           // setView skips equal data, even when the native editor has a different draft.
           // Send the final value once so no deferred reset can overwrite new typing.
           this.setData({ innerValue: display });
@@ -68,11 +68,9 @@ export function apply(options: Options) {
                 this.lynxDisplayWrite = undefined;
                 return;
               }
-              if (!this.focused && detail.cursor === -1 && value === write.replaced) return;
             }
-            // A passive Search can echo its old editor value after the shared value is committed.
+            // An unfocused editor can report an old value even after acknowledging the current write.
             if (
-              this.data.type === 'search' &&
               !this.focused &&
               detail?.cursor === -1 &&
               detail.keyCode == null &&

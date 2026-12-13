@@ -75,10 +75,10 @@ fs.writeFileSync(
   path.join(holderDir, 'index.js'),
   `Component({
     properties: { kind: String, props: Object },
-    data: { noticeActions: 0, noticeBodyClicks: 0, searchValue: '' },
+    data: { noticeActions: 0, noticeBodyClicks: 0, sharedInputValue: '' },
     methods: {
-      updateSearchValue(event) {
-        this.setData({ searchValue: event.detail });
+      updateSharedInputValue(event) {
+        this.setData({ sharedInputValue: event.detail });
       },
       recordImageError(event) {
         this.setData({ imageError: event.detail });
@@ -98,8 +98,12 @@ fs.writeFileSync(
     .map(([name, attrs]) => `<smart-${name} wx:if="{{kind === '${name}'}}" id="target" ${attrs}/>`)
     .join('') +
     `<view wx:if="{{kind === 'shared-search'}}" id="target">
-      <smart-search id="search-primary" value="{{searchValue}}" bind:change="updateSearchValue"/>
-      <smart-search id="search-mirror" value="{{searchValue}}" bind:change="updateSearchValue"/>
+      <smart-search id="search-primary" value="{{sharedInputValue}}" bind:change="updateSharedInputValue"/>
+      <smart-search id="search-mirror" value="{{sharedInputValue}}" bind:change="updateSharedInputValue"/>
+    </view>` +
+    `<view wx:if="{{kind === 'shared-field'}}" id="target">
+      <smart-field id="field-primary" type="text" value="{{sharedInputValue}}" bind:change="updateSharedInputValue"/>
+      <smart-field id="field-mirror" type="text" value="{{sharedInputValue}}" bind:change="updateSharedInputValue"/>
     </view>` +
     `<smart-button wx:if="{{kind === 'button-icons'}}" id="target" type="{{props.type}}"
       plain="{{props.plain}}" color="{{props.color}}" custom-style="{{props.style}}"
@@ -661,26 +665,46 @@ test.each([{ cursor: -1 }, {}, { cursor: -1, value: '' }])(
   }
 );
 
-test('Field ignores stale cursorless echoes only during the current display write', async () => {
-  const comp = mount('field', { value: 'old', maxlength: -1 });
-  const emit = jest.spyOn(comp.instance, '$emit');
-  comp.setData({ value: 'new' });
+test('Field applies programmatic values while unfocused and ignores native acknowledgments', async () => {
+  const field = mount('field', { type: 'text', value: 'old', maxlength: -1 });
+  const input = field.querySelector('.smart-field__control--text');
+  const emit = jest.spyOn(field.instance, '$emit');
+
+  field.setData({ value: 'external' });
   await simulate.sleep(0);
-  comp.instance.onInput({ detail: { value: 'old', cursor: -1 } });
-  comp.instance.onInput({ detail: { value: 'new', cursor: -1 } });
+  expect(input.data.value).toBe('external');
+  input.dispatchEvent('input', { detail: { value: 'old', cursor: -1 } });
+  input.dispatchEvent('input', { detail: { value: 'external', cursor: -1 } });
+  input.dispatchEvent('input', { detail: { value: 'old', cursor: -1 } });
   expect(emit).not.toHaveBeenCalled();
-  comp.instance.onInput({ detail: { value: 'old', cursor: -1 } });
-  expect(emit).toHaveBeenCalledWith('change', expect.objectContaining({ value: 'old' }));
+  expect(field.data.value).toBe('external');
+
+  field.instance.setValue('assigned');
+  await simulate.sleep(0);
+  expect(input.data.value).toBe('assigned');
+  input.dispatchEvent('input', { detail: { value: 'assigned', cursor: -1 } });
+  expect(emit.mock.calls).toEqual([
+    ['input', expect.objectContaining({ value: 'assigned' })],
+    ['change', expect.objectContaining({ value: 'assigned' })],
+  ]);
+
+  input.dispatchEvent('focus', { detail: { value: 'assigned' } });
+  input.dispatchEvent('input', { detail: { value: 'typed', cursor: 5 } });
+  await simulate.sleep(0);
+  expect(emit).toHaveBeenLastCalledWith('change', expect.objectContaining({ value: 'typed' }));
 });
 
-test('Search preserves first typing when an unfocused sibling echoes a previous controlled value', async () => {
-  mount('shared-search');
+test.each(['search', 'field'])('%s preserves first typing when an unfocused sibling echoes a previous controlled value', async component => {
+  mount(`shared-${component}`);
   const page = created.at(-1);
-  const primary = page.querySelector('#search-primary');
-  const mirror = page.querySelector('#search-mirror');
-  const field = primary.querySelector('.smart-search__field');
-  const input = field.querySelector('.smart-field__control--search');
-  const mirrorInput = mirror.querySelector('.smart-search__field').querySelector('.smart-field__control--search');
+  const fields = ['primary', 'mirror'].map(role => {
+    const control = page.querySelector(`#${component}-${role}`);
+    return component === 'search' ? control.querySelector('.smart-search__field') : control;
+  });
+  const [field, mirror] = fields;
+  const controlClass = `.smart-field__control--${component === 'search' ? 'search' : 'text'}`;
+  const input = field.querySelector(controlClass);
+  const mirrorInput = mirror.querySelector(controlClass);
   const writes = jest.spyOn(field.instance, 'setData');
   input.dispatchEvent('focus', { detail: { value: '' } });
 
@@ -690,7 +714,7 @@ test('Search preserves first typing when an unfocused sibling echoes a previous 
     draft += letter;
     input.dispatchEvent('input', { detail: { value: draft, cursor: draft.length, isComposing: true } });
     await simulate.sleep(0);
-    expect(page.data.searchValue).toBe(draft);
+    expect(page.data.sharedInputValue).toBe(draft);
 
     // Android can send the old cursorless editor value after the write has been acknowledged.
     mirrorInput.dispatchEvent('input', { detail: { value: draft, cursor: -1 } });
@@ -701,7 +725,7 @@ test('Search preserves first typing when an unfocused sibling echoes a previous 
       .map(([patch]) => patch)
       .filter(patch => Object.hasOwn(patch, 'innerValue'));
     expect(editorWrites).toEqual([]);
-    expect(page.data.searchValue).toBe(draft);
+    expect(page.data.sharedInputValue).toBe(draft);
     expect(mirrorInput.data.value).toBe(draft);
   }
 });
