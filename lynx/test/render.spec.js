@@ -75,8 +75,11 @@ fs.writeFileSync(
   path.join(holderDir, 'index.js'),
   `Component({
     properties: { kind: String, props: Object },
-    data: { noticeActions: 0, noticeBodyClicks: 0 },
+    data: { noticeActions: 0, noticeBodyClicks: 0, searchValue: '' },
     methods: {
+      updateSearchValue(event) {
+        this.setData({ searchValue: event.detail });
+      },
       recordImageError(event) {
         this.setData({ imageError: event.detail });
       },
@@ -94,6 +97,10 @@ fs.writeFileSync(
   Object.entries(variants)
     .map(([name, attrs]) => `<smart-${name} wx:if="{{kind === '${name}'}}" id="target" ${attrs}/>`)
     .join('') +
+    `<view wx:if="{{kind === 'shared-search'}}" id="target">
+      <smart-search id="search-primary" value="{{searchValue}}" bind:change="updateSearchValue"/>
+      <smart-search id="search-mirror" value="{{searchValue}}" bind:change="updateSearchValue"/>
+    </view>` +
     `<smart-button wx:if="{{kind === 'button-icons'}}" id="target" type="{{props.type}}"
       plain="{{props.plain}}" color="{{props.color}}" custom-style="{{props.style}}"
       icon="check" right-icon="check">Action</smart-button>` +
@@ -664,6 +671,39 @@ test('Field ignores stale cursorless echoes only during the current display writ
   expect(emit).not.toHaveBeenCalled();
   comp.instance.onInput({ detail: { value: 'old', cursor: -1 } });
   expect(emit).toHaveBeenCalledWith('change', expect.objectContaining({ value: 'old' }));
+});
+
+test('Search preserves first typing when an unfocused sibling echoes a previous controlled value', async () => {
+  mount('shared-search');
+  const page = created.at(-1);
+  const primary = page.querySelector('#search-primary');
+  const mirror = page.querySelector('#search-mirror');
+  const field = primary.querySelector('.smart-search__field');
+  const input = field.querySelector('.smart-field__control--search');
+  const mirrorInput = mirror.querySelector('.smart-search__field').querySelector('.smart-field__control--search');
+  const writes = jest.spyOn(field.instance, 'setData');
+  input.dispatchEvent('focus', { detail: { value: '' } });
+
+  let draft = '';
+  for (const letter of 'state42') {
+    const previous = draft;
+    draft += letter;
+    input.dispatchEvent('input', { detail: { value: draft, cursor: draft.length, isComposing: true } });
+    await simulate.sleep(0);
+    expect(page.data.searchValue).toBe(draft);
+
+    // Android can send the old cursorless editor value after the write has been acknowledged.
+    mirrorInput.dispatchEvent('input', { detail: { value: draft, cursor: -1 } });
+    mirrorInput.dispatchEvent('input', { detail: { value: previous, cursor: -1 } });
+    await simulate.sleep(0);
+
+    const editorWrites = writes.mock.calls
+      .map(([patch]) => patch)
+      .filter(patch => Object.hasOwn(patch, 'innerValue'));
+    expect(editorWrites).toEqual([]);
+    expect(page.data.searchValue).toBe(draft);
+    expect(mirrorInput.data.value).toBe(draft);
+  }
 });
 
 test('Search clears the editing input even when its bound value stayed empty', async () => {

@@ -70,6 +70,14 @@ export function apply(options: Options) {
               }
               if (!this.focused && detail.cursor === -1 && value === write.replaced) return;
             }
+            // A passive Search can echo its old editor value after the shared value is committed.
+            if (
+              this.data.type === 'search' &&
+              !this.focused &&
+              detail?.cursor === -1 &&
+              detail.keyCode == null &&
+              !detail.isComposing
+            ) return;
             this.lynxDisplayWrite = undefined;
             this.lynxNativeDraft = value;
             return previous.call(this, event);
