@@ -22,16 +22,26 @@ function mount() {
     requestAnimationFrame: jest.fn(),
   };
   const wxs = module.exports;
-  const options = { windowHeight: 800, midDragHeight: 300, closeDragHeight: 100 };
-  const touch = (pageY: number) => ({ touches: [{ pageY }] });
+  const dataset = {
+    instanceId: 'sheet',
+    windowHeight: 800,
+    midDragHeight: 300,
+    closeDragHeight: 100,
+    maxDragHeight: 0,
+    lockMaxDrag: false,
+  };
+  const event = { currentTarget: { dataset }, target: { dataset: {} } };
+  const touch = (pageY: number) => ({ ...event, touches: [{ pageY }] });
   return {
     owner,
     content,
-    init: () => wxs.init('sheet', 300)(1, 0, owner),
-    start: () => wxs.onDragStart('sheet')(touch(500), owner),
-    move: (y: number) => wxs.onDrag('sheet', options)(touch(y), owner),
-    end: () => wxs.onDragEnd('sheet', options)({}, owner),
-    cancel: () => wxs.onDragCancel('sheet')({}, owner),
+    dataset,
+    init: () =>
+      wxs.init(1, 0, owner, { getDataset: () => ({ instanceId: 'sheet', currentHeight: 300 }) }),
+    start: () => wxs.onDragStart(touch(500), owner),
+    move: (y: number) => wxs.onDrag(touch(y), owner),
+    end: () => wxs.onDragEnd(event, owner),
+    cancel: () => wxs.onDragCancel(event, owner),
   };
 }
 
@@ -41,6 +51,40 @@ describe('bottom-sheet gestures', () => {
   });
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  test('WCC binds all gesture and change handlers as WXS functions', () => {
+    const compiler = require('miniprogram-compiler');
+    const code = compiler.wxmlToJs(path.resolve(__dirname, '../..'), {
+      wxmlList: ['bottom-sheet/index.wxml'],
+    });
+    const gwx = vm.runInNewContext('(function () {' + code + '})()', { window: {} });
+    const render = gwx('bottom-sheet/index.wxml');
+    const tree = render({ draggable: true, curInstanceId: 'sheet', currentHeight: 300 });
+    const bindings = {};
+    function collect(node: any) {
+      Object.keys(node.attr || {}).forEach(key => {
+        if (key.startsWith('$wxs:')) bindings[key] = typeof node.attr[key];
+      });
+      (node.children || []).forEach(collect);
+    }
+    collect(tree);
+    expect(bindings).toMatchObject({
+      '$wxs:change:tick': 'function',
+      '$wxs:bind:touchstart': 'function',
+      '$wxs:catch:touchmove': 'function',
+      '$wxs:bind:touchend': 'function',
+      '$wxs:bind:touchcancel': 'function',
+    });
+  });
+
+  test('reads drag limits from the handle even when the inner bar is touched', () => {
+    const { start, move, content, dataset } = mount();
+    dataset.lockMaxDrag = true;
+    dataset.maxDragHeight = 420;
+    start();
+    move(270);
+    expect(content.setStyle).toHaveBeenCalledWith({ height: '420px' });
   });
 
   test('selects the content directly and snaps upward once', () => {

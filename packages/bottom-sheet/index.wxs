@@ -27,7 +27,6 @@ function getContentNode(ownerInstance, instanceId) {
 var state = {};
 
 function getEndY(params) {
-  var instanceId = params.instanceId;
   var endY = params.endY;
   var minHeight = params.minHeight;
   var maxHeight = params.maxHeight;
@@ -53,118 +52,117 @@ function getEndY(params) {
   }
 }
 
-function onDrag(instanceId, data) {
-  return function (e, ownerInstance) {
-    var drag = state[instanceId];
-    if (!drag || !e.touches.length) return;
-    var contentNode = getContentNode(ownerInstance, instanceId);
-    if (!contentNode) {
-      delete state[instanceId];
-      return;
-    }
+function onDrag(e, ownerInstance) {
+  var data = e.currentTarget.dataset;
+  var instanceId = data.instanceId;
+  var drag = state[instanceId];
+  if (!drag || !e.touches.length) return;
+  var contentNode = getContentNode(ownerInstance, instanceId);
+  if (!contentNode) {
+    delete state[instanceId];
+    return;
+  }
 
-    var delta = e.touches[0].pageY - drag.startY;
-    if (!delta && drag.newHeight === undefined) return;
-    var newHeight = drag.originHeight - delta;
-    if (data.lockMaxDrag && data.maxDragHeight) {
-      newHeight = Math.min(newHeight, data.maxDragHeight);
-    }
+  var delta = e.touches[0].pageY - drag.startY;
+  if (!delta && drag.newHeight === undefined) return;
+  var newHeight = drag.originHeight - delta;
+  if (data.lockMaxDrag && data.maxDragHeight) {
+    newHeight = Math.min(newHeight, data.maxDragHeight);
+  }
 
-    drag.newHeight = newHeight;
+  drag.newHeight = newHeight;
 
-    contentNode.setStyle({
-      height: newHeight + 'px',
+  contentNode.setStyle({
+    height: newHeight + 'px',
+  });
+}
+
+function onDragStart(e, ownerInstance) {
+  var data = e.currentTarget.dataset;
+  var instanceId = data.instanceId;
+  var contentNode = getContentNode(ownerInstance, instanceId);
+  delete state[instanceId];
+  if (!contentNode || !e.touches.length) return;
+  var rect = contentNode.getBoundingClientRect();
+  var originHeight = rect.height;
+
+  state[instanceId] = {
+    startY: e.touches[0].pageY,
+    originHeight: originHeight,
+  };
+}
+
+function onDragCancel(e, ownerInstance) {
+  var data = e.currentTarget.dataset;
+  var instanceId = data.instanceId;
+  var drag = state[instanceId];
+  delete state[instanceId];
+  if (!drag || drag.newHeight === undefined) return;
+  var contentNode = getContentNode(ownerInstance, instanceId);
+  if (contentNode) contentNode.setStyle({ height: drag.originHeight + 'px' });
+}
+
+function onDragEnd(e, ownerInstance) {
+  var data = e.currentTarget.dataset;
+  var instanceId = data.instanceId;
+  var minDragHeight = data.minDragHeight;
+  var maxDragHeight = data.maxDragHeight;
+  var midDragHeight = data.midDragHeight;
+  var windowHeight = data.windowHeight;
+  var closeDragHeight = data.closeDragHeight;
+  var drag = state[instanceId];
+  delete state[instanceId];
+  if (!drag || drag.newHeight === undefined) return;
+  var contentNode = getContentNode(ownerInstance, instanceId);
+  if (!contentNode) return;
+  var newHeight = drag.newHeight;
+
+  if (closeDragHeight && newHeight < closeDragHeight) {
+    ownerInstance.callMethod('onClose');
+  } else {
+    var endYRes = getEndY({
+      endY: newHeight,
+      minHeight: minDragHeight,
+      maxHeight: maxDragHeight,
+      midHeight: midDragHeight,
+      windowHeight: windowHeight,
     });
-  };
-}
-
-function onDragStart(instanceId) {
-  return function (e, ownerInstance) {
-    var contentNode = getContentNode(ownerInstance, instanceId);
-    delete state[instanceId];
-    if (!contentNode || !e.touches.length) return;
-    var rect = contentNode.getBoundingClientRect();
-    var originHeight = rect.height;
-
-    state[instanceId] = {
-      startY: e.touches[0].pageY,
-      originHeight: originHeight,
-    };
-  };
-}
-
-function onDragCancel(instanceId) {
-  return function (e, ownerInstance) {
-    var drag = state[instanceId];
-    delete state[instanceId];
-    if (!drag || drag.newHeight === undefined) return;
-    var contentNode = getContentNode(ownerInstance, instanceId);
-    if (contentNode) contentNode.setStyle({ height: drag.originHeight + 'px' });
-  };
-}
-
-function onDragEnd(instanceId, data) {
-  return function (e, ownerInstance) {
-    var minDragHeight = data.minDragHeight;
-    var maxDragHeight = data.maxDragHeight;
-    var midDragHeight = data.midDragHeight;
-    var windowHeight = data.windowHeight;
-    var closeDragHeight = data.closeDragHeight;
-    var drag = state[instanceId];
-    delete state[instanceId];
-    if (!drag || drag.newHeight === undefined) return;
-    var contentNode = getContentNode(ownerInstance, instanceId);
-    if (!contentNode) return;
-    var newHeight = drag.newHeight;
-
-    if (closeDragHeight && newHeight < closeDragHeight) {
-      ownerInstance.callMethod('onClose');
-    } else {
-      var endYRes = getEndY({
-        instanceId: instanceId,
-        endY: newHeight,
-        minHeight: minDragHeight,
-        maxHeight: maxDragHeight,
-        midHeight: midDragHeight,
-        windowHeight: windowHeight,
-        closeDragHeight: closeDragHeight,
-      });
-      var endHeight = endYRes.value;
-      var position = endYRes.position;
+    var endHeight = endYRes.value;
+    var position = endYRes.position;
+    contentNode.setStyle({
+      height: endHeight + 'px',
+      transition: 'height 0.3s ease-in-out',
+    });
+    setTimeout(function () {
       contentNode.setStyle({
-        height: endHeight + 'px',
-        transition: 'height 0.3s ease-in-out',
+        transition: 'none',
       });
-      setTimeout(function () {
-        contentNode.setStyle({
-          transition: 'none',
-        });
-        ownerInstance.triggerEvent('drag-position', position);
-      }, 300);
-    }
-  };
+      ownerInstance.triggerEvent('drag-position', position);
+    }, 300);
+  }
 }
 
-function init(instanceId, currentHeight) {
-  return function (prop, oldProp, ownerInstance) {
-    if (!instanceId) return;
+function init(prop, oldProp, ownerInstance, instance) {
+  var data = instance.getDataset();
+  var instanceId = data.instanceId;
+  var currentHeight = data.currentHeight;
+  if (!instanceId) return;
 
-    function applyHeight() {
-      var contentNode = getContentNode(ownerInstance, instanceId);
-      if (!contentNode) return false;
-      var height = currentHeight || contentNode.getBoundingClientRect().height;
-      if (!height) return false;
-      contentNode.setStyle({ height: height + 'px' });
-      return true;
-    }
+  function applyHeight() {
+    var contentNode = getContentNode(ownerInstance, instanceId);
+    if (!contentNode) return false;
+    var height = currentHeight || contentNode.getBoundingClientRect().height;
+    if (!height) return false;
+    contentNode.setStyle({ height: height + 'px' });
+    return true;
+  }
 
-    // The popup slot may not be mounted until the next frame.
-    if (!applyHeight()) {
-      ownerInstance.requestAnimationFrame(function () {
-        if (!state[instanceId]) applyHeight();
-      });
-    }
-  };
+  // The popup slot may not be mounted until the next frame.
+  if (!applyHeight()) {
+    ownerInstance.requestAnimationFrame(function () {
+      if (!state[instanceId]) applyHeight();
+    });
+  }
 }
 
 module.exports = {
