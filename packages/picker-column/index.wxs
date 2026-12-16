@@ -34,8 +34,6 @@ function rootStyle(data) {
 
 var state = {}
 
-var preStateObj = {}
-
 function updateState(instanceId, key, value) {
   if (!key) return;
   if (!state[instanceId]) {
@@ -46,21 +44,11 @@ function updateState(instanceId, key, value) {
 
 function clearCurrState(instanceId) {
   delete state[instanceId]
-  delete preStateObj[instanceId]
   delete Cache[instanceId]
 }
 
 function getCurrState(instanceId) {
   return state[instanceId]
-}
-
-function updatePreState(instanceId, state) {
-  var preStateStr = JSON.stringify(state)
-  preStateObj[instanceId] = preStateStr;
-}
-
-function getPreState(instanceId) {
-  return preStateObj[instanceId]
 }
 
 function wrapperStyle(data) {
@@ -76,16 +64,12 @@ function wrapperStyle(data) {
     return previousValue;
   }, {});
 
-  var styleObj = {
-    'text-indent': data.unit ? '-4px' : '0',
-    transition: !data.changeAnimation ? 'none' : 'transform ' + data.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)',
-    'line-height': addUnit(data.itemHeight),
-    transform: 'rotateX(' + rotate + 'deg)'
-  };
- 
-  return style(Object.assign(styleObj, cssVar));
+  cssVar['text-indent'] = data.unit ? '-4px' : '0';
+  cssVar.transition = !data.changeAnimation ? 'none' : 'transform ' + data.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)';
+  cssVar['line-height'] = addUnit(data.itemHeight);
+  cssVar.transform = 'rotateX(' + rotate + 'deg)';
+  return style(cssVar);
 }
-
 
 function adjustIndex(index, options, loop) {
   var count = options.length;
@@ -156,7 +140,6 @@ function calculateCenterIndex(arr) {
 
 }
 
-
 function wrapperItemStyle(data) {
   var heightStyleStr = "height: " + data.itemHeight + 'px;'
   var perAngle = 360 / (data.visibleItemCount * 4 - 2)
@@ -218,52 +201,81 @@ function getNewAnimationIndex(animationIndex, activeIndex, length, loop) {
   return newAnimationIndex;
 }
 
-function getDomState(ownerInstance) {
-  var dom = wxUtils.queryComponent(ownerInstance, '.smart-picker-column');
-  var state = dom.getDataset();
-  return state
-}
-
-function initDomState(instanceId, ownerInstance) {
-  var state = getDomState(ownerInstance);
-  // options 不再通过 data-options 传入（避免把全量数组塞进 dataset / getDataset），
-  // 由 change:options -> updateValue('options', ...) 单独维护 state.options
-  updateState(instanceId, 'valueKey', state.valuekey)
-  updateState(instanceId, 'itemHeight', state.itemheight)
-  updateState(instanceId, 'visibleItemCount', state.visibleitemcount)
-  updateState(instanceId, 'activeIndex', state.activeindex)
-  updateState(instanceId, 'loop', state.loop)
-  updateState(instanceId, 'animationTime', state.animationtime)
-  updateState(instanceId, 'changeAnimation', state.changeanimation)
-  updateState(instanceId, 'windowed', state.windowed)
-}
-
-
-function updateValue(instanceId, key) {
-  return function(newOptions, oldOptions, ownerInstance) {
-    if (!instanceId) return;
-    updateState(instanceId, key, newOptions)
-    // options 不在 dataset 内：即使索引等 DOM 状态未变，也必须刷新选项文案。
-    if (key === 'options') {
-      delete preStateObj[instanceId];
-    }
-    initDomState(instanceId, ownerInstance)
-    updateListView(instanceId, ownerInstance)
+// Compare fields consumed by the wheel when options are delivered.
+function sameOptions(a, b, key) {
+  if (a === b) return true;
+  if (!a || a.length !== b.length) return false;
+  for (var i = 0; i < b.length; i++) {
+    if (a[i] === b[i]) continue;
+    if (optionText(a, i, key) !== optionText(b, i, key)) return false;
+    if ((a[i] && a[i].disabled) !== (b[i] && b[i].disabled)) return false;
   }
+  return true;
 }
 
-function updateListView(instanceId, ownerInstance) {
+// Options can arrive before attached assigns the ID. Observe the complete binding together.
+function updateColumn(data, previous, ownerInstance) {
+  if (!data || !data.instanceId) return;
+  var instanceId = data.instanceId;
+  if (data.isDestroy) {
+    clearCurrState(instanceId);
+    return;
+  }
+  if (!wxUtils.isArray(data.options) || !data.options.length) {
+    clearCurrState(instanceId);
+    return;
+  }
+  if (!data.itemHeight || !data.visibleItemCount || data.animationTime === undefined) return;
   var state = getCurrState(instanceId);
-  var domState = getDomState(ownerInstance);
-  if (domState.isdestroy) {
-    clearCurrState(instanceId)
-    return
+  var sameGeometry = state && state.options.length === data.options.length &&
+    state.activeIndex === data.activeIndex && state.loop === data.loop &&
+    state.itemHeight === data.itemHeight && state.visibleItemCount === data.visibleItemCount &&
+    state.windowed === data.windowed;
+  var pendingIndex = state && state.pendingIndex;
+  var pendingOption;
+  if (pendingIndex != null) {
+    var count = data.options.length;
+    var optionIndex = data.loop ? ((pendingIndex % count) + count) % count : pendingIndex;
+    pendingOption = data.options[optionIndex];
   }
-  if(getPreState(instanceId) === JSON.stringify(domState) || !state.itemHeight || !state.visibleItemCount || !wxUtils.isArray(state.options) || state.animationTime === undefined) {
-    return
+  var invalidTarget = pendingIndex != null &&
+    (pendingOption == null || (wxUtils.isObj(pendingOption) && pendingOption.disabled));
+  if (sameGeometry && !invalidTarget) {
+    var refresh = state.valueKey !== data.valueKey || !sameOptions(state.options, data.options, data.valueKey);
+    state.options = data.options;
+    state.valueKey = data.valueKey;
+    if (state.animationTime !== data.animationTime || state.changeAnimation !== data.changeAnimation) {
+      refresh = true;
+    }
+    state.animationTime = data.animationTime;
+    state.changeAnimation = data.changeAnimation;
+    if (refresh) updateWrapperStyle(instanceId, ownerInstance);
+    return;
   }
-  updatePreState(instanceId, domState)
+  var interrupted = state && (state.moving || pendingIndex != null);
+  if (interrupted || (state && state.preOffsetList)) {
+    state.gesture = null;
+    state.pendingIndex = null;
+    state.preOffsetList = null;
+    state.moving = false;
+    state.flinging = false;
+    state.recentVelocity = 0;
+  }
+  if (!state) {
+    updateState(instanceId, 'instanceId', instanceId);
+    state = getCurrState(instanceId);
+  }
+  state.options = data.options;
+  state.valueKey = data.valueKey;
+  state.itemHeight = data.itemHeight;
+  state.visibleItemCount = data.visibleItemCount;
+  state.activeIndex = data.activeIndex;
+  state.loop = data.loop;
+  state.animationTime = data.animationTime;
+  state.changeAnimation = data.changeAnimation;
+  state.windowed = data.windowed;
   var activeIndex = state.activeIndex;
+  if (interrupted) activeIndex = adjustIndex(activeIndex, state.options, state.loop) || 0;
   var length = state.options.length || 1;
   var animationIndex = state.animationIndex || 0;
   var newAnimationIndex = getNewAnimationIndex(animationIndex, activeIndex, length, state.loop);
@@ -277,205 +289,214 @@ function updateListView(instanceId, ownerInstance) {
   updateWrapperStyle(instanceId, ownerInstance, {
     transition: (!state.changeAnimation || isSame || isWindowReposition) ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
   });
+  if (interrupted) ownerInstance.callMethod('animationEnd');
 }
 
-function touchStart(instanceId) {
-  return function(event) {
-    var state = getCurrState(instanceId);
-    if (state.endTimer) {
-      cancelAnimationFrame(state.endTimer);
-      clearTimeout(state.endTimer);
-      updateState(instanceId, 'endTimer', null);
-    } else {
-      updateState(instanceId, 'recentVelocity', 0);
-    }
-    if(state.tapTimer) {
-      clearTimeout(state.tapTimer);
-      updateState(instanceId, 'tapTimer', null);
-    }
-    var pageY = event.touches[0].pageY;
-    updateState(instanceId, 'startY', pageY);
-    updateState(instanceId, 'moving', false);
-    updateState(instanceId, 'startOffset', state.animationIndex * state.itemHeight);
-    updateState(instanceId, 'preOffsetting', state.animationIndex * state.itemHeight);
-    updateState(instanceId, 'preOffsetList', []);
+function touchStart(event, ownerInstance) {
+  var instanceId = event.currentTarget.dataset.instanceId;
+  var state = getCurrState(instanceId);
+  if (!state) return;
+  // Invalidate pending frames and timers even on hosts without cancelAnimationFrame.
+  state.gesture = {};
+  state.pendingIndex = null;
+  if (!state.flinging) state.recentVelocity = 0;
+  state.flinging = false;
+  var pageY = event.touches[0].pageY;
+  updateState(instanceId, 'startY', pageY);
+  updateState(instanceId, 'moving', false);
+  updateState(instanceId, 'startOffset', state.animationIndex * state.itemHeight);
+  updateState(instanceId, 'preOffsetting', state.animationIndex * state.itemHeight);
+  updateState(instanceId, 'preOffsetList', []);
+}
+
+function touchMove(event, ownerInstance) {
+  var instanceId = event.currentTarget.dataset.instanceId;
+  var state = getCurrState(instanceId);
+  if (!state || !state.preOffsetList) return;
+  var pageY = event.touches[0].pageY;
+  var offsetY = pageY - state.startY;
+  var offsetting = -state.startOffset + offsetY;
+  // Release velocity uses at most the last three samples.
+  var newOffsetList = state.preOffsetList.slice(-2);
+  newOffsetList.push(offsetting);
+  var animationIndex = -offsetting / state.itemHeight;
+  var intPreIndex = Math.round(state.animationIndex);
+  var intCurIndex = Math.round(animationIndex);
+  var offsetCompare = offsetting - state.preOffsetting;
+  var direction =
+    offsetCompare < 0 ? 'down' : offsetCompare > 0 ? 'up' : state.movingDirection;
+  updateVisibleOptions(animationIndex, instanceId);
+  var isOverOptionsItem = state.loop ? false : animationIndex < 0 || animationIndex > state.options.length - 1;
+  var activeIndex = Math.round(animationIndex);
+  var isDisabled = wxUtils.isObj(state.options[activeIndex]) && state.options[activeIndex].disabled;
+  if (
+    intPreIndex !== intCurIndex
+    && !isOverOptionsItem
+    && !isDisabled
+  ) {
+    ownerInstance.callMethod('animationIndexChange', animationIndex);
+    ownerInstance.callMethod('vibrateShort');
   }
-}
 
-function touchMove(instanceId) {
-  return function(event, ownerInstance) {
-    var state = getCurrState(instanceId);
-    var pageY = event.touches[0].pageY;
-    var offsetY = pageY - state.startY;
-    var offsetting = -state.startOffset + offsetY;
-    var newOffsetList = state.preOffsetList.slice();
-    newOffsetList.push(offsetting);
-    var animationIndex = -offsetting / state.itemHeight;
-    var intPreIndex = Math.round(state.animationIndex);
-    var intCurIndex = Math.round(animationIndex);
-    var offsetCompare = offsetting - state.preOffsetting;
-    var direction =
-      offsetCompare < 0 ? 'down' : offsetCompare > 0 ? 'up' : state.movingDirection;
-    updateVisibleOptions(animationIndex, instanceId);
-    var isOverOptionsItem = state.loop ? false : animationIndex < 0 || animationIndex > state.options.length - 1;
-    var activeIndex = Math.round(animationIndex);
-    var isDisabled = wxUtils.isObj(state.options[activeIndex]) && state.options[activeIndex].disabled;
-    if (
-      intPreIndex !== intCurIndex
-      && !isOverOptionsItem
-      && !isDisabled
-    ) {
-      ownerInstance.callMethod('animationIndexChange', animationIndex);
-      ownerInstance.callMethod('vibrateShort');
-    }
-
-    if (!state.moving) {
-      ownerInstance.callMethod('animationStart');
-    }
-    updateState(instanceId, 'moving', true);
-    updateState(instanceId, 'animationIndex', animationIndex);
-    updateState(instanceId, 'preOffsetting', offsetting);
-    updateState(instanceId, 'preOffsetList', newOffsetList);
-    updateState(instanceId, 'movingDirection', direction);
-
-    updateWrapperStyle(instanceId, ownerInstance);
+  if (!state.moving) {
+    ownerInstance.callMethod('animationStart');
   }
+  updateState(instanceId, 'moving', true);
+  updateState(instanceId, 'animationIndex', animationIndex);
+  updateState(instanceId, 'preOffsetting', offsetting);
+  updateState(instanceId, 'preOffsetList', newOffsetList);
+  updateState(instanceId, 'movingDirection', direction);
+
+  updateWrapperStyle(instanceId, ownerInstance);
 }
 
-function touchEnd(instanceId) {
-  return function(event, ownerInstance) {
-    var state = getCurrState(instanceId);
-    if (!state.moving) {
-      return;
-    }
-    var preOffsetList = state.preOffsetList;
-    // 计算最后几帧的平均速度，用于惯性滚动
-    var recentVelocity = 0;
-    /** -1: 向下, 1: 向上, 0: 无滚动 */
-    var scrollDirection = 0;
+function touchEnd(event, ownerInstance) {
+  var instanceId = event.currentTarget.dataset.instanceId;
+  var state = getCurrState(instanceId);
+  if (!state) return;
+  if (!state.moving || state.pendingIndex != null) {
+    return;
+  }
+  var gesture = state.gesture;
+  var preOffsetList = state.preOffsetList;
+  // 计算最后几帧的平均速度，用于惯性滚动
+  var recentVelocity = 0;
+  /** -1: 向下, 1: 向上, 0: 无滚动 */
+  var scrollDirection = 0;
 
-    if (preOffsetList.length >= 2) {
-      // 计算速度，优先使用最后几帧的数据
-      var recentOffset = 0;
-      var recentTime = 0;
+  if (preOffsetList.length >= 2) {
+    // 计算速度，优先使用最后几帧的数据
+    var recentOffset = 0;
+    var recentTime = 0;
 
-      if (preOffsetList.length >= 3) {
-        // 有3个或以上数据点，使用最后3个点计算速度
-        recentOffset =
-          preOffsetList[preOffsetList.length - 1] - preOffsetList[preOffsetList.length - 3];
-        recentTime = 2; // 2帧间隔
-      } else if (preOffsetList.length === 2) {
-        // 只有2个数据点，使用这2个点计算速度
-        recentOffset = preOffsetList[1] - preOffsetList[0];
-        recentTime = 1; // 1帧间隔
-      }
-
-      // 计算速度 (px/ms)
-      recentVelocity = state.recentVelocity + Math.abs(recentOffset) / (recentTime * 16);
-      updateState(instanceId, 'recentVelocity', recentVelocity);
-      // 确定滚动方向
-      if (recentOffset > 0) {
-        scrollDirection = 1; // 向上滚动
-      } else if (recentOffset < 0) {
-        scrollDirection = -1; // 向下滚动
-      }
+    if (preOffsetList.length >= 3) {
+      // 有3个或以上数据点，使用最后3个点计算速度
+      recentOffset =
+        preOffsetList[preOffsetList.length - 1] - preOffsetList[preOffsetList.length - 3];
+      recentTime = 2; // 2帧间隔
+    } else if (preOffsetList.length === 2) {
+      // 只有2个数据点，使用这2个点计算速度
+      recentOffset = preOffsetList[1] - preOffsetList[0];
+      recentTime = 1; // 1帧间隔
     }
 
-    // 惯性滚动参数配置
-    var minVelocity = 0.1; // 最小速度阈值，低于此值停止滚动
-    // 最大惯性滚动距离：下限 6 项，上限 100 项，避免超长列表单次快滑滚动上万项
-    var maxInertiaDistance = state.itemHeight * Math.min(Math.max(Math.floor(state.options.length/4), 6), 100);
-    // 计算惯性滚动距离
-    var inertiaDistance = 0;
-    if (recentVelocity > minVelocity) {
-      // 使用物理公式计算惯性距离：distance = velocity^2 / (2 * friction)
-      // 这里简化处理，直接使用速度乘以一个系数
-      inertiaDistance = recentVelocity * 150; // 200ms的惯性时间
+    // 计算速度 (px/ms)
+    recentVelocity = state.recentVelocity + Math.abs(recentOffset) / (recentTime * 16);
+    updateState(instanceId, 'recentVelocity', recentVelocity);
+    // 确定滚动方向
+    if (recentOffset > 0) {
+      scrollDirection = 1; // 向上滚动
+    } else if (recentOffset < 0) {
+      scrollDirection = -1; // 向下滚动
+    }
+  }
 
-      // 限制最大滚动距离
-      if (inertiaDistance > maxInertiaDistance) {
-        inertiaDistance = maxInertiaDistance;
-      }
+  // 惯性滚动参数配置
+  var minVelocity = 0.1; // 最小速度阈值，低于此值停止滚动
+  // 最大惯性滚动距离：下限 6 项，上限 100 项，避免超长列表单次快滑滚动上万项
+  var maxInertiaDistance = state.itemHeight * Math.min(Math.max(Math.floor(state.options.length/4), 6), 100);
+  // 计算惯性滚动距离
+  var inertiaDistance = 0;
+  if (recentVelocity > minVelocity) {
+    // 使用物理公式计算惯性距离：distance = velocity^2 / (2 * friction)
+    // 这里简化处理，直接使用速度乘以一个系数
+    inertiaDistance = recentVelocity * 150; // 200ms的惯性时间
 
-      // 根据滚动方向确定正负值
-      inertiaDistance *= scrollDirection;
+    // 限制最大滚动距离
+    if (inertiaDistance > maxInertiaDistance) {
+      inertiaDistance = maxInertiaDistance;
     }
 
-    // 计算最终目标位置 和 index
-    var targetOffset =
-      Math.round((state.preOffsetting + inertiaDistance) / state.itemHeight) *
-      state.itemHeight;
-    var currTargetActiveIndex = -targetOffset / state.itemHeight;
-    currTargetActiveIndex = adjustIndex(Math.round(currTargetActiveIndex), state.options, state.loop);
-    targetOffset = -currTargetActiveIndex * state.itemHeight;
-    var animationOffset = Math.abs(targetOffset - state.preOffsetting);
-    var isOverOptionsLimit = state.loop ? false : state.animationIndex < 0 || state.animationIndex > state.options.length - 1;
-    var totalDistance = targetOffset - state.preOffsetting;
-      // 如果动画时间大于150ms，并且滚动距离大于itemHeight，则需要进行动态更新列表
-    if (state.animationTime > 200 && animationOffset > state.itemHeight && !isOverOptionsLimit) {
-      var countOffsetIndex = Math.abs(Math.round(currTargetActiveIndex - state.animationIndex));
-      var maxVibrateShort = Math.floor(state.animationTime / 30);
-      
-      // 基于时间的减速动画参数
-      var startOffset = state.preOffsetting;
-      var startTime = Date.now();
-      
-      // 使用 requestAnimationFrame 实现动画
-      var animate = function() {
-        var elapsedTime = Date.now() - startTime;
-        var progress = Math.min(elapsedTime / state.animationTime, 1); // 进度 0-1
-        
-        // 使用缓动函数实现减速效果：easeOutCubic
-        // f(t) = 1 - (1-t)^3，开始快，结束慢
-        var easedProgress = 1 - Math.pow(1 - progress, 3);
-        
-        // 计算当前偏移量
-        var currentOffset = startOffset + totalDistance * easedProgress;
-        
-        if (progress >= 1) {
-          // 动画完成，设置为精确的目标位置
-          updateVisibleOptions(currTargetActiveIndex, instanceId);
-          updateWrapperStyle(instanceId, ownerInstance);
-          updateState(instanceId, 'endTimer', null);
-          updateState(instanceId, 'moving', false);
-          updateState(instanceId, 'animationIndex', currTargetActiveIndex);
-          ownerInstance.callMethod('activeIndexChange', currTargetActiveIndex, true);
-          setTimeout(function() {
-            ownerInstance.callMethod('animationEnd');
-          }, 0);
-          return;
-        }
-        
-        var currIndex = -currentOffset / state.itemHeight;
-        updateVisibleOptions(currIndex, instanceId);
-        updateState(instanceId, 'animationIndex', currIndex);
-        ownerInstance.callMethod('animationIndexChange', currIndex);
+    // 根据滚动方向确定正负值
+    inertiaDistance *= scrollDirection;
+  }
+
+  // 计算最终目标位置 和 index
+  var targetOffset =
+    Math.round((state.preOffsetting + inertiaDistance) / state.itemHeight) *
+    state.itemHeight;
+  var currTargetActiveIndex = -targetOffset / state.itemHeight;
+  currTargetActiveIndex = adjustIndex(Math.round(currTargetActiveIndex), state.options, state.loop);
+  if (currTargetActiveIndex === undefined) {
+    state.moving = false;
+    state.preOffsetList = null;
+    ownerInstance.callMethod('animationEnd');
+    return;
+  }
+  state.pendingIndex = currTargetActiveIndex;
+  targetOffset = -currTargetActiveIndex * state.itemHeight;
+  var animationOffset = Math.abs(targetOffset - state.preOffsetting);
+  var isOverOptionsLimit = state.loop ? false : state.animationIndex < 0 || state.animationIndex > state.options.length - 1;
+  var totalDistance = targetOffset - state.preOffsetting;
+    // 如果动画时间大于150ms，并且滚动距离大于itemHeight，则需要进行动态更新列表
+  if (state.animationTime > 200 && animationOffset > state.itemHeight && !isOverOptionsLimit) {
+    var countOffsetIndex = Math.abs(Math.round(currTargetActiveIndex - state.animationIndex));
+    var maxVibrateShort = Math.floor(state.animationTime / 30);
+
+    // 基于时间的减速动画参数
+    var startOffset = state.preOffsetting;
+    state.flinging = true;
+    var startTime = getDate().getTime();
+
+    // 使用 requestAnimationFrame 实现动画
+    var animate = function() {
+      if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+      var elapsedTime = getDate().getTime() - startTime;
+      var progress = Math.min(elapsedTime / state.animationTime, 1); // 进度 0-1
+
+      // 使用缓动函数实现减速效果：easeOutCubic
+      // f(t) = 1 - (1-t)^3，开始快，结束慢
+      var easedProgress = 1 - Math.pow(1 - progress, 3);
+
+      // 计算当前偏移量
+      var currentOffset = startOffset + totalDistance * easedProgress;
+
+      if (progress >= 1) {
+        // 动画完成，设置为精确的目标位置
+        updateState(instanceId, 'animationIndex', currTargetActiveIndex);
+        updateVisibleOptions(currTargetActiveIndex, instanceId);
         updateWrapperStyle(instanceId, ownerInstance);
-        
-        // 继续下一帧动画
-        var animationId = requestAnimationFrame(animate);
-        updateState(instanceId, 'endTimer', animationId);
-      };
-      
-      // 启动动画
-      var animationId = requestAnimationFrame(animate);
-      ownerInstance.callMethod('vibrateShort', Math.min(countOffsetIndex, maxVibrateShort), state.animationTime);
-      updateState(instanceId, 'endTimer', animationId);
-    } else {
-      updateVisibleOptions(currTargetActiveIndex, instanceId);
-      updateState(instanceId, 'animationIndex', currTargetActiveIndex);
-      updateWrapperStyle(instanceId, ownerInstance, {
-        transition: 'transform ' + 200 + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
-      });
-      setTimeout(function() {
+        state.flinging = false;
         updateState(instanceId, 'moving', false);
-        ownerInstance.callMethod('animationEnd');
+        state.pendingIndex = null;
+        state.preOffsetList = null;
         ownerInstance.callMethod('activeIndexChange', currTargetActiveIndex, true);
-      }, 150);
-    }
+        ownerInstance.setTimeout(function() {
+          if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+          ownerInstance.callMethod('animationEnd');
+        }, 0);
+        return;
+      }
+
+      var currIndex = -currentOffset / state.itemHeight;
+      updateVisibleOptions(currIndex, instanceId);
+      updateState(instanceId, 'animationIndex', currIndex);
+      ownerInstance.callMethod('animationIndexChange', currIndex);
+      updateWrapperStyle(instanceId, ownerInstance);
+
+      // 继续下一帧动画
+      ownerInstance.requestAnimationFrame(animate);
+    };
+
+    // 启动动画
+    ownerInstance.requestAnimationFrame(animate);
+    ownerInstance.callMethod('vibrateShort', Math.min(countOffsetIndex, maxVibrateShort), state.animationTime);
+  } else {
+    updateVisibleOptions(currTargetActiveIndex, instanceId);
+    updateState(instanceId, 'animationIndex', currTargetActiveIndex);
+    updateWrapperStyle(instanceId, ownerInstance, {
+      transition: 'transform ' + 200 + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
+    });
+    ownerInstance.setTimeout(function() {
+      if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+      state.pendingIndex = null;
+      state.preOffsetList = null;
+      updateState(instanceId, 'moving', false);
+      ownerInstance.callMethod('animationEnd');
+      ownerInstance.callMethod('activeIndexChange', currTargetActiveIndex, true);
+    }, 150);
   }
 }
-
 
 function updateVisibleOptions(currentIndex, instanceId) {
   var newArr = getVisibleOptions(currentIndex, instanceId);
@@ -589,52 +610,44 @@ function updateWrapperStyle(instanceId, ownerInstance, style) {
   var perAngle = 360 / (state.visibleItemCount * 4 - 2)
   var rotate = perAngle * state.animationIndex;
   var cssVar = getWrapperCSSVar(instanceId);
-  var styleObj = {
-    transition: state.moving ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)',
-    transform: 'rotateX(' + rotate + 'deg)'
-  };
-
-  const newStyleObject = Object.assign(Object.assign(styleObj, style), cssVar);
-  
-  setStyle(ownerInstance, newStyleObject, '.smart-picker-column__offset');
+  cssVar.transition = style.transition || (state.moving ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)');
+  cssVar.transform = 'rotateX(' + rotate + 'deg)';
+  setStyle(ownerInstance, cssVar, '.smart-picker-column__offset');
 }
 
-function tapItem(instanceId) {
-  return function(e, ownerInstance) {
-    var state = getCurrState(instanceId);
-    var rotateIndex = e.currentTarget.dataset.index;
-    var currOptionsActiveIndex = state.optionsVIndexList[rotateIndex];
-    var activeRotateIndex = calculateCenterIndex(state.optionsVIndexList);
-    var option = state.options[currOptionsActiveIndex];
-    if (option === undefined || (option && typeof option === 'object' && option.disabled)) return;
-    if (state.startTimer) {
-      clearTimeout(state.startTimer);
-      updateState(instanceId, 'startTimer', null);
-    }
-    if (rotateIndex === activeRotateIndex) return;
-    ownerInstance.callMethod('animationStart');
-    if (state.tapTimer) {
-      clearTimeout(state.tapTimer);
-      updateState(instanceId, 'tapTimer', null);
-    }
-    var targetAnimationIndex = getNewAnimationIndex(state.animationIndex, currOptionsActiveIndex, state.options.length || 1, state.loop);
-    var offsetCount = Math.abs(targetAnimationIndex - state.animationIndex);
-    updateVisibleOptions(targetAnimationIndex, instanceId);
-    updateState(instanceId, 'animationIndex', targetAnimationIndex);
-    updateWrapperStyle(instanceId, ownerInstance, {
-      transition: 'transform ' + 300 + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
-    });
-    ownerInstance.callMethod('animationIndexChange', targetAnimationIndex);
-    ownerInstance.callMethod('vibrateShort', offsetCount, 200);
-    var tapTimer = setTimeout(function() {
-      ownerInstance.callMethod('activeIndexChange', targetAnimationIndex);
-      updateState(instanceId, 'tapTimer', null);
-      setTimeout(function() {
-        ownerInstance.callMethod('animationEnd');
-      }, 0);
-    }, 200);
-    updateState(instanceId, 'tapTimer', tapTimer);
-  }
+function tapItem(e, ownerInstance) {
+  var instanceId = e.currentTarget.dataset.instanceId;
+  var state = getCurrState(instanceId);
+  if (!state || !state.optionsVIndexList) return;
+  var rotateIndex = e.currentTarget.dataset.index;
+  var currOptionsActiveIndex = state.optionsVIndexList[rotateIndex];
+  var activeRotateIndex = calculateCenterIndex(state.optionsVIndexList);
+  var option = state.options[currOptionsActiveIndex];
+  if (option === undefined || (option && typeof option === 'object' && option.disabled)) return;
+  if (rotateIndex === activeRotateIndex) return;
+  ownerInstance.callMethod('animationStart');
+  var gesture = {};
+  state.gesture = gesture;
+  state.flinging = false;
+  var targetAnimationIndex = getNewAnimationIndex(state.animationIndex, currOptionsActiveIndex, state.options.length || 1, state.loop);
+  state.pendingIndex = targetAnimationIndex;
+  var offsetCount = Math.abs(targetAnimationIndex - state.animationIndex);
+  updateVisibleOptions(targetAnimationIndex, instanceId);
+  updateState(instanceId, 'animationIndex', targetAnimationIndex);
+  updateWrapperStyle(instanceId, ownerInstance, {
+    transition: 'transform ' + 300 + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
+  });
+  ownerInstance.callMethod('animationIndexChange', targetAnimationIndex);
+  ownerInstance.callMethod('vibrateShort', offsetCount, 200);
+  ownerInstance.setTimeout(function() {
+    if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+    state.pendingIndex = null;
+    ownerInstance.callMethod('activeIndexChange', targetAnimationIndex);
+    ownerInstance.setTimeout(function() {
+      if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+      ownerInstance.callMethod('animationEnd');
+    }, 0);
+  }, 200);
 }
 
 function unitFontStyle(fontStyle) {
@@ -652,7 +665,7 @@ module.exports = {
   wrapperStyle: wrapperStyle,
   wrapperItemStyle: wrapperItemStyle,
   wrapperItemClass: wrapperItemClass,
-  updateValue: updateValue,
+  updateColumn: updateColumn,
   touchStart: touchStart,
   touchMove: touchMove,
   touchEnd: touchEnd,
