@@ -148,6 +148,7 @@ SmartComponent({
   },
 
   destroyed() {
+    this.resizeVersion = -1;
     if (typeof ty !== 'undefined' && this.windowResizeHandler) {
       ty.offWindowResize?.(this.windowResizeHandler);
       this.windowResizeHandler = undefined;
@@ -157,7 +158,11 @@ SmartComponent({
   methods: {
     updateTabs() {
       const { children = [], data } = this;
+      // A second child can attach after the single tab has already been measured.
+      const needsInitialLayout =
+        data.type === 'line' && data.tabs.length === 1 && children.length > 1;
       this.setData({
+        ...(needsInitialLayout ? { inited: false } : {}),
         tabs: children.map((child: TrivialInstance) => child.data),
         scrollable: this.children.length > data.swipeThreshold || !data.ellipsis,
       });
@@ -264,37 +269,64 @@ SmartComponent({
     },
 
     resize() {
-      const { currentIndex, ellipsis, skipTransition, type } = this.data;
+      if (this.resizeVersion === -1) return;
+      const { currentIndex, ellipsis, skipTransition, type, tabs, scrollable, inited } = this.data;
+      const version = (this.resizeVersion || 0) + 1;
+      this.resizeVersion = version;
+      const waitForLayout = type === 'line' && !scrollable && !inited && tabs.length > 1;
+      let previousWidths: number[] | undefined;
 
-      Promise.all([
-        getAllRect(this, '.smart-tab'),
-        type === 'line' ? getRect(this, '.smart-tabs__line') : Promise.resolve({ width: 0 }),
-      ]).then(([rects = [], lineRect]) => {
-        const rect = rects?.[currentIndex];
+      const measure = (attempt: number) => {
+        if (version !== this.resizeVersion) return;
+        Promise.all([
+          getAllRect(this, '.smart-tab'),
+          type === 'line' ? getRect(this, '.smart-tabs__line') : Promise.resolve({ width: 0 }),
+        ]).then(([rects, lineRect]) => {
+          if (version !== this.resizeVersion || currentIndex !== this.data.currentIndex) return;
+          const rect = rects?.[currentIndex];
+          if (waitForLayout) {
+            const widths =
+              this.data.tabs.length === tabs.length && rects?.length === tabs.length && lineRect
+                ? [...rects.map(item => item?.width), lineRect.width]
+                : [];
+            const valid =
+              widths.length > 0 && widths.every(width => Number.isFinite(width) && width > 0);
+            const lastWidths = previousWidths;
+            const stable =
+              valid &&
+              lastWidths &&
+              widths.every((width, index) => Math.abs(width - lastWidths[index]) < 0.25);
+            if (!stable) {
+              previousWidths = valid ? widths : undefined;
+              // Wait for a complete, repeatable layout rather than caching an early full-width tab.
+              if (attempt < 8) requestAnimationFrame(() => measure(attempt + 1));
+              return;
+            }
+          }
 
-        if (rect == null || (this.windowResizeHandler && type === 'line' && lineRect == null)) {
-          return;
-        }
+          if (!rect || (type === 'line' && !lineRect)) return;
+          const { width: cardWidth, height: cardHeight } = rect;
+          let lineOffsetLeft = rects
+            .slice(0, currentIndex)
+            .reduce((prev, curr) => prev + curr.width, 0);
 
-        const { width: cardWidth, height: cardHeight } = rects[currentIndex];
-        let lineOffsetLeft = rects
-          .slice(0, currentIndex)
-          .reduce((prev, curr) => prev + curr.width, 0);
+          if (type === 'line') {
+            lineOffsetLeft += (rect.width - lineRect.width) / 2 + (ellipsis ? 0 : 8);
+          }
 
-        if (type === 'line') {
-          lineOffsetLeft += (rect.width - lineRect.width) / 2 + (ellipsis ? 0 : 8);
-        }
+          this.setData({ lineOffsetLeft, inited: true, cardWidth, cardHeight });
+          this.swiping = true;
 
-        this.setData({ lineOffsetLeft, inited: true, cardWidth, cardHeight });
-        this.swiping = true;
+          if (skipTransition) {
+            // waiting transition end
+            setTimeout(() => {
+              this.setData({ skipTransition: false });
+            }, this.data.duration * 1000);
+          }
+        });
+      };
 
-        if (skipTransition) {
-          // waiting transition end
-          setTimeout(() => {
-            this.setData({ skipTransition: false });
-          }, this.data.duration * 1000);
-        }
-      });
+      measure(0);
     },
 
     // scroll active tab into view
