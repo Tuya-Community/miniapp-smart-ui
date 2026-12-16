@@ -201,17 +201,16 @@ function getNewAnimationIndex(animationIndex, activeIndex, length, loop) {
   return newAnimationIndex;
 }
 
-// Compare rendered slots only. Future frames read the latest options.
-function visibleLabelsChanged(state, options) {
-  var indexes = state.optionsVIndexList || [];
-  for (var i = 0; i < indexes.length; i++) {
-    var index = indexes[i];
-    if (index === '' || index === undefined) continue;
-    if (optionText(state.options, index, state.valueKey) !== optionText(options, index, state.valueKey)) {
-      return true;
-    }
+// Compare fields consumed by the wheel when options are delivered.
+function sameOptions(a, b, key) {
+  if (a === b) return true;
+  if (!a || a.length !== b.length) return false;
+  for (var i = 0; i < b.length; i++) {
+    if (a[i] === b[i]) continue;
+    if (optionText(a, i, key) !== optionText(b, i, key)) return false;
+    if ((a[i] && a[i].disabled) !== (b[i] && b[i].disabled)) return false;
   }
-  return false;
+  return true;
 }
 
 // Options can arrive before attached assigns the ID. Observe the complete binding together.
@@ -242,7 +241,7 @@ function updateColumn(data, previous, ownerInstance) {
   var invalidTarget = pendingIndex != null &&
     (pendingOption == null || (wxUtils.isObj(pendingOption) && pendingOption.disabled));
   if (sameGeometry && !invalidTarget) {
-    var refresh = state.valueKey !== data.valueKey || visibleLabelsChanged(state, data.options);
+    var refresh = state.valueKey !== data.valueKey || !sameOptions(state.options, data.options, data.valueKey);
     state.options = data.options;
     state.valueKey = data.valueKey;
     if (state.animationTime !== data.animationTime || state.changeAnimation !== data.changeAnimation) {

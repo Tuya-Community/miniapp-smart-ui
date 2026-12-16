@@ -83,27 +83,6 @@ describe('picker-column render cache', () => {
     );
   });
 
-  test('skips repeated options and uses new offscreen labels when they become visible', () => {
-    const { setStyle, update } = mountColumn();
-    update('options', values(58, 2));
-    const next = values(58, 2);
-    next[40] = 'updated';
-    update('options', next);
-    expect(setStyle).not.toHaveBeenCalled();
-
-    update('activeIndex', 40);
-    expect(Object.values(setStyle.mock.calls[0][0])).toContain('"updated"');
-  });
-
-  test('refreshes object labels only when visible text changes', () => {
-    const { setStyle, update } = mountColumn();
-    const next = values(58, 2).map(text => ({ text }));
-    update('options', next);
-    expect(setStyle).not.toHaveBeenCalled();
-    update('options', [{ text: 'new' }, ...next.slice(1)]);
-    expect(setStyle.mock.calls[0][0]['--picker-item-content_0']).toBe('"new"');
-  });
-
   test('keeps skipping redundant updates to other properties', () => {
     const { setStyle, update } = mountColumn();
     update('activeIndex', 0);
@@ -162,12 +141,12 @@ describe('picker-column render cache', () => {
       for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
       computed.touchEnd(touch(20), owner);
       jest.advanceTimersByTime(100);
-      const frames = setStyle.mock.calls.length;
-      expect(frames).toBeGreaterThan(0);
+      const transform = setStyle.mock.calls[setStyle.mock.calls.length - 1][0].transform;
+      expect(transform).not.toBe('rotateX(0deg)');
       const next = values(58, 2);
       next[40] = 'updated';
       update('options', next);
-      expect(setStyle).toHaveBeenCalledTimes(frames);
+      expect(setStyle).toHaveBeenLastCalledWith(expect.objectContaining({ transform }));
       jest.advanceTimersByTime(400);
       expect(owner.callMethod).toHaveBeenCalledWith('activeIndexChange', 6, true);
     } finally {
