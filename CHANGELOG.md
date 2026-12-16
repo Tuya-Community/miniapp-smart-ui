@@ -1,10 +1,13 @@
 # 更新日志
 
-## v2.13.9 (2026-12-11)
+## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛
 
 - nav-bar：修复旧版 minipack 无法解析 Duo 胶囊对齐样式导致构建失败的问题，保持 Duo 与非 Duo 的现有布局和交互行为。
+- index-bar：首次布局未就绪时重新测量锚点，修复滚动时误吸顶并高亮末项的问题（[PR #254](https://github.com/Tuya-Community/miniapp-smart-ui/pull/254)）。
+- picker-column：修复 2026 年 10 月 28 日的选项缓存改动（[458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)）引入的滚轮卡顿。重复下发相同选项时跳过重绘，避免打断惯性滚动；同时修复首次拖动失效及选项变化后停到失效位置的问题（[PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)）。
+- switch：修正文档中的受控状态示例（[PR #248](https://github.com/Tuya-Community/miniapp-smart-ui/pull/248)）。
 
 ## v2.13.8 (2026-12-8)
 
