@@ -154,6 +154,36 @@ describe('picker-column render cache', () => {
     }
   });
 
+  test.each([1, 40])('a label update at index %i keeps the short release transition', index => {
+    jest.useFakeTimers();
+    try {
+      const { computed, touch, owner, update, setStyle } = mountColumn();
+      computed.touchStart(touch(100), owner);
+      computed.touchMove(touch(70), owner);
+      computed.touchEnd(touch(70), owner);
+      const { transition, transform } = setStyle.mock.calls[setStyle.mock.calls.length - 1][0];
+      expect(transition).toContain('transform 200ms');
+      jest.advanceTimersByTime(45);
+
+      const options = values(58, 2);
+      options[index] = 'updated';
+      update('options', options);
+      expect(setStyle).toHaveBeenLastCalledWith(expect.objectContaining({ transition, transform }));
+      if (index === 1) {
+        expect(setStyle).toHaveBeenLastCalledWith(
+          expect.objectContaining({ '--picker-item-content_1': '"updated"' })
+        );
+      }
+
+      jest.advanceTimersByTime(200);
+      expect(owner.callMethod.mock.calls.filter(([method]) => method === 'activeIndexChange')).toEqual([
+        ['activeIndexChange', 1, true],
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test.each(['shorter', 'disabled'])('cancels the old fling target when options become %s', change => {
     jest.useFakeTimers();
     try {

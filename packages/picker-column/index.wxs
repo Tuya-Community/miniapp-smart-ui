@@ -249,13 +249,14 @@ function updateColumn(data, previous, ownerInstance) {
     }
     state.animationTime = data.animationTime;
     state.changeAnimation = data.changeAnimation;
-    if (refresh) updateWrapperStyle(instanceId, ownerInstance);
+    if (refresh) updateWrapperStyle(instanceId, ownerInstance, { transition: state.releaseTransition });
     return;
   }
   var interrupted = state && (state.moving || pendingIndex != null);
   if (interrupted || (state && state.preOffsetList)) {
     state.gesture = null;
     state.pendingIndex = null;
+    state.releaseTransition = null;
     state.preOffsetList = null;
     state.moving = false;
     state.flinging = false;
@@ -299,6 +300,7 @@ function touchStart(event, ownerInstance) {
   // Invalidate pending frames and timers even on hosts without cancelAnimationFrame.
   state.gesture = {};
   state.pendingIndex = null;
+  state.releaseTransition = null;
   if (!state.flinging) state.recentVelocity = 0;
   state.flinging = false;
   var pageY = event.touches[0].pageY;
@@ -484,12 +486,12 @@ function touchEnd(event, ownerInstance) {
   } else {
     updateVisibleOptions(currTargetActiveIndex, instanceId);
     updateState(instanceId, 'animationIndex', currTargetActiveIndex);
-    updateWrapperStyle(instanceId, ownerInstance, {
-      transition: 'transform ' + 200 + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
-    });
+    state.releaseTransition = 'transform 200ms cubic-bezier(0.2, 0.9, 0.25, 1)';
+    updateWrapperStyle(instanceId, ownerInstance, { transition: state.releaseTransition });
     ownerInstance.setTimeout(function() {
       if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
       state.pendingIndex = null;
+      state.releaseTransition = null;
       state.preOffsetList = null;
       updateState(instanceId, 'moving', false);
       ownerInstance.callMethod('animationEnd');
@@ -628,6 +630,7 @@ function tapItem(e, ownerInstance) {
   ownerInstance.callMethod('animationStart');
   var gesture = {};
   state.gesture = gesture;
+  state.releaseTransition = null;
   state.flinging = false;
   var targetAnimationIndex = getNewAnimationIndex(state.animationIndex, currOptionsActiveIndex, state.options.length || 1, state.loop);
   state.pendingIndex = targetAnimationIndex;
