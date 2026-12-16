@@ -239,14 +239,30 @@ function initDomState(instanceId, ownerInstance) {
 }
 
 
+// 只比较滚轮已渲染的槽位。其余选项在滚入时从最新的 state.options 读取。
+function shouldRefreshOptions(state, next) {
+  if (!state || !state.optionsVIndexList || !wxUtils.isArray(state.options) ||
+      !wxUtils.isArray(next) || state.options.length !== next.length) {
+    return true;
+  }
+  var indexes = state.optionsVIndexList;
+  for (var i = 0; i < indexes.length; i++) {
+    var index = indexes[i];
+    if (index === '' || index === undefined) continue;
+    if (optionText(state.options, index, state.valueKey) !== optionText(next, index, state.valueKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function updateValue(instanceId, key) {
   return function(newOptions, oldOptions, ownerInstance) {
     if (!instanceId) return;
-    updateState(instanceId, key, newOptions)
-    // options 不在 dataset 内：即使索引等 DOM 状态未变，也必须刷新选项文案。
-    if (key === 'options') {
+    if (key === 'options' && shouldRefreshOptions(getCurrState(instanceId), newOptions)) {
       delete preStateObj[instanceId];
     }
+    updateState(instanceId, key, newOptions)
     initDomState(instanceId, ownerInstance)
     updateListView(instanceId, ownerInstance)
   }

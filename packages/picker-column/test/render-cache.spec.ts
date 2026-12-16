@@ -74,6 +74,28 @@ describe('picker-column render cache', () => {
     );
   });
 
+  test('skips repeated options and uses new offscreen labels when they become visible', () => {
+    const { dataset, setStyle, update } = mountColumn();
+    update('options', values(58, 2));
+    const next = values(58, 2);
+    next[40] = 'updated';
+    update('options', next);
+    expect(setStyle).not.toHaveBeenCalled();
+
+    dataset.activeindex = 40;
+    update('activeIndex', 40);
+    expect(Object.values(setStyle.mock.calls[0][0])).toContain('"updated"');
+  });
+
+  test('refreshes object labels only when visible text changes', () => {
+    const { setStyle, update } = mountColumn();
+    const next = values(58, 2).map(text => ({ text }));
+    update('options', next);
+    expect(setStyle).not.toHaveBeenCalled();
+    update('options', [{ text: 'new' }, ...next.slice(1)]);
+    expect(setStyle.mock.calls[0][0]['--picker-item-content_0']).toBe('"new"');
+  });
+
   test('keeps skipping redundant updates to other properties', () => {
     const { setStyle, update } = mountColumn();
     update('activeIndex', 0);
