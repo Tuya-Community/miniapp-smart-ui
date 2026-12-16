@@ -151,9 +151,8 @@ function init(prop, oldProp, ownerInstance, instance) {
   function applyHeight() {
     var contentNode = getContentNode(ownerInstance, instanceId);
     if (!contentNode) return false;
-    var height = currentHeight || contentNode.getBoundingClientRect().height;
-    if (!height) return false;
-    contentNode.setStyle({ height: height + 'px' });
+    // Popup reuses the node. Let layout resolve the current slot height on every open.
+    contentNode.setStyle({ height: currentHeight ? currentHeight + 'px' : 'auto' });
     return true;
   }
 

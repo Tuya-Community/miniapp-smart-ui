@@ -9,9 +9,15 @@ function mount() {
     module,
     setTimeout,
   });
+  let inlineHeight = 'auto';
   const content = {
-    getBoundingClientRect: () => ({ height: 300 }),
-    setStyle: jest.fn(),
+    naturalHeight: 300,
+    getBoundingClientRect: () => ({
+      height: inlineHeight === 'auto' ? content.naturalHeight : parseFloat(inlineHeight),
+    }),
+    setStyle: jest.fn((style: { height?: string }) => {
+      if (style.height !== undefined) inlineHeight = style.height;
+    }),
   };
   const owner = {
     selectComponent: jest.fn((selector: string) =>
@@ -36,8 +42,8 @@ function mount() {
     owner,
     content,
     dataset,
-    init: () =>
-      wxs.init(1, 0, owner, { getDataset: () => ({ instanceId: 'sheet', currentHeight: 300 }) }),
+    init: (currentHeight = 300) =>
+      wxs.init(1, 0, owner, { getDataset: () => ({ instanceId: 'sheet', currentHeight }) }),
     start: () => wxs.onDragStart(touch(500), owner),
     move: (y: number) => wxs.onDrag(touch(y), owner),
     end: () => wxs.onDragEnd(event, owner),
@@ -97,6 +103,44 @@ describe('bottom-sheet gestures', () => {
     jest.runAllTimers();
     expect(owner.triggerEvent).toHaveBeenCalledTimes(1);
     expect(owner.triggerEvent).toHaveBeenCalledWith('drag-position', 'max');
+  });
+
+  test.each([
+    [0, 300, 300],
+    [0, 380, 380],
+    [320, 380, 320],
+  ])(
+    'reopens a reused node with initial height %i and content height %i at %i',
+    (initial, natural, expected) => {
+      const { init, start, move, end, content, dataset } = mount();
+      dataset.midDragHeight = initial;
+      init(initial);
+      start();
+      move(160);
+      end();
+      jest.runAllTimers();
+      expect(content.getBoundingClientRect().height).toBe(640);
+
+      // Popup hides the same node on close and runs init again on enter.
+      content.naturalHeight = natural;
+      init(initial);
+      expect(content.getBoundingClientRect().height).toBe(expected);
+    }
+  );
+
+  test('reopens at natural height after multiple snaps', () => {
+    const { init, start, move, end, content, dataset } = mount();
+    dataset.midDragHeight = 0;
+    init(0);
+    for (const y of [160, 740]) {
+      start();
+      move(y);
+      end();
+      jest.runAllTimers();
+    }
+    expect(content.getBoundingClientRect().height).toBe(400);
+    init(0);
+    expect(content.getBoundingClientRect().height).toBe(300);
   });
 
   test('ignores a tap without movement', () => {
