@@ -7,7 +7,7 @@
 - [x] index-bar：首次布局未就绪时重新测量锚点，修复滚动时误吸顶并高亮末项的问题（[PR #254](https://github.com/Tuya-Community/miniapp-smart-ui/pull/254)）。
 - [x] picker-column：修复 2026 年 10 月 28 日的选项缓存改动（[458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)）引入的滚轮卡顿。重复下发相同选项时跳过重绘，避免打断惯性滚动；同时修复首次拖动失效及选项变化后停到失效位置的问题（[PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)）。
 - [x] switch：修正文档中的受控状态示例（[PR #248](https://github.com/Tuya-Community/miniapp-smart-ui/pull/248)）。
-- [ ] bottom-sheet：修复拖拽的跨版本兼容性，补齐轻触、取消及关闭重开的回归验证，确认未配置初始档位时重开恢复自然高度（[PR #253](https://github.com/Tuya-Community/miniapp-smart-ui/pull/253)）。
+- [x] bottom-sheet：修复拖拽后关闭再打开时仍停留在上次吸附高度的问题。重开时恢复配置的初始档位，未配置时恢复内容的自然高度（[PR #253](https://github.com/Tuya-Community/miniapp-smart-ui/pull/253)）。
 
 # v2.13.8
 

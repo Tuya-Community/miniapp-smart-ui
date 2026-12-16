@@ -9,6 +9,7 @@
 - index-bar: Retry anchor measurements when the initial layout is not ready to prevent the last section from sticking and being highlighted incorrectly ([PR #254](https://github.com/Tuya-Community/miniapp-smart-ui/pull/254)).
 - picker-column: Fix scroll stutter introduced by the October 28, 2026 options-cache change ([458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)). Skip redraws when identical options are sent again so inertial scrolling can continue. Also fix an unresponsive first drag and stale snap targets after options change ([PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)).
 - switch: Correct the controlled-state examples in the documentation ([PR #248](https://github.com/Tuya-Community/miniapp-smart-ui/pull/248)).
+- bottom-sheet: Fix the sheet reopening at its last snapped height after a drag. Reopening restores the configured initial snap height or uses the content’s natural height when none is configured ([PR #253](https://github.com/Tuya-Community/miniapp-smart-ui/pull/253)).
 
 ## v2.13.8 (2026-12-8)
 
