@@ -201,16 +201,17 @@ function getNewAnimationIndex(animationIndex, activeIndex, length, loop) {
   return newAnimationIndex;
 }
 
-// Compare only fields consumed by the wheel. Never serialize the full options list on a drag frame.
-function sameOptions(a, b, key) {
-  if (a === b) return true;
-  if (!a || a.length !== b.length) return false;
-  for (var i = 0; i < b.length; i++) {
-    if (a[i] === b[i]) continue;
-    if (optionText(a, i, key) !== optionText(b, i, key)) return false;
-    if ((a[i] && a[i].disabled) !== (b[i] && b[i].disabled)) return false;
+// Compare rendered slots only. Future frames read the latest options.
+function visibleLabelsChanged(state, options) {
+  var indexes = state.optionsVIndexList || [];
+  for (var i = 0; i < indexes.length; i++) {
+    var index = indexes[i];
+    if (index === '' || index === undefined) continue;
+    if (optionText(state.options, index, state.valueKey) !== optionText(options, index, state.valueKey)) {
+      return true;
+    }
   }
-  return true;
+  return false;
 }
 
 // Options can arrive before attached assigns the ID. Observe the complete binding together.
@@ -227,12 +228,40 @@ function updateColumn(data, previous, ownerInstance) {
   }
   if (!data.itemHeight || !data.visibleItemCount || data.animationTime === undefined) return;
   var state = getCurrState(instanceId);
-  // A repeated binding must not reset an in-flight drag to the last committed index.
-  if (state && state.activeIndex === data.activeIndex && state.loop === data.loop &&
-      state.valueKey === data.valueKey && state.itemHeight === data.itemHeight &&
-      state.visibleItemCount === data.visibleItemCount && state.animationTime === data.animationTime &&
-      state.changeAnimation === data.changeAnimation && state.windowed === data.windowed &&
-      sameOptions(state.options, data.options, data.valueKey)) return;
+  var sameGeometry = state && state.options.length === data.options.length &&
+    state.activeIndex === data.activeIndex && state.loop === data.loop &&
+    state.itemHeight === data.itemHeight && state.visibleItemCount === data.visibleItemCount &&
+    state.windowed === data.windowed;
+  var pendingIndex = state && state.pendingIndex;
+  var pendingOption;
+  if (pendingIndex != null) {
+    var count = data.options.length;
+    var optionIndex = data.loop ? ((pendingIndex % count) + count) % count : pendingIndex;
+    pendingOption = data.options[optionIndex];
+  }
+  var invalidTarget = pendingIndex != null &&
+    (pendingOption == null || (wxUtils.isObj(pendingOption) && pendingOption.disabled));
+  if (sameGeometry && !invalidTarget) {
+    var refresh = state.valueKey !== data.valueKey || visibleLabelsChanged(state, data.options);
+    state.options = data.options;
+    state.valueKey = data.valueKey;
+    if (state.animationTime !== data.animationTime || state.changeAnimation !== data.changeAnimation) {
+      refresh = true;
+    }
+    state.animationTime = data.animationTime;
+    state.changeAnimation = data.changeAnimation;
+    if (refresh) updateWrapperStyle(instanceId, ownerInstance);
+    return;
+  }
+  var interrupted = state && (state.moving || pendingIndex != null);
+  if (interrupted || (state && state.preOffsetList)) {
+    state.gesture = null;
+    state.pendingIndex = null;
+    state.preOffsetList = null;
+    state.moving = false;
+    state.flinging = false;
+    state.recentVelocity = 0;
+  }
   if (!state) {
     updateState(instanceId, 'instanceId', instanceId);
     state = getCurrState(instanceId);
@@ -247,6 +276,7 @@ function updateColumn(data, previous, ownerInstance) {
   state.changeAnimation = data.changeAnimation;
   state.windowed = data.windowed;
   var activeIndex = state.activeIndex;
+  if (interrupted) activeIndex = adjustIndex(activeIndex, state.options, state.loop) || 0;
   var length = state.options.length || 1;
   var animationIndex = state.animationIndex || 0;
   var newAnimationIndex = getNewAnimationIndex(animationIndex, activeIndex, length, state.loop);
@@ -260,6 +290,7 @@ function updateColumn(data, previous, ownerInstance) {
   updateWrapperStyle(instanceId, ownerInstance, {
     transition: (!state.changeAnimation || isSame || isWindowReposition) ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
   });
+  if (interrupted) ownerInstance.callMethod('animationEnd');
 }
 
 function touchStart(event, ownerInstance) {
@@ -268,6 +299,7 @@ function touchStart(event, ownerInstance) {
   if (!state) return;
   // Invalidate pending frames and timers even on hosts without cancelAnimationFrame.
   state.gesture = {};
+  state.pendingIndex = null;
   if (!state.flinging) state.recentVelocity = 0;
   state.flinging = false;
   var pageY = event.touches[0].pageY;
@@ -323,7 +355,7 @@ function touchEnd(event, ownerInstance) {
   var instanceId = event.currentTarget.dataset.instanceId;
   var state = getCurrState(instanceId);
   if (!state) return;
-  if (!state.moving) {
+  if (!state.moving || state.pendingIndex != null) {
     return;
   }
   var gesture = state.gesture;
@@ -386,6 +418,13 @@ function touchEnd(event, ownerInstance) {
     state.itemHeight;
   var currTargetActiveIndex = -targetOffset / state.itemHeight;
   currTargetActiveIndex = adjustIndex(Math.round(currTargetActiveIndex), state.options, state.loop);
+  if (currTargetActiveIndex === undefined) {
+    state.moving = false;
+    state.preOffsetList = null;
+    ownerInstance.callMethod('animationEnd');
+    return;
+  }
+  state.pendingIndex = currTargetActiveIndex;
   targetOffset = -currTargetActiveIndex * state.itemHeight;
   var animationOffset = Math.abs(targetOffset - state.preOffsetting);
   var isOverOptionsLimit = state.loop ? false : state.animationIndex < 0 || state.animationIndex > state.options.length - 1;
@@ -420,6 +459,8 @@ function touchEnd(event, ownerInstance) {
         updateWrapperStyle(instanceId, ownerInstance);
         state.flinging = false;
         updateState(instanceId, 'moving', false);
+        state.pendingIndex = null;
+        state.preOffsetList = null;
         ownerInstance.callMethod('activeIndexChange', currTargetActiveIndex, true);
         ownerInstance.setTimeout(function() {
           if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
@@ -449,6 +490,8 @@ function touchEnd(event, ownerInstance) {
     });
     ownerInstance.setTimeout(function() {
       if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+      state.pendingIndex = null;
+      state.preOffsetList = null;
       updateState(instanceId, 'moving', false);
       ownerInstance.callMethod('animationEnd');
       ownerInstance.callMethod('activeIndexChange', currTargetActiveIndex, true);
@@ -588,6 +631,7 @@ function tapItem(e, ownerInstance) {
   state.gesture = gesture;
   state.flinging = false;
   var targetAnimationIndex = getNewAnimationIndex(state.animationIndex, currOptionsActiveIndex, state.options.length || 1, state.loop);
+  state.pendingIndex = targetAnimationIndex;
   var offsetCount = Math.abs(targetAnimationIndex - state.animationIndex);
   updateVisibleOptions(targetAnimationIndex, instanceId);
   updateState(instanceId, 'animationIndex', targetAnimationIndex);
@@ -598,6 +642,7 @@ function tapItem(e, ownerInstance) {
   ownerInstance.callMethod('vibrateShort', offsetCount, 200);
   ownerInstance.setTimeout(function() {
     if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;
+    state.pendingIndex = null;
     ownerInstance.callMethod('activeIndexChange', targetAnimationIndex);
     ownerInstance.setTimeout(function() {
       if (getCurrState(instanceId) !== state || state.gesture !== gesture) return;

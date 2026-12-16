@@ -83,6 +83,27 @@ describe('picker-column render cache', () => {
     );
   });
 
+  test('skips repeated options and uses new offscreen labels when they become visible', () => {
+    const { setStyle, update } = mountColumn();
+    update('options', values(58, 2));
+    const next = values(58, 2);
+    next[40] = 'updated';
+    update('options', next);
+    expect(setStyle).not.toHaveBeenCalled();
+
+    update('activeIndex', 40);
+    expect(Object.values(setStyle.mock.calls[0][0])).toContain('"updated"');
+  });
+
+  test('refreshes object labels only when visible text changes', () => {
+    const { setStyle, update } = mountColumn();
+    const next = values(58, 2).map(text => ({ text }));
+    update('options', next);
+    expect(setStyle).not.toHaveBeenCalled();
+    update('options', [{ text: 'new' }, ...next.slice(1)]);
+    expect(setStyle.mock.calls[0][0]['--picker-item-content_0']).toBe('"new"');
+  });
+
   test('keeps skipping redundant updates to other properties', () => {
     const { setStyle, update } = mountColumn();
     update('activeIndex', 0);
@@ -128,6 +149,56 @@ describe('picker-column render cache', () => {
       expect(setStyle).toHaveBeenLastCalledWith(
         expect.objectContaining({ transform: 'rotateX(120deg)' })
       );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('an offscreen label update does not snap an active fling back', () => {
+    jest.useFakeTimers();
+    try {
+      const { computed, touch, owner, update, setStyle } = mountColumn();
+      computed.touchStart(touch(100), owner);
+      for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
+      computed.touchEnd(touch(20), owner);
+      jest.advanceTimersByTime(100);
+      const frames = setStyle.mock.calls.length;
+      expect(frames).toBeGreaterThan(0);
+      const next = values(58, 2);
+      next[40] = 'updated';
+      update('options', next);
+      expect(setStyle).toHaveBeenCalledTimes(frames);
+      jest.advanceTimersByTime(400);
+      expect(owner.callMethod).toHaveBeenCalledWith('activeIndexChange', 6, true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test.each(['shorter', 'disabled'])('cancels the old fling target when options become %s', change => {
+    jest.useFakeTimers();
+    try {
+      const { computed, touch, owner, update, setStyle } = mountColumn();
+      computed.touchStart(touch(100), owner);
+      for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
+      computed.touchEnd(touch(20), owner);
+      jest.advanceTimersByTime(100);
+      const next = values(change === 'shorter' ? 2 : 58, 2).map((text, index) => ({
+        text,
+        disabled: change === 'disabled' && index === 6,
+      }));
+      owner.callMethod.mockClear();
+      update('options', next);
+      const frames = setStyle.mock.calls.length;
+      jest.advanceTimersByTime(400);
+      expect(setStyle).toHaveBeenCalledTimes(frames);
+      expect(owner.callMethod.mock.calls).toEqual([['animationEnd']]);
+
+      computed.touchStart(touch(100), owner);
+      computed.touchMove(touch(56), owner);
+      computed.touchEnd(touch(56), owner);
+      jest.advanceTimersByTime(400);
+      expect(owner.callMethod).toHaveBeenCalledWith('activeIndexChange', 1, true);
     } finally {
       jest.useRealTimers();
     }
