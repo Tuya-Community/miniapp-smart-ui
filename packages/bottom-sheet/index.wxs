@@ -24,7 +24,12 @@ function getContentNode(ownerInstance, instanceId) {
   return instanceId ? ownerInstance.selectComponent('#' + instanceId + '-content') : null;
 }
 
-var state = {};
+function stopSnap(state, contentNode) {
+  if (state.snapTimer === undefined) return;
+  clearTimeout(state.snapTimer);
+  delete state.snapTimer;
+  if (contentNode) contentNode.setStyle({ transition: 'none' });
+}
 
 function getEndY(params) {
   var endY = params.endY;
@@ -55,16 +60,19 @@ function getEndY(params) {
 function onDrag(e, ownerInstance) {
   var data = e.currentTarget.dataset;
   var instanceId = data.instanceId;
-  var drag = state[instanceId];
+  var state = ownerInstance.getState();
+  var drag = state.drag;
   if (!drag || !e.touches.length) return;
   var contentNode = getContentNode(ownerInstance, instanceId);
   if (!contentNode) {
-    delete state[instanceId];
+    delete state.drag;
     return;
   }
 
   var delta = e.touches[0].pageY - drag.startY;
   if (!delta && drag.newHeight === undefined) return;
+  // A tap should not interrupt the previous snap.
+  if (drag.newHeight === undefined) stopSnap(state, contentNode);
   var newHeight = drag.originHeight - delta;
   if (data.lockMaxDrag && data.maxDragHeight) {
     newHeight = Math.min(newHeight, data.maxDragHeight);
@@ -81,12 +89,14 @@ function onDragStart(e, ownerInstance) {
   var data = e.currentTarget.dataset;
   var instanceId = data.instanceId;
   var contentNode = getContentNode(ownerInstance, instanceId);
-  delete state[instanceId];
+  var state = ownerInstance.getState();
+  delete state.drag;
   if (!contentNode || !e.touches.length) return;
+  delete state.pendingInit;
   var rect = contentNode.getBoundingClientRect();
   var originHeight = rect.height;
 
-  state[instanceId] = {
+  state.drag = {
     startY: e.touches[0].pageY,
     originHeight: originHeight,
   };
@@ -95,11 +105,14 @@ function onDragStart(e, ownerInstance) {
 function onDragCancel(e, ownerInstance) {
   var data = e.currentTarget.dataset;
   var instanceId = data.instanceId;
-  var drag = state[instanceId];
-  delete state[instanceId];
+  var state = ownerInstance.getState();
+  var drag = state.drag;
+  delete state.drag;
   if (!drag || drag.newHeight === undefined) return;
   var contentNode = getContentNode(ownerInstance, instanceId);
-  if (contentNode) contentNode.setStyle({ height: drag.originHeight + 'px' });
+  if (contentNode) {
+    contentNode.setStyle({ height: state.restingHeight || drag.originHeight + 'px' });
+  }
 }
 
 function onDragEnd(e, ownerInstance) {
@@ -110,8 +123,9 @@ function onDragEnd(e, ownerInstance) {
   var midDragHeight = data.midDragHeight;
   var windowHeight = data.windowHeight;
   var closeDragHeight = data.closeDragHeight;
-  var drag = state[instanceId];
-  delete state[instanceId];
+  var state = ownerInstance.getState();
+  var drag = state.drag;
+  delete state.drag;
   if (!drag || drag.newHeight === undefined) return;
   var contentNode = getContentNode(ownerInstance, instanceId);
   if (!contentNode) return;
@@ -127,13 +141,14 @@ function onDragEnd(e, ownerInstance) {
       midHeight: midDragHeight,
       windowHeight: windowHeight,
     });
-    var endHeight = endYRes.value;
+    state.restingHeight = endYRes.value + 'px';
     var position = endYRes.position;
     contentNode.setStyle({
-      height: endHeight + 'px',
+      height: state.restingHeight,
       transition: 'height 0.3s ease-in-out',
     });
-    setTimeout(function () {
+    state.snapTimer = setTimeout(function () {
+      delete state.snapTimer;
       contentNode.setStyle({
         transition: 'none',
       });
@@ -148,18 +163,28 @@ function init(prop, oldProp, ownerInstance, instance) {
   var currentHeight = data.currentHeight;
   if (!instanceId) return;
 
-  function applyHeight() {
-    var contentNode = getContentNode(ownerInstance, instanceId);
+  var state = ownerInstance.getState();
+  var contentNode = getContentNode(ownerInstance, instanceId);
+  stopSnap(state, contentNode);
+  delete state.drag;
+  delete state.pendingInit;
+  state.restingHeight = currentHeight ? currentHeight + 'px' : 'auto';
+
+  function applyHeight(contentNode) {
     if (!contentNode) return false;
     // Popup reuses the node. Let layout resolve the current slot height on every open.
-    contentNode.setStyle({ height: currentHeight ? currentHeight + 'px' : 'auto' });
+    contentNode.setStyle({ height: state.restingHeight });
     return true;
   }
 
   // The popup slot may not be mounted until the next frame.
-  if (!applyHeight()) {
+  if (!applyHeight(contentNode)) {
+    var pending = {};
+    state.pendingInit = pending;
     ownerInstance.requestAnimationFrame(function () {
-      if (!state[instanceId]) applyHeight();
+      if (state.pendingInit !== pending) return;
+      delete state.pendingInit;
+      applyHeight(getContentNode(ownerInstance, instanceId));
     });
   }
 }

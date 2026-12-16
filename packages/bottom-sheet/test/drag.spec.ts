@@ -3,12 +3,17 @@ import path from 'path';
 import vm from 'vm';
 
 // miniprogram-simulate does not execute the WXS gesture and change bindings.
-function mount() {
+function loadWxs() {
   const module = { exports: {} as any };
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../index.wxs'), 'utf8'), {
     module,
     setTimeout,
+    clearTimeout,
   });
+  return module.exports;
+}
+
+function mount(wxs = loadWxs()) {
   let inlineHeight = 'auto';
   const content = {
     naturalHeight: 300,
@@ -19,7 +24,9 @@ function mount() {
       if (style.height !== undefined) inlineHeight = style.height;
     }),
   };
+  const state = {};
   const owner = {
+    getState: () => state,
     selectComponent: jest.fn((selector: string) =>
       selector === '#sheet-content' ? content : null
     ),
@@ -27,7 +34,6 @@ function mount() {
     triggerEvent: jest.fn(),
     requestAnimationFrame: jest.fn(),
   };
-  const wxs = module.exports;
   const dataset = {
     instanceId: 'sheet',
     windowHeight: 800,
@@ -141,6 +147,115 @@ describe('bottom-sheet gestures', () => {
     expect(content.getBoundingClientRect().height).toBe(400);
     init(0);
     expect(content.getBoundingClientRect().height).toBe(300);
+  });
+
+  test('only the latest snap may finish its transition and emit a position', () => {
+    const { start, move, end, owner, content } = mount();
+    start();
+    move(160);
+    end();
+    jest.advanceTimersByTime(100);
+    start();
+    move(840);
+    end();
+    content.setStyle.mockClear();
+    jest.advanceTimersByTime(200);
+    expect(owner.triggerEvent).not.toHaveBeenCalled();
+    expect(content.setStyle).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(100);
+    expect(owner.triggerEvent).toHaveBeenCalledTimes(1);
+    expect(owner.triggerEvent).toHaveBeenCalledWith('drag-position', 'mid');
+  });
+
+  test('reopening invalidates a pending snap without losing the new height', () => {
+    const { init, start, move, end, owner, content } = mount();
+    init(0);
+    start();
+    move(160);
+    end();
+    init(320);
+    jest.runAllTimers();
+    expect(owner.triggerEvent).not.toHaveBeenCalled();
+    expect(content.getBoundingClientRect().height).toBe(320);
+  });
+
+  test('a delayed init cannot reset a drag that already ended', () => {
+    const { init, owner, start, move, end, content } = mount();
+    owner.selectComponent.mockReturnValueOnce(null);
+    init(0);
+    start();
+    move(160);
+    end();
+    owner.requestAnimationFrame.mock.calls[0][0]();
+    jest.runAllTimers();
+    expect(content.getBoundingClientRect().height).toBe(640);
+    expect(owner.triggerEvent).toHaveBeenCalledWith('drag-position', 'max');
+  });
+
+  test('a newer init supersedes an earlier retry', () => {
+    const { init, owner, content } = mount();
+    owner.selectComponent.mockReturnValueOnce(null);
+    init(320);
+    init(420);
+    owner.requestAnimationFrame.mock.calls[0][0]();
+    expect(content.getBoundingClientRect().height).toBe(420);
+  });
+
+  test.each([
+    [0, 380],
+    [320, 320],
+  ])('cancel restores height mode for initial height %i', (initial, expected) => {
+    const { init, start, move, cancel, content } = mount();
+    init(initial);
+    start();
+    move(160);
+    cancel();
+    content.naturalHeight = 380;
+    expect(content.getBoundingClientRect().height).toBe(expected);
+  });
+
+  test('cancel after a snap restores the fixed position even with no initial height', () => {
+    const { init, start, move, end, cancel, content } = mount();
+    init(0);
+    start();
+    move(160);
+    end();
+    jest.runAllTimers();
+    start();
+    move(730);
+    cancel();
+    content.naturalHeight = 380;
+    expect(content.getBoundingClientRect().height).toBe(640);
+  });
+
+  test('a tap during a snap leaves its event intact', () => {
+    const { start, move, end, owner } = mount();
+    start();
+    move(160);
+    end();
+    start();
+    end();
+    jest.runAllTimers();
+    expect(owner.triggerEvent).toHaveBeenCalledTimes(1);
+    expect(owner.triggerEvent).toHaveBeenCalledWith('drag-position', 'max');
+  });
+
+  test('sheets sharing a WXS module and local ID keep independent gestures', () => {
+    const wxs = loadWxs();
+    const first = mount(wxs);
+    const second = mount(wxs);
+    first.init(0);
+    second.init(320);
+    first.start();
+    first.move(160);
+    second.start();
+    second.move(340);
+    first.end();
+    second.cancel();
+    jest.runAllTimers();
+    expect(first.owner.triggerEvent).toHaveBeenCalledWith('drag-position', 'max');
+    expect(second.owner.triggerEvent).not.toHaveBeenCalled();
+    expect(second.content.getBoundingClientRect().height).toBe(320);
   });
 
   test('ignores a tap without movement', () => {
