@@ -290,7 +290,8 @@ function updateColumn(data, previous, ownerInstance) {
   updateWrapperStyle(instanceId, ownerInstance, {
     transition: (!state.changeAnimation || isSame || isWindowReposition) ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)'
   });
-  if (interrupted) ownerInstance.callMethod('animationEnd');
+  // Frames queued before interruption may reach the logic layer after it receives new options.
+  if (interrupted) ownerInstance.callMethod('animationEnd', newAnimationIndex);
 }
 
 function touchStart(event, ownerInstance) {
