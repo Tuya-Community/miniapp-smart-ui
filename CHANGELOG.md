@@ -1,24 +1,10 @@
 # 更新日志
 
-## v2.13.10（未发布）
+## v2.14.0（未发布）
 
 ### Features ✨
 
-- 首次正式接入 Lynx：提供独立的 Lynx 组件产物，默认入口继续使用 WebView；此前实验包不计入正式发布历史（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
-- 提供独立渲染入口、布局属性和槽位清单，供配套 Ray 包装层按页面配置选择 WebView / Lynx 实现，不再由业务本地生成 React bridge。
-- 将 Lynx 构建、WebView 隔离检查和 npm 归档校验接入构建流程；WebView 组件沿用 v2.13.9 的逻辑和修复。
-
-> 本节为下一个正式版本的待发布内容，不代表已经发布或完成全部 Lynx 功能验收。
-
-<details>
-<summary>开发验证记录（实验包，非正式发布历史）</summary>
-
-- 2026-10-27：独立 Lynx 构建、逻辑与挂载测试，MiniPack 编译和归档检查。见 [门禁记录](lynx/evidence/validation-2026-10-27.json)。
-- 2026-10-28：早期 Slider 包装层及 Picker 适配。见 [Slider 记录](lynx/evidence/smart-ui-slider-wrapper-2026-10-28.md)及 [Picker 记录](lynx/evidence/picker-time-color-2026-10-27.md)。
-- 2026-10-29：Lynx 生成目录与 WebView 哈希隔离检查。见 [提交校验记录](lynx/evidence/precommit-2026-10-29.md)。
-- 2026-11-12：构建、包入口和归档验证。见 [构建与归档记录](lynx/evidence/publish-build-2026-11-12.md)。
-
-</details>
+- 新增 Lynx 渲染支持，提供独立组件产物及配套 Ray 接入能力，保持现有 WebView 入口和组件行为不变（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
 
 ## v2.13.9 (2026-12-17)
 

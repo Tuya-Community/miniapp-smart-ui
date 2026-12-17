@@ -1,12 +1,8 @@
-# v2.13.10（未发布）
+# v2.14.0（未发布）
 
-下一个正式版本计划，发布日期待定。此前 Lynx 包均为实验包，本轮按首次正式接入记录，不拆成历史正式版本。
+发布计划（正式发布日期待定）
 
-- [x] 合入 Lynx 独立组件产物及配套渲染协议，默认入口继续使用 WebView（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
-- [x] 保留 v2.13.9 的 WebView 组件逻辑和修复，完成 WebView 全量单元测试、构建与归档检查。
-- [ ] 将 Lynx 主线合入 `release/2.x`，解决版本号、文档和测试冲突，并通过合并后的 CI。
-- [ ] 配套 Ray 包装层使用包含新协议的底层版本，完成构建和 WebView 兼容检查。
-- [ ] 按双仓发版流程发布下一个正式版本；Lynx 自身遗留问题继续记录，不将实验验证等同于全量功能验收。
+- [x] 新增 Lynx 渲染支持，提供独立组件产物及配套 Ray 接入能力，保持现有 WebView 入口和组件行为不变（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
 
 # v2.13.9
 
