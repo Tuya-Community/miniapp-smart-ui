@@ -201,7 +201,7 @@ describe('picker-column render cache', () => {
       const frames = setStyle.mock.calls.length;
       jest.advanceTimersByTime(400);
       expect(setStyle).toHaveBeenCalledTimes(frames);
-      expect(owner.callMethod.mock.calls).toEqual([['animationEnd']]);
+      expect(owner.callMethod.mock.calls).toEqual([['animationEnd', 0]]);
 
       computed.touchStart(touch(100), owner);
       computed.touchMove(touch(56), owner);

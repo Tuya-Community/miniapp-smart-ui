@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.13.10 (Unreleased)
+
+### Bug Fixes 🐛
+
+- datetime-picker: Keep the highlight in sync when another column settles during a multi-column scroll. When a month change repositions the day column, use the new wheel position for the highlight so late scroll callbacks cannot leave it stuck.
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛

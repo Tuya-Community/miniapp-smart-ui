@@ -33,9 +33,19 @@ SmartComponent({
     options: {
       type: Array,
       value: [],
-      observer(value) {
+      observer(value, previousValue) {
         if (!this.data.isInit) return;
         this.updateUint(value);
+        // 其他列提交时可能重新下发相同选项，当前列仍在滚动时保留动画位置。
+        if (
+          this._rolling &&
+          !this.data.windowed &&
+          previousValue &&
+          value.length === previousValue.length &&
+          JSON.stringify(value) === JSON.stringify(previousValue)
+        ) {
+          return;
+        }
         // 窗口化列：切片与 activeIndex（局部）在同一批 setData 到达，
         // 此处直接采用新的 activeIndex，使「新切片 + 新下标」原子落地，避免差一帧的错位闪烁
         const nextIndex =
@@ -361,9 +371,17 @@ SmartComponent({
     },
 
     animationStart() {
+      this._rolling = true;
       this.$emit('animation-start');
     },
-    animationEnd() {
+    animationEnd(animationIndex?: number) {
+      this._rolling = false;
+      if (typeof animationIndex === 'number') {
+        this.setData({
+          animationIndex,
+          optionsVIndexList: this.getVisibleOptions(animationIndex),
+        });
+      }
       this.$emit('animation-end');
     },
   },
