@@ -33,3 +33,9 @@ lynx/dist/
 lynx/lib/
 lynx/ray/
 lynx/build-receipt.json
+lynx/native-layout-props.json
+lynx/slot-metadata-readers.json
+
+.clix/tmp/
+.clix/event-evidence/
+/.clix/run-logs/

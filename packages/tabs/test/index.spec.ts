@@ -551,6 +551,36 @@ describe('tabs', () => {
     }
   });
 
+  test('waits for two stable tab widths before showing the initial underline', async () => {
+    const comp = simulate.render(
+      simulate.load({
+        usingComponents: { 'smart-tabs': SmartTabs },
+        template: '<smart-tabs id="wrapper" type="line" />',
+      })
+    );
+    comp.attach(document.createElement('parent-wrapper'));
+    const instance = comp.querySelector('#wrapper')!.instance;
+    await simulate.sleep(10);
+
+    const measureTabs = getAllRect as jest.Mock;
+    measureTabs.mockClear();
+    measureTabs
+      .mockResolvedValueOnce([{ width: 390, height: 32 }])
+      .mockResolvedValueOnce([{ width: 390, height: 32 }, { width: 0, height: 32 }])
+      .mockResolvedValueOnce([{ width: 210, height: 32 }, { width: 180, height: 32 }])
+      .mockResolvedValue([{ width: 195, height: 32 }, { width: 195, height: 32 }]);
+    instance.data.tabs = [{ title: '基础用法' }, { title: '自定义索引列表' }];
+    instance.data.inited = false;
+    instance.data.lineOffsetLeft = 0;
+    instance.resize();
+    await simulate.sleep(10);
+
+    expect(measureTabs).toHaveBeenCalledTimes(5);
+    expect(instance.data.inited).toBe(true);
+    expect(instance.data.lineOffsetLeft).toBe(89.5);
+    comp.detach();
+  });
+
   test('should handle resize with card type', async () => {
     const comp = simulate.render(
       simulate.load({

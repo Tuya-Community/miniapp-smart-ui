@@ -2,18 +2,28 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const less = require('less');
+const { createStyleCache } = require('./lynx-style-cache.cjs');
 const postcss = require('postcss');
 const ts = require('typescript');
 const vm = require('vm');
 const { parseDocument } = require('htmlparser2');
 const serialize = require('dom-serializer').default;
 const { Element, Text } = require('domhandler');
+const { commonFields, adapterFields, verifyTemplateContract } = require('./lynx-template-contract.cjs');
+const { readUnits, readComponents, registrySource, componentTags } = require('./lynx-component-units.cjs');
+const { collectEmptyClasses } = require('./lynx-empty.cjs');
+const { SourcePatch } = require('./lynx-source-patch.cjs');
+const { fontWeightRules } = require('./lynx-font-weight.cjs');
+const fontWeight = fontWeightRules(RegExp);
+const { hostTags, rootPseudoRules, rootPseudoDecision } = require('./lynx-pseudo.cjs');
+const { classFacts, templateClassFacts, externalClassNames, classBindings, possibleRootClasses } = require('./lynx-root-classes.cjs');
 
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'packages');
 const target = path.join(root, 'lynx');
-const staged = path.join(target, '.generated/packages');
+const generated = path.join(target, '.generated');
+const staged = path.join(generated, 'packages');
+const componentInventory = path.join(generated, 'components.json');
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const inherited = {
   color: '#323233',
@@ -36,20 +46,33 @@ function files(dir) {
     return entry.isDirectory() ? files(file) : [file];
   });
 }
+function slotMetadataReaders(directory) {
+  const readers = new Set();
+  for (const file of files(directory).filter(file => file.endsWith('.wxml'))) {
+    const bindings = fs.readFileSync(file, 'utf8').match(/\{\{[\s\S]*?\}\}/g) || [];
+    if (bindings.some(value => /\b(?:lynxSlotNames|lynxHasDefaultSlot)\b/.test(value)))
+      readers.add(path.relative(directory, file).split(path.sep)[0]);
+  }
+  return [...readers].sort();
+}
 function write(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, data);
 }
+function readBaseline() {
+  return JSON.parse(fs.readFileSync(path.join(target, 'webview-baseline.json'), 'utf8'));
+}
 function baseline() {
-  const data = JSON.parse(fs.readFileSync(path.join(target, 'webview-baseline.json')));
+  const data = readBaseline();
   for (const [rel, expected] of Object.entries(data.sha256)) {
     const file = path.join(root, rel);
     if (!fs.existsSync(file) || sha(fs.readFileSync(file)) !== expected) {
       throw new Error(`WebView isolation failed: ${rel}`);
     }
   }
+  return data.commit;
 }
-function inventory() {
+function inventory(base = readBaseline().commit) {
   const components = fs
     .readdirSync(source)
     .filter(name => {
@@ -58,53 +81,30 @@ function inventory() {
     })
     .sort();
   const data = components.map(name => {
-    const own = files(path.join(source, name)).filter(f => !/\/(demo|test)\//.test(f));
-    const text = own
-      .filter(f => /\.(ts|wxml|wxs|less|rjs)$/.test(f))
-      .map(f => fs.readFileSync(f, 'utf8'))
-      .join('\n');
     const json = JSON.parse(fs.readFileSync(path.join(source, name, 'index.json')));
     return {
       name,
       dependencies: json.usingComponents || {},
-      risks: [
-        '::before',
-        '::after',
-        'mask-',
-        'change:',
-        'callMethod',
-        '.setStyle(',
-        'rotateX(',
-        '.rjs',
-        'nativeDisabled',
-        'scroll-view',
-        'createSelectorQuery',
-      ].filter(s => text.includes(s)),
       override: files(path.join(target, 'overrides', name)).map(f => path.relative(target, f)),
-      source: 'packages/' + name,
-      target: 'lynx/dist/' + name,
-      status: 'IMPLEMENTED_RUNTIME_PENDING',
-      cases: [
-        'light/dark + theme change',
-        'default/active/disabled/loading/empty',
-        'props + slots + external classes',
-        'events + controlled updates',
-        'open/close/reenter + cleanup',
-        'phone/tablet + long text',
-      ],
-      runtimeEvidence: [],
     };
   });
   write(
-    path.join(target, 'components.json'),
-    JSON.stringify({ base: '45e7e1e', components: data }, null, 2) + '\n'
+    componentInventory,
+    JSON.stringify({ base, components: data }, null, 2) + '\n'
   );
   return data;
 }
 
 // Replace decorative pseudo-elements with real nodes. All changes are confined
 // to the Lynx output; descendant properties and state selectors are retained.
-function template(input, pseudoClasses) {
+function template(input, rules = [], {
+  possibleClasses = (facts, isRoot) => [{ facts, source: isRoot ? 'root class' : 'nested class' }],
+  audit = () => {},
+  component,
+  registeredTags = new Map(),
+  emptyClasses = new Set(),
+  queryClasses = classFacts,
+} = {}) {
   // XML parsers must not interpret `<` inside WXML interpolation as a tag.
   const expressions = [];
   const masked = input.replace(
@@ -181,6 +181,7 @@ function template(input, pseudoClasses) {
     const original = node.children.slice();
     const isElement =
       !!node.name && !['wxs', 'import', 'include', 'template', 'block'].includes(node.name);
+    let facts;
     if (isElement) {
       const list = node.attribs['wx:for'];
       const siblings = (parent?.children || []).filter(
@@ -216,24 +217,32 @@ function template(input, pseudoClasses) {
         node.attribs['scroll-y'] = mask('{{true}}');
       if (node.name === 'scroll-view' && /tabs__scroll/.test(cls))
         node.attribs['show-scrollbar'] = mask('{{false}}');
-      if (
-        /smart-(cell|button|calendar|empty|checkbox|radio|field|bottom-sheet|loading)/.test(cls) ||
-        /bem\('(cell|button|checkbox|radio)/.test(cls) ||
-        (node.name === 'view' && /bem\('field__/.test(cls))
-      )
+      const nativeFieldControl =
+        ['input', 'textarea'].includes(node.name) && /bem\('field__control'/.test(cls);
+      const needsEmptyMarker = !nativeFieldControl && emptyClasses.size > 0;
+      if (needsEmptyMarker || hostTags.has(node.name)) facts = queryClasses(cls);
+      if (needsEmptyMarker && [...facts.classes].some(name => emptyClasses.has(name)))
         joinClass(node, `{{(${childrenPresent(original)}) ? '' : 'smart-lynx-empty'}}`);
-      if (
-        node.name.startsWith('smart-') ||
-        ['picker-column', 'month', 'month-list', 'year-list', 'header', 'loading'].includes(
-          node.name
-        )
-      ) {
+      const aliases = registeredTags.get(node.name);
+      if (aliases) {
+        for (const [key, alias] of Object.entries(aliases)) {
+          if (Object.hasOwn(node.attribs, key)) {
+            const attribute = alias.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+            node.attribs[attribute] = node.attribs[key];
+            delete node.attribs[key];
+          }
+        }
         node.attribs['lynx-has-default-slot'] = mask(
           `{{!!(${childrenPresent(original.filter(c => !c.attribs?.slot))})}}`
         );
-        const slotNames = original.filter(c => c.attribs?.slot).map(c => c.attribs.slot);
+        const slotNames = original.filter(child => child.attribs?.slot).map(child => {
+          const name = expression(child.attribs.slot);
+          if (child.name === 'slot' || Object.hasOwn(child.attribs, 'wx:if'))
+            return `(${childrenPresent([child])}) ? ${name} : ''`;
+          return name;
+        });
         node.attribs['lynx-slot-names'] = mask(
-          `{{[${slotNames.map(n => "'" + n + "'").join(',')}]}}`
+          slotNames.length ? `{{smartLynxStyle.slotNames([${slotNames.join(',')}])}}` : "{{''}}"
         );
         if (list) {
           node.attribs['lynx-index'] = mask(`{{${index}}}`);
@@ -270,25 +279,19 @@ function template(input, pseudoClasses) {
     }
     node.children = node.children.map(n => visit(n, node));
     const attr = restore(node.attribs?.class || '');
-    let ancestor = parent;
-    let nested = false;
-    while (ancestor) {
-      if (['view', 'button', 'scroll-view'].includes(ancestor.name)) nested = true;
-      ancestor = ancestor.parent;
-    }
-    const pseudoHost =
-      !pseudoClasses ||
-      !nested ||
-      [...pseudoClasses].some(name => {
-        if (attr.includes(name)) return true;
-        const bemName = name.replace(/^smart-/, '').replace(/--.*$/, '');
-        return attr.includes(`'${bemName}'`) || attr.includes(`"${bemName}"`);
-      });
-    if (['view', 'button', 'scroll-view'].includes(node.name) && pseudoHost) {
-      for (const kind of ['before', 'after']) {
+    if (hostTags.has(node.name)) {
+      let ancestor = parent;
+      while (ancestor && !hostTags.has(ancestor.name)) ancestor = ancestor.parent;
+      const isRoot = !ancestor;
+      const decision = rootPseudoDecision(node, possibleClasses(facts, isRoot), rules, isRoot, component);
+      if (isRoot) audit({ tag: node.name, class: attr, ...decision });
+      for (const kind of decision.sides) {
+        const attrs = { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' };
+        const guard = decision.guards[kind];
+        if (guard) attrs['wx:if'] = mask('{{' + guard + '}}');
         const child = new Element(
           'view',
-          { class: 'smart-lynx-' + kind, 'aria-hidden': 'true' },
+          attrs,
           []
         );
         child.parent = node;
@@ -304,15 +307,78 @@ function template(input, pseudoClasses) {
     restore(serialize(doc, { xmlMode: true, encodeEntities: false }))
   );
 }
+// The Lynx style compiler accepts only simple `:not(...)` arguments and drops
+// rules with `[class~=...]`, `:is(...)` or `:has(...)`. Rewrite the duo layout
+// selectors to equivalent class selectors. Drop rules whose exclusion needs
+// `:has()` to avoid applying them to elements the original rule excluded.
+function balanced(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  throw new Error('Unbalanced selector: ' + text);
+}
+function splitTopLevel(text) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth--;
+    else if (text[i] === ',' && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(Boolean);
+}
+function nativeSelector(selector) {
+  let text = selector.replace(/\[class~=(['"]?)([\w-]+)\1\]/g, '.$2');
+  let output = '';
+  for (let index = 0; index < text.length; ) {
+    const at = text.indexOf(':not(', index);
+    if (at < 0) {
+      output += text.slice(index);
+      break;
+    }
+    const close = balanced(text, at + 4);
+    let inner = text.slice(at + 5, close).trim();
+    if (/:has\(/i.test(inner)) return null;
+    const wrapped = /^:(?:is|-webkit-any|matches)\(/.exec(inner);
+    if (wrapped && balanced(inner, wrapped[0].length - 1) === inner.length - 1)
+      inner = inner.slice(wrapped[0].length, -1);
+    output +=
+      text.slice(index, at) +
+      splitTopLevel(inner)
+        .map(part => `:not(${part})`)
+        .join('');
+    index = close + 1;
+  }
+  return output;
+}
 function styles(input) {
   const tree = postcss.parse(input);
   // Keep the original non-blur overlay fallback. @supports is a browser query,
   // not a runtime capability switch in this compiler.
   tree.walkAtRules('supports', rule => rule.remove());
+  tree.walkDecls(decl => {
+    if (fontWeight.matches(decl.prop)) decl.value = fontWeight.normalize(decl.value);
+  });
   tree.walkRules(rule => {
     if (rule.selector.includes('::-webkit-scrollbar')) {
       rule.remove();
       return;
+    }
+    if (/\[class~=|:not\(/.test(rule.selector)) {
+      const selector = nativeSelector(rule.selector);
+      if (selector === null) {
+        console.warn(`removed rule (unsupported :has() exclusion): ${rule.selector}`);
+        rule.remove();
+        return;
+      }
+      rule.selector = selector;
     }
     rule.selector = rule.selector
       .replace(/:first-child\b/g, '.smart-lynx-first')
@@ -340,12 +406,12 @@ function styles(input) {
       if (d.prop === 'border-left' && rule.selector === '.smart-sidebar-item') {
         d.cloneBefore({
           prop: 'border-left-width',
-          value: 'var(--smart-lynx-sidebar-border-width, 3px)',
+          value: '3px',
         });
         d.cloneBefore({ prop: 'border-left-style', value: 'solid' });
         d.cloneBefore({
           prop: 'border-left-color',
-          value: 'var(--smart-lynx-sidebar-border-color, transparent)',
+          value: 'transparent',
         });
         d.remove();
       }
@@ -353,8 +419,6 @@ function styles(input) {
         /^border-image-/.test(d.prop) &&
         rule.selector.includes('smart-datetime-picker-hairline')
       ) {
-        if (d.prop === 'border-image-source')
-          rule.append({ prop: '--smart-lynx-picker-edge-image', value: d.value });
         d.remove();
       }
       if (
@@ -381,6 +445,7 @@ function styles(input) {
         d.value.includes('constant(safe-area')
       )
         d.remove();
+      // Strip Picker's own WebView gradient from the Lynx stylesheet.
       if (rule.selector.includes('smart-picker__columns') && /^(?:-webkit-)?mask-/.test(d.prop))
         d.remove();
       if (/^overflow(-[xy])?$/.test(d.prop) && /^(auto|scroll)$/.test(d.value)) d.remove();
@@ -404,20 +469,12 @@ function styles(input) {
           ['top', 'right', 'bottom', 'left'].forEach((side, i) =>
             d.cloneBefore({
               prop: `border-${side}-${d.prop.slice(7)}`,
-              value:
-                d.prop === 'border-width'
-                  ? `var(--smart-lynx-border-${side}-width, ${sides[i]})`
-                  : sides[i],
+              value: sides[i],
             })
           );
           d.remove();
         }
       }
-      if (
-        /^border-(top|right|bottom|left)-width$/.test(d.prop) &&
-        !d.value.startsWith('var(--smart-lynx-')
-      )
-        d.value = `var(--smart-lynx-${d.prop}, ${d.value})`;
     });
   });
   const textDefaults = [
@@ -435,9 +492,9 @@ function styles(input) {
     tree.toString()
   );
 }
-async function prepare() {
-  baseline();
-  fs.rmSync(path.join(target, '.generated'), { recursive: true, force: true });
+async function prepare(styleCache = createStyleCache(styles)) {
+  const base = baseline();
+  fs.rmSync(generated, { recursive: true, force: true });
   for (const file of files(source).filter(f => !/\/(test|demo)\//.test(f))) {
     const rel = path.relative(source, file);
     const override = path.join(target, 'overrides', rel);
@@ -448,30 +505,11 @@ async function prepare() {
     const rel = path.relative(path.join(target, 'overrides'), file);
     write(path.join(staged, rel), fs.readFileSync(file));
   }
-  // Decorate the unchanged logic only inside the isolated compilation tree.
-  for (const name of [
-    'picker-column',
-    'picker',
-    'slider',
-    'normal-slider',
-    'bottom-sheet',
-    'popup',
-    'icon',
-    'image',
-    'loading',
-    'circle',
-    'config-provider',
-    'calendar',
-    'calendar-month',
-  ]) {
-    const file = path.join(staged, name, 'index.ts');
-    let text = fs.readFileSync(file, 'utf8');
-    text = text.replace(/\}\);\s*$/, `}, '${name}');\n`);
-    write(file, text);
-  }
   const component = path.join(staged, 'common/component.ts');
-  let registration = fs.readFileSync(component, 'utf8');
-  registration = "import { adapt } from '../lynx-runtime/adapters';\n" + registration;
+  let registration = new SourcePatch(
+    'common/component.ts',
+    "import { adapt } from '../lynx-runtime/adapters';\n" + fs.readFileSync(component, 'utf8')
+  );
   registration = registration.replace(
     "    classes: 'externalClasses',",
     "    classes: 'externalClasses',\n    pageLifetimes: 'pageLifetimes',"
@@ -484,7 +522,15 @@ async function prepare() {
     'smartOptions: SmartComponentOptions<Data, Props, Methods>): void {',
     'smartOptions: SmartComponentOptions<Data, Props, Methods>, lynxKind?: string): void {\n  smartOptions = adapt(lynxKind, smartOptions);'
   );
-  write(component, registration);
+  const units = readUnits(target);
+  // The span or grid width belongs to the row's flex item, not an inner view.
+  registration = registration.replace(
+    '    multipleSlots: true,',
+    '    multipleSlots: true,\n    virtualHost: ' +
+      [...units].filter(([, unit]) => unit.virtualHost)
+        .map(([name]) => `lynxKind === '${name}'`).join(' || ') + ','
+  );
+  write(component, registration.toString());
   const iconDir = path.dirname(require.resolve('@tuya-miniapp/icons/package.json'));
   const icons = {};
   for (const file of files(path.join(iconDir, 'dist/svg')).filter(f => f.endsWith('.js'))) {
@@ -501,10 +547,6 @@ async function prepare() {
       icons[path.basename(file, '.js').replace(/[-_]/g, '').toLowerCase()] =
         statement.expression.text;
   }
-  write(
-    path.join(staged, 'lynx-runtime/icons.ts'),
-    'export const icons: Record<string, string> = ' + JSON.stringify(icons) + ';\n'
-  );
   for (const [alias, name] of Object.entries({
     success: 'checkmark',
     fail: 'xmark',
@@ -519,10 +561,28 @@ async function prepare() {
   })) {
     if (icons[name]) icons[alias] = icons[name];
   }
+  write(path.join(staged, 'icon/names.wxs'), 'module.exports = ' + JSON.stringify(icons) + ';\n');
+  const staticIcons = {};
+  for (const unit of units.values()) {
+    for (const name of unit.staticIcons || []) {
+      if (!Object.hasOwn(icons, name)) throw new Error('Missing Lynx static icon: ' + name);
+      staticIcons[name] = icons[name];
+    }
+  }
   write(
-    path.join(staged, 'lynx-runtime/icons.ts'),
-    'export const icons: Record<string, string> = ' + JSON.stringify(icons) + ';\n'
+    path.join(staged, 'lynx-runtime/static-icons.wxs'),
+    'module.exports = ' + JSON.stringify(staticIcons) + ';\n'
   );
+  const visual = fs.readFileSync(path.join(staged, 'lynx-runtime/icon-visual.ts'), 'utf8');
+  // WXS runs in the template and exposes its own regular expression constructor.
+  const compiledVisual = ts
+    .transpileModule(new SourcePatch('lynx-runtime/icon-visual.ts', visual).replace(/^export .*$/m, '').text, {
+      compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.None },
+    }).outputText;
+  const wxsVisual = new SourcePatch('icon/visual.wxs', compiledVisual)
+    .replace(/new RegExp\(/g, 'getRegExp(', 6).text;
+  write(path.join(staged, 'icon/visual.wxs'), wxsVisual +
+    '\nmodule.exports = { colorInput: iconColorInput, draw: iconVisual, resolveColor: resolveColor };\n');
   const palettes = {};
   for (const name of ['light', 'dark']) {
     const context = { module: { exports: {} } };
@@ -540,212 +600,115 @@ async function prepare() {
   );
   const change = (rel, fn) => {
     const file = path.join(staged, rel);
-    write(file, fn(fs.readFileSync(file, 'utf8')));
+    const patch = new SourcePatch(rel, fs.readFileSync(file, 'utf8'));
+    write(file, String(fn(patch)));
   };
-  // Native slot projection must not split a Field's background and input into
-  // separate layout hosts. Keep its children in one Field-owned Cell layout;
-  // an empty optional Cell is used only for the unchanged trailing arrow.
-  change('field/cell-input.wxml', s =>
-    s.replace(
-      /<smart-cell[\s\S]*?>/,
-      `<view class="custom-class smart-field {{ utils.bem('cell', [{ borderless: !border, clickable: isLink || clickable }]) }}" style="{{ customStyle }}">
-  <smart-icon wx:if="{{ leftIcon }}" name="{{ leftIcon }}" class="smart-cell__left-icon-wrap" custom-class="smart-cell__left-icon" />`
-    ).replace(
-      '</smart-cell>',
-      `<smart-cell wx:if="{{ isLink }}" is-link="{{true}}" border="{{false}}" arrow-direction="{{ arrowDirection }}" custom-style="padding:0;width:24px;flex-shrink:0;background-color:transparent;" />
-</view>`
-    )
+  change('lynx-runtime/style.wxs', source =>
+    'var fontWeight = (' + fontWeightRules.toString() + ')(getRegExp);\n' +
+    'var fontProps = [' + Object.keys(inherited).map(prop => `'${prop}'`).join(', ') + '];\n' +
+    source
   );
-  change('field/index.less', s => s + "\n@import '../cell/index.less';\n.smart-field { z-index:0; }\n");
-  // MiniApp uses -1 for unlimited, but Android's native length filter rejects
-  // every character for a negative bound. Keep below the 32-bit boundary:
-  // INT_MAX is unsafe through the current bridge. JS keeps -1; explicit bounds stay.
-  for (const name of ['input', 'textarea']) {
-    change(`field/${name}.wxml`, s =>
-      s.replace('maxlength="{{ maxlength }}"', 'maxlength="{{ maxlength === -1 ? 1000000000 : maxlength }}"')
-    );
-  }
+  const declared = async (rel, selector, prop) => {
+    const file = path.join(staged, rel);
+    let value;
+    postcss
+      .parse(await styleCache.less(file))
+      .walkRules(rule => {
+        if (rule.selector === selector)
+          rule.walkDecls(prop, d => {
+            value = d.value;
+          });
+      });
+    if (!value) throw new Error(`Missing ${prop} for ${selector} in ${rel}`);
+    return value;
+  };
+  for (const { patch } of units.values()) await patch?.({ change, declared });
   change('wxs/utils.wxs', s =>
     s
       .replace(/function queryComponent[\s\S]*?\};/, '')
       .replace('  queryComponent: queryComponent,', '')
   );
-  change('slider/index.wxml', s =>
-    s.replace(/bind:touchcancel="onTouchEnd"/g, 'bind:touchcancel="onLynxCancel"')
-  );
-  change('picker/index.wxml', s =>
-    s
-      .replace(
-        /<view\s+class="smart-picker__columns"/,
-        '<view class="smart-picker__viewport" style="{{ computed.columnsStyle({ itemHeight, visibleItemCount, fullHeight }) }}">\n  <view class="smart-picker__columns"'
-      )
-      .replace(
-        '  <include wx:if="{{ toolbarPosition === \'bottom\' }}"',
-        '  </view>\n\n  <include wx:if="{{ toolbarPosition === \'bottom\' }}"'
-      )
-      .replace(
-        /(<view\s+class="smart-picker__frame[\s\S]*?)\/>/,
-        '$1><view class="smart-picker__edge-top" style="background-color:{{lynxPickerEdgeColor}};background-image:{{lynxPickerEdgeImage}};"/><view class="smart-picker__edge-bottom" style="background-color:{{lynxPickerEdgeColor}};background-image:{{lynxPickerEdgeImage}};"/></view>'
-      )
-      .replace(
-        'style="{{ computed.frameStyle({ itemHeight }) }}"',
-        'style="{{ computed.frameStyle({ itemHeight }) }};border-top-width:0;border-bottom-width:0;"'
-      )
-  );
-  // Consumers can keep WebView-only mask resets out of the native renderer.
-  // Android hosts can paint an explicit mask-image:none as an empty mask.
-  change('picker/index.wxml', s =>
-    s.replace(
-      'class="smart-picker__columns"',
-      'class="smart-picker__columns smart-lynx-picker-columns"'
-    )
-  );
-  change('datetime-picker/index.wxml', s =>
-    s.replace('<smart-picker', '<smart-picker lynx-datetime="{{true}}"')
-  );
-  change(
-    'picker/index.less',
-    s =>
-      s +
-      `
-.smart-picker__frame > .smart-lynx-after {display:none;}
-.smart-picker__viewport {position:relative;width:100%;z-index:0;}
-.smart-picker__columns {position:absolute;top:0;left:0;right:0;z-index:2;}
-.smart-picker__frame {display:flex;flex-direction:column;justify-content:space-between;}
-.smart-picker__edge-top,.smart-picker__edge-bottom {position:relative;width:100%;height:0.5px;flex-shrink:0;background-color:var(--hairline-color, @hairline-color);background-image:var(--smart-lynx-picker-edge-image, none);pointer-events:none;}
-:root[data-a11y='true'] .smart-picker__edge-top,:root[data-a11y='true'] .smart-picker__edge-bottom {display:none;}
-`
-  );
-  change('bottom-sheet/index.wxml', s =>
-    s
-      .replace('change:tick="{{computed.init(curInstanceId, currentHeight)}}"', '')
-      .replace(
-        'bind:touchstart="{{computed.onDragStart(curInstanceId)}}"',
-        'bind:touchstart="onLynxDragStart"'
-      )
-      .replace(
-        'catch:touchmove="{{computed.onDrag(curInstanceId, { maxDragHeight, lockMaxDrag })}}"',
-        'catch:touchmove="onLynxDragMove"'
-      )
-      .replace(
-        'bind:touchend="{{computed.onDragEnd(curInstanceId, { maxDragHeight, minDragHeight, windowHeight, midDragHeight, closeDragHeight })}}"',
-        'bind:touchend="onLynxDragEnd" bind:touchcancel="onLynxDragCancel"'
-      )
-      .replace(
-        'class="smart-bottom-sheet__content"\n      >',
-        'class="smart-bottom-sheet__content" style="height:{{currentHeight || windowHeight / 2}}px;"\n      >'
-      )
-      .replace('<scroll-view wx:else', '<scroll-view scroll-y="{{true}}" wx:else')
-  );
-  change(
-    'bottom-sheet/index.wxs',
-    s =>
-      s.slice(0, s.indexOf('function queryComponent')) +
-      '\nmodule.exports={getHeight:getHeight,getCustomStyle:getCustomStyle};\n'
-  );
-  // Date objects stay in the logic layer; WXS consumes serializable parts only.
-  change('calendar/calendar.wxml', s =>
-    s
-      .replace('formatYearTitle(originCurrentDateMonthly,', 'formatYearTitle(lynxCalendarDate,')
-      .replace('formatMonthTitle(months[visibleIndex],', 'formatMonthTitle(lynxCalendarDate,')
-      .replace(
-        /<block wx:for="{{ months }}" wx:key="index">([\s\S]*?)<\/block>/,
-        (_, month) =>
-          '<block wx:for="{{ computed.getVisibleMonths(months, visibleIndex) }}" wx:key="*this">' +
-          month
-            .replace('wx:if="{{ computed.getVisible(visibleIndex, index) }}"', '')
-            .replace(/{{\s*index\s*}}/g, '{{ visibleIndex }}')
-            .replace('index !== 0', 'visibleIndex !== 0') +
-          '</block>'
-      )
-  );
-  change('calendar-month/index.wxml', s =>
-    s
-      .replace('getMonthStyle(visible, date,', 'getMonthStyle(visible, lynxMonthDate,')
-      .replace(
-        'getDayStyle(item.type, index, date,',
-        'getDayStyle(item.type, index, lynxMonthDate,'
-      )
-  );
-  // Switch uses a single positioning mechanism and explicit border-box totals.
-  change(
-    'switch/index.less',
-    s =>
-      s +
-      `
-.smart-switch { width:calc(var(--switch-width, @switch-width) + var(--switch-padding, @switch-padding) * 2); height:calc(var(--switch-height, @switch-height) + var(--switch-padding, @switch-padding) * 2); }
-.smart-switch--label { width:calc(var(--switch-label-width, @switch-label-width) + var(--switch-padding, @switch-padding) * 2); }
-.smart-switch__node { left:0; transform:none; }
-.smart-switch--on .smart-switch__node { left:calc(100% - var(--switch-node-size, @switch-node-size)); }
-`
-  );
-  change('toast/index.wxml', s =>
-    s.replace('z-index: {{ zIndex }}"', 'z-index: {{ zIndex + 1 }}"')
-  );
-  change('toast/index.less', s =>
-    s.replace('right: -1000px;', 'right: auto;').replace('width: fit-content;', 'max-width: 90%;')
-  );
-  change('popup/popup.wxml', s =>
-    s
-      .replace('zIndex, currentDuration', 'zIndex: zIndex + 1, currentDuration')
-      .replace(
-        'safeAreaInsetBottomMin })',
-        'safeAreaInsetBottomMin, safeAreaTabBar, lynxSafeBottomOffset })'
-      )
-  );
-  change('image/index.wxml', s =>
-    s
-      .replace('src="{{ src }}"', 'src="{{ src }}" tint-color="{{ lynxImageTint }}"')
-      .replace(
-        "style=\"visibility:{{ tintColor ? 'hidden' : '' }};\"",
-        "style=\"visibility:{{ lynxImageSvg ? 'hidden' : '' }};\""
-      )
-      .replace(/  <view\s+wx:if="{{ tintColor }}"[\s\S]*?<\/view>/, '')
-      .replace(
-        '  <view\n    wx:if="{{ loading && showLoading }}"',
-        '  <svg-render wx:if="{{lynxImageSvg && !error}}" source="{{lynxImageSvg}}" class="image-class smart-image__img smart-image__tint-color" />\n  <view\n    wx:if="{{ loading && showLoading }}"'
-      )
-  );
-  change('image/index.wxs', s =>
-    s.replace(/function maskStyle[\s\S]*?return str\n}/, '').replace('  maskStyle: maskStyle', '')
-  );
-  change(
-    'image/index.less',
-    s =>
-      s +
-      '\n.smart-image {z-index:0;}\n.smart-image__tint-color {z-index:1;pointer-events:none;}\n.smart-image__loading,.smart-image__error {z-index:2;}\n'
-  );
-  change('cell/index.wxml', s =>
-    s.replace(
-      '  <smart-icon',
-      '  <text wx:if="{{required}}" class="smart-lynx-required">*</text>\n  <smart-icon'
-    )
-  );
-  change(
-    'cell/index.less',
-    s =>
-      s +
-      '\n.smart-lynx-required {position:absolute;left:var(--padding-xs, @padding-xs);color:var(--cell-required-color, @cell-required-color);font-size:inherit;}\n'
-  );
   // Only the two WXS-driven rendering components had DOM mutations. Pure WXS
   // formatting/calendars remain in use, preserving the public date API.
   // No canvas RJS or WXS DOM bridges in the Lynx component graph.
   for (const file of files(staged).filter(f => f.endsWith('.rjs'))) fs.unlinkSync(file);
-  const pseudoClasses = new Set();
+  const rootRules = [];
+  const emptyClasses = new Set();
   for (const file of files(staged).filter(f => f.endsWith('.less'))) {
-    const css = (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css;
+    const css = await styleCache.less(file);
     postcss.parse(css).walkRules(rule => {
-      if (/::?(before|after)\b/.test(rule.selector))
-        for (const token of rule.selector.match(/\.[\w-]+/g) || [])
-          pseudoClasses.add(token.slice(1));
+      if (/:empty\b/.test(rule.selector)) {
+        const selector = nativeSelector(rule.selector);
+        if (selector) collectEmptyClasses(selector, emptyClasses);
+      }
+      if (!/::?(before|after)\b/.test(rule.selector)) return;
+      const selector = /\[class~=|:not\(/.test(rule.selector)
+        ? nativeSelector(rule.selector)
+        : rule.selector;
+      const hidden = rule.parent.type === 'root' &&
+        rule.nodes.length === 1 &&
+        rule.nodes[0].prop === 'display' && rule.nodes[0].value === 'none' && !rule.nodes[0].important;
+      if (selector) rootRules.push(...rootPseudoRules(selector).map(entry => ({
+        ...entry, hidden, style: path.relative(staged, file),
+      })));
     });
   }
-  for (const file of files(staged).filter(f => f.endsWith('.wxml')))
-    write(file, template(fs.readFileSync(file, 'utf8'), pseudoClasses));
-  return inventory();
+  const components = readComponents(staged, units);
+  const adapters = new Map();
+  for (const [name, component] of components) {
+    const { adapter, config, script, definition, nativePropAliases, virtualHost, fields } = component;
+    component.usingComponents = config.usingComponents || {};
+    component.external = externalClassNames(script, config);
+    if (adapter || virtualHost || Object.keys(nativePropAliases).length) {
+      change(name + '/index.ts', source => source.replace(/\}\);\s*$/, `}, '${name}');\n`));
+      definition.kind = name;
+    }
+    adapters.set(name, new Set([
+      ...(fields || []),
+      ...(adapter ? adapterFields(fs.readFileSync(adapter, 'utf8')) : []),
+    ]));
+  }
+  write(path.join(staged, 'lynx-runtime/component-registry.ts'), registrySource(components));
+  const templates = files(staged).filter(file => file.endsWith('.wxml')).map(file => {
+    const markup = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(staged, file);
+    const component = rel.split(path.sep)[0];
+    const queryClasses = templateClassFacts(markup, request => {
+      const module = path.resolve(path.dirname(file), request);
+      return module.startsWith(staged + path.sep) && fs.existsSync(module)
+        ? fs.readFileSync(module, 'utf8')
+        : null;
+    }, components.get(component)?.definition.props);
+    return { file: rel, component, markup, queryClasses };
+  });
+  const bindings = classBindings(templates, components);
+  const audit = [];
+  const shared = commonFields(fs.readFileSync(path.join(staged, 'common/component.ts'), 'utf8'));
+  for (const { file, component, markup, queryClasses } of templates) {
+    const output = template(markup, rootRules, {
+      possibleClasses: (facts, isRoot) => possibleRootClasses(component, facts, components, bindings, isRoot),
+      audit: decision => audit.push({ component, file, ...decision }),
+      component,
+      registeredTags: componentTags(component, components),
+      emptyClasses,
+      queryClasses,
+    });
+    const definition = components.get(component)?.definition;
+    if (definition) verifyTemplateContract(file, output, definition, shared, adapters);
+    write(path.join(staged, file), output);
+  }
+  write(path.join(target, '.generated/root-pseudo-audit.json'), JSON.stringify(audit, null, 2));
+  return {
+    base,
+    components: inventory(base),
+    nativeLayoutComponents: [...components].filter(([, { nativePropAliases }]) =>
+      Object.keys(nativePropAliases).length
+    ).map(([name]) => name).sort(),
+  };
 }
 async function build() {
-  const components = await prepare();
+  const styleCache = createStyleCache(styles);
+  const { base, components, nativeLayoutComponents } = await prepare(styleCache);
   for (const kind of ['dist', 'lib']) {
     const out = path.join(target, kind);
     fs.rmSync(out, { recursive: true, force: true });
@@ -780,9 +743,7 @@ async function build() {
     for (const file of files(staged)) {
       const rel = path.relative(staged, file);
       if (file.endsWith('.less')) {
-        const css = styles(
-          (await less.render(fs.readFileSync(file, 'utf8'), { filename: file })).css
-        );
+        const css = await styleCache.css(file);
         const prefix =
           path.dirname(rel) === 'common'
             ? ''
@@ -819,10 +780,15 @@ async function build() {
     )
   );
   write(
+    path.join(target, 'slot-metadata-readers.json'),
+    JSON.stringify(slotMetadataReaders(staged), null, 2) + '\n'
+  );
+  write(path.join(target, 'native-layout-props.json'), JSON.stringify(nativeLayoutComponents, null, 2) + '\n');
+  write(
     path.join(target, 'build-receipt.json'),
     JSON.stringify(
       {
-        base: '45e7e1e',
+        base,
         builtAt: new Date().toISOString(),
         components: components.map(c => c.name),
         sourceHashes: Object.fromEntries(
@@ -838,9 +804,14 @@ async function build() {
 }
 function verify() {
   baseline();
-  const rows = JSON.parse(fs.readFileSync(path.join(target, 'components.json'))).components;
+  if (!fs.existsSync(componentInventory)) throw new Error('Run yarn build:lynx first');
+  const rows = JSON.parse(fs.readFileSync(componentInventory, 'utf8')).components;
+  const readers = JSON.parse(fs.readFileSync(path.join(target, 'slot-metadata-readers.json'), 'utf8'));
   for (const kind of ['dist', 'lib']) {
     const folder = path.join(target, kind);
+    if (JSON.stringify(readers) !== JSON.stringify(slotMetadataReaders(folder)))
+      throw new Error(`Lynx slot metadata manifest differs from ${kind} templates; rebuild the SDK`);
+
     for (const { name } of rows)
       for (const ext of ['js', 'json', 'wxml', 'css', 'wxss']) {
         if (!fs.existsSync(path.join(folder, name, 'index.' + ext)))
@@ -886,4 +857,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { template, styles, inventory, prepare, verify };
+module.exports = { template, styles, nativeSelector, inventory, prepare, verify };

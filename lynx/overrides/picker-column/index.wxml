@@ -3,7 +3,12 @@
   <view class="smart-picker-column__track" style="transform:translateY({{lynxOffset}}px);transition:{{changeAnimation && !lynxDragging ? 'transform ' + animationTime + 'ms ease-out' : 'none'}};">
   <view wx:for="{{lynxRows}}" wx:key="virtual" class="smart-picker-column__item {{item.selected ? 'smart-picker-column__item--selected active-class' : ''}} {{item.disabled ? 'smart-picker-column__item--disabled' : ''}}" style="height:{{itemHeight || 44}}px;opacity:{{computed.opacity(item.virtual, animationIndex, visibleItemCount)}};{{fontStyle}};{{item.selected ? activeStyle : ''}};color:{{item.textColor}};font-weight:{{item.textWeight}};" data-virtual="{{item.virtual}}" bind:tap="onLynxTap">
     <text class="smart-picker-column__text" style="color:{{item.textColor}};font-weight:{{item.textWeight}};">{{item.text}}</text>
-    <text wx:if="{{unit}}" class="smart-picker-column__unit" style="color:{{item.textColor}};font-weight:{{item.textWeight}};margin-left:{{unitGap === '' ? 0 : unitGap}}px;">{{unit}}</text>
   </view>
+  </view>
+  <view wx:if="{{unit}}" class="smart-picker-column__active-unit">
+    <view class="smart-picker-column__unit-anchor">
+      <text class="smart-picker-column__unit-measure">{{maxText}}</text>
+      <text class="smart-picker-column__unit" style="{{unitGap === '' ? '' : 'margin-left:' + unitGap + 'px;'}}">{{unit}}</text>
+    </view>
   </view>
 </view>

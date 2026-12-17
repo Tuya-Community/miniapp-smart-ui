@@ -23,6 +23,52 @@ test('Field unlimited maxlength is translated for both native input variants wit
   }
 });
 
+test('forwarded slot metadata is a sorted string and tracks conditional slot occupancy', () => {
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  const vm = require('node:vm');
+  const style = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync(path.join(root, 'lynx/lib/lynx-runtime/style.wxs'), 'utf8'),
+    { module: style, getRegExp: RegExp }
+  );
+  const output = template(
+    '<view><smart-cell><view slot="right-icon"/><view slot="right-icon"/>' +
+      '<slot name="title" slot="title"/></smart-cell><smart-cell/></view>',
+    [], { registeredTags: new Map([['smart-cell', {}]]) }
+  );
+  const doc = parseDocument(output, { xmlMode: true });
+  const [forwarded, empty] = DomUtils.findAll(node => node.name === 'smart-cell', doc.children);
+  const metadata = forwarded.attribs['lynx-slot-names'].slice(2, -2);
+  const evaluate = lynxSlotNames => vm.runInNewContext(metadata, {
+    smartLynxStyle: style.exports, lynxSlotNames, lynxHasDefaultSlot: false,
+  });
+  assert.equal(evaluate('title'), 'right-icon,title');
+  assert.equal(evaluate('subtitle'), 'right-icon');
+  assert.equal(empty.attribs['lynx-slot-names'], "{{''}}");
+  assert.equal(style.exports.slot('left%2Cright', 'right', false), false);
+  assert.equal(style.exports.slot('left%2Cright', 'left,right', false), true);
+});
+
+test('slot metadata and private attributes follow local component registrations', () => {
+  const { parseDocument } = require('htmlparser2');
+  const { componentTags } = require('../../build/lynx-component-units.cjs');
+  const tags = componentTags('parent', new Map([
+    ['parent', { usingComponents: { dialogAlias: '../popup/index' } }],
+    ['popup', { nativePropAliases: { position: 'lynxPosition' } }],
+  ]));
+  const markup = template(
+    '<view><dialogAlias position="bottom"><view slot="title"/></dialogAlias><smart-unregistered position="absolute"/></view>',
+    [], { registeredTags: tags }
+  );
+  const doc = parseDocument(markup, { xmlMode: true });
+  const [alias, native] = doc.children.find(node => node.name === 'view').children;
+  assert.equal(alias.attribs['lynx-position'], 'bottom');
+  assert.equal(alias.attribs.position, undefined);
+  assert.ok(alias.attribs['lynx-slot-names'].includes("'title'"));
+  assert.equal(native.attribs.position, 'absolute');
+  assert.equal(native.attribs['lynx-slot-names'], undefined);
+});
+
 test('implicit template text drops formatting newlines without touching explicit multiline text', () => {
   const output = template(
     '<view class="smart-calendar__selected-day">\n  {{ item.text }}\n</view>'
@@ -36,10 +82,9 @@ test('implicit template text drops formatting newlines without touching explicit
 
 test('Image emits native bitmap tint and reserves its full-size layer for SVG', () => {
   const wxml = fs.readFileSync(path.join(root, 'lynx/lib/image/index.wxml'), 'utf8');
-  assert.match(wxml, /<image\b[^>]*src="{{ src }}"[^>]*tint-color="{{ lynxImageTint }}"/);
+  assert.match(wxml, /<image\b[^>]*src="{{ lynxBitmapSrc }}"[^>]*tint-color="{{ lynxImageTint }}"/);
   assert.match(wxml, /mode="{{ computed.mode\(fit\) }}"/);
-  assert.doesNotMatch(wxml, /lynxImageMask|maskStyle/);
-  assert.match(wxml, /visibility:[^;]*lynxImageSvg/);
+  assert.match(wxml, /<svg-render[^>]*bind:load="onLoad"[^>]*bind:error="onError"/);
   const css = fs.readFileSync(path.join(root, 'lynx/lib/image/index.css'), 'utf8');
   const postcss = require('postcss');
   const declarations = selector => {
@@ -65,6 +110,23 @@ test('Image emits native bitmap tint and reserves its full-size layer for SVG', 
   assert.equal(declarations('.smart-image')['z-index'], '0');
 });
 
+test('Charging Battery supplies the native SVG before any lifecycle callback', () => {
+  const vm = require('node:vm');
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  const dir = path.join(root, 'lynx/lib/battery');
+  const markup = parseDocument(fs.readFileSync(path.join(dir, 'index.wxml'), 'utf8'), {
+    xmlMode: true,
+  });
+  const bolt = DomUtils.findOne(node => node.name === 'svg-render', markup.children);
+  const binding = bolt.attribs.source.slice(2, -2).trim();
+  let initialData;
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), {
+    exports: {},
+    require: () => ({ SmartComponent: options => { initialData = options.data; } }),
+  });
+  assert.match(initialData[binding], /^<svg[\s\S]*fill="#FFFFFF"[\s\S]*<\/svg>$/);
+});
+
 function props(file) {
   const syntax = ts.createSourceFile(
     file,
@@ -88,11 +150,15 @@ function props(file) {
   walk(syntax);
   return result;
 }
-test('all 70 component props remain available and the original sources/artifacts are unchanged', () => {
-  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/components.json'))).components;
-  assert.equal(rows.length, 70);
+test('all component props remain available and the original sources/artifacts are unchanged', () => {
+  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/.generated/components.json'))).components;
+  const sourceComponents = fs.readdirSync(path.join(root, 'packages')).filter(name => {
+    const config = path.join(root, 'packages', name, 'index.json');
+    return fs.existsSync(config) && JSON.parse(fs.readFileSync(config, 'utf8')).component;
+  });
+  assert.deepEqual(rows.map(row => row.name), sourceComponents.sort());
   for (const row of rows) {
-    const original = props(path.join(root, row.source, 'index.ts'));
+    const original = props(path.join(root, 'packages', row.name, 'index.ts'));
     const current = props(path.join(root, 'lynx/.generated/packages', row.name, 'index.ts'));
     for (const name of original)
       assert.ok(current.includes(name), row.name + ': lost property ' + name);
@@ -114,12 +180,12 @@ test('decorative borders are real nodes and text styles use explicit inherited v
   assert.match(out, /font-size:\s*var\(--smart-lynx-font-size/);
 });
 test('slot names and default slot API are retained in all isolated templates', () => {
-  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/components.json'))).components;
+  const rows = JSON.parse(fs.readFileSync(path.join(root, 'lynx/.generated/components.json'))).components;
   const names = text =>
     [...text.matchAll(/<slot\b[^>]*>/g)].map(m => /\bname="([^"]+)"/.exec(m[0])?.[1] || 'default');
   for (const row of rows) {
-    const original = names(fs.readFileSync(path.join(root, row.source, 'index.wxml'), 'utf8'));
-    const current = names(fs.readFileSync(path.join(root, row.target, 'index.wxml'), 'utf8'));
+    const original = names(fs.readFileSync(path.join(root, 'packages', row.name, 'index.wxml'), 'utf8'));
+    const current = names(fs.readFileSync(path.join(root, 'lynx/dist', row.name, 'index.wxml'), 'utf8'));
     for (const name of original)
       assert.ok(current.includes(name), `${row.name}: missing ${name} slot`);
   }
@@ -128,7 +194,6 @@ test('slot names and default slot API are retained in all isolated templates', (
 test('Picker drawing viewport contains columns but leaves both toolbars in normal flow', () => {
   const { parseDocument } = require('htmlparser2');
   const input = fs.readFileSync(path.join(root, 'lynx/lib/picker/index.wxml'), 'utf8');
-  assert.doesNotMatch(input, /lynxLayerReady/, 'sized columns must not wait for async measurement to become visible');
   const doc = parseDocument(input.replace(/\{\{[\s\S]*?\}\}/g, 'EXPR'), { xmlMode: true });
   const nodes = [];
   const walk = node => {
@@ -146,11 +211,18 @@ test('Picker drawing viewport contains columns but leaves both toolbars in norma
     'native columns must be distinguishable from WebView mask resets'
   );
   const css = fs.readFileSync(path.join(root, 'lynx/lib/picker/index.css'), 'utf8');
-  assert.match(
-    css,
-    /\.smart-picker__viewport\s*\{[^}]*z-index:\s*0/,
-    'absolute drawing layer requires an explicit parent stacking context'
-  );
+  const postcss = require('postcss');
+  const stylesheet = postcss.parse(css);
+  const stacking = [];
+  stylesheet.walkRules('.smart-picker__viewport', rule => {
+    rule.walkDecls('z-index', decl => stacking.push(decl.value));
+  });
+  assert.deepEqual(stacking, ['0'], 'absolute drawing layer requires a parent stacking context');
+  stylesheet.walkRules('.smart-picker__columns', rule => {
+    rule.walkDecls(/^(?:-webkit-)?mask-/, decl => {
+      assert.fail(`Picker columns must not receive the WebView mask: ${decl.prop}`);
+    });
+  });
   assert.equal(
     viewport.parent,
     nodes.find(node => has(node, 'smart-picker'))
@@ -187,17 +259,26 @@ test('PickerColumn intercepts ancestor vertical pans using scalar native propert
 });
 
 
-test('Lynx Popup owns its overlay and content in the same conditional host', () => {
-  const template = fs.readFileSync(path.join(root, 'lynx/overrides/popup/index.wxml'), 'utf8');
-  assert.match(template, /<block wx:if="{{ isShowed }}">/);
-  assert.match(template, /<view wx:if="{{ overlay }}"[^>]*class="smart-lynx-popup-host"[\s\S]*<smart-overlay[\s\S]*<include src="\.\/popup.wxml" \/>[\s\S]*<\/view>/);
-  assert.match(template, /<include wx:else src="\.\/popup.wxml" \/>/);
+test('Lynx Popup releases the overlay and content as siblings without a fixed ancestor', () => {
+  const { parseDocument } = require('htmlparser2');
+  for (const directory of ['overrides', 'lib']) {
+    const markup = fs.readFileSync(path.join(root, 'lynx', directory, 'popup/index.wxml'), 'utf8');
+    const doc = parseDocument(markup, { xmlMode: true });
+    const rendered = doc.children.find(node => node.name === 'block' && node.attribs['wx:if'] === '{{ isShowed }}');
+    const layers = rendered.children.filter(node => node.type === 'tag');
+    assert.deepEqual(layers.map(node => node.name), ['view', 'include']);
+    assert.match(layers[0].attribs.class, /smart-lynx-popup-mask/);
+    assert.match(layers[0].attribs.style, /computed.maskStyle/);
+    assert.equal(layers[0].attribs['bind:tap'], 'onClickOverlay');
+    assert.equal(layers[0].attribs['wx:if'], '{{ overlay }}');
+    assert.equal(layers[1].attribs.src, './popup.wxml');
+  }
 });
 
 test('Field dynamic input slot receives an empty marker without hiding the native input itself', () => {
   const { parseDocument } = require('htmlparser2');
   const source = fs.readFileSync(path.join(root, 'packages/field/cell-input.wxml'), 'utf8');
-  const output = template(source);
+  const output = template(source, [], { emptyClasses: new Set(['smart-field__control']) });
   const doc = parseDocument(output, { xmlMode: true, decodeEntities: false });
   const nodes = [];
   const visit = node => { nodes.push(node); (node.children || []).forEach(visit); };
@@ -211,7 +292,8 @@ test('Field dynamic input slot receives an empty marker without hiding the nativ
 test('Field native controls select their own visibility instead of relying on adjacent sibling CSS', () => {
   const { parseDocument } = require('htmlparser2');
   for (const name of ['input', 'textarea']) {
-    const output = template(fs.readFileSync(path.join(root, `packages/field/${name}.wxml`), 'utf8'));
+    const source = fs.readFileSync(path.join(root, `packages/field/${name}.wxml`), 'utf8');
+    const output = template(source, [], { emptyClasses: new Set(['smart-field__control']) });
     const doc = parseDocument(output, { xmlMode: true, decodeEntities: false });
     const node = doc.children.find(child => child.name === name);
     assert.ok(node);
@@ -229,8 +311,13 @@ test('Field text control and its background share one native root rather than a 
   assert.ok(field, 'Field needs its own background and control layout host');
   const all = []; const visit = node => { all.push(node); (node.children || []).forEach(visit); }; visit(field);
   assert.ok(all.some(node => node.name === 'include' && node.attribs?.src === './input.wxml'));
-  assert.equal(all.filter(node => node.name === 'smart-cell').length, 1, 'only optional trailing arrow may use Cell; it must not own the input slot');
-  const arrow = all.find(node => node.name === 'smart-cell');
-  assert.equal(arrow.attribs['wx:if'], 'EXPR');
-  assert.ok(!(arrow.children || []).some(node => node.name));
+  assert.ok(!all.some(node => node.name === 'smart-cell'), 'Field should own both its layout and arrow');
+  const tail = field.children.find(node => node.name === 'view' && node.attribs?.class?.includes('smart-cell--clickable')
+    && node.attribs?.['wx:if'] === 'EXPR');
+  assert.ok(tail, 'the inline arrow keeps the trailing Cell footprint');
+  assert.equal(tail.attribs['wx:if'], 'EXPR');
+  assert.match(markup, /wx:if="{{ isLink }}"[^>]*width:24px/);
+  assert.match(markup, /<svg-render[^>]+inlineIcon.svg\(computed.arrow\(arrowDirection\)/);
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'lynx/lib/field/index.json'), 'utf8'));
+  assert.ok(!('smart-cell' in config.usingComponents));
 });

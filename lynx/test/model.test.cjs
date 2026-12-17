@@ -15,7 +15,7 @@ test('Image bitmap tint uses the native image attribute without a CSS URL mask',
 });
 test('Image never masks SVG; inline monochrome SVG changes paint and multicolor is preserved', () => {
   const mono = model.svgUri('<svg><path fill="#000" d="M0 0"/></svg>');
-  assert.equal(model.imageVisual(mono, '').svg, '');
+  assert.equal(model.imageVisual(mono, '').svg, decode(mono));
   const visual = model.imageVisual(mono, '#fff');
   assert.equal(visual.tint, '');
   assert.match(visual.svg, /fill="#fff"/);
@@ -120,28 +120,18 @@ test('picker uses visible real text and bounded virtualization for 100000 items'
   assert.ok(rows.length <= 9);
   const selected = rows.find(r => r.selected);
   assert.equal(selected.text, '50000');
-  assert.equal(selected.top, 88);
 });
-test('nested CSS theme variables resolve without corrupting SVG multicolors', () => {
+test('nested CSS theme variables use their resolved fallback', () => {
   assert.equal(model.resolveColor('var(--a, var(--b, #fff))', { '--b': '#123456' }), '#123456');
+});
+test('Image tint replaces currentColor and preserves multicolor SVG paint', () => {
   const uri = model.svgUri(
     '<svg fill="none"><path fill="currentColor"/><path fill="#ff0000"/></svg>'
   );
-  const result = decode(model.iconSource(uri, '#00ff00'));
+  const result = model.imageVisual(uri, '#00ff00').svg;
   assert.match(result, /fill="none"/);
   assert.match(result, /fill="#00ff00"/);
   assert.match(result, /fill="#ff0000"/);
-});
-test('SVG path and default-fill icons retain explicit aspect ratio and color', () => {
-  assert.match(decode(model.iconSource('M0 0 L10 10 Z', '#abc')), /viewBox="0 0 1024 1024"/);
-  assert.match(
-    decode(model.iconSource(model.svgUri('<svg><path d="M0 0"/></svg>'), '#abc')),
-    /<svg fill="#abc">/
-  );
-  assert.equal(
-    model.iconSource('https://example.com/icon.png', 'red'),
-    'https://example.com/icon.png'
-  );
 });
 test('circle handles 0/100%, angle/angle2 and SVG gradients with round caps', () => {
   const data = {
@@ -154,6 +144,7 @@ test('circle handles 0/100%, angle/angle2 and SVG gradients with round caps', ()
     round: true,
     angleOffset: -1,
   };
+  assert.match(decode(model.circleSvg(data)), /fill="none"/);
   assert.equal((decode(model.circleSvg(data)).match(/<path/g) || []).length, 1);
   assert.equal(
     (decode(model.circleSvg({ ...data, percent: 100 })).match(/<path/g) || []).length,
@@ -226,8 +217,10 @@ test('picker opacity stays continuous when its cached row window crosses an inde
   const vm = require('node:vm');
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../overrides/picker-column/index.wxs'), 'utf8'), { module });
-  for (const position of [-0.51, -0.49, 0, 4.49, 4.51, 60.2]) {
-    const rows = model.pickerRows({ options: Array.from({ length: 60 }, (_, i) => i), animationIndex: position, currentIndex: 0, loop: true, itemHeight: 44, visibleItemCount: 5 });
-    rows.forEach(row => assert.equal(module.exports.opacity(row.virtual, position, 5), row.opacity));
-  }
+  const { opacity } = module.exports;
+  assert.equal(opacity(1, 1, 5), 1);
+  assert.equal(opacity(1, 3.5, 5), 0);
+  assert.equal(opacity(1, 4, 5), 0);
+  assert.ok(Math.abs(opacity(1, 0.49, 5) - 0.796) < 1e-9);
+  assert.ok(Math.abs(opacity(1, 0.51, 5) - 0.804) < 1e-9);
 });

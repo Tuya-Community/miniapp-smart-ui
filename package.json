@@ -21,14 +21,13 @@
     "preMinipackBuild": "yarn run build",
     "changelog": "conventional-changelog -p -i CHANGELOG.md -s",
     "build:lynx": "node build/lynx.cjs build",
-    "test:lynx": "node --test lynx/test/*.test.cjs",
+    "test:lynx": "yarn run build:lynx && node --test lynx/test/*.test.cjs",
     "verify:lynx": "node build/lynx.cjs verify",
     "verify:package": "node build/verify-package.cjs",
     "test:package": "node --test build/verify-package.test.cjs",
     "inventory:lynx": "node build/lynx.cjs inventory",
     "test:lynx:render": "TZ=Asia/Shanghai jest --config jest.lynx.config.cjs --runInBand",
-    "build:lynx:fixture": "node build/lynx-fixture.cjs",
-    "build:lynx:ray": "node build/lynx-ray.cjs"
+    "build:lynx:fixture": "node build/lynx-fixture.cjs"
   },
   "files": [
     "dist/*.*",
@@ -40,11 +39,12 @@
     "README-zh_CN.md",
     "README.md",
     "lynx/package.json",
+    "lynx/native-layout-props.json",
+    "lynx/slot-metadata-readers.json",
     "lynx/dist",
     "lynx/lib",
     "README-LYNX.md",
-    "GUIDE-LYNX-WEBVIEW.md",
-    "GUIDE-LYNX-WEBVIEW-DETAILS.md"
+    "GUIDE-LYNX-WEBVIEW.md"
   ],
   "husky": {
     "hooks": {
@@ -100,6 +100,7 @@
     "vue": "^3.2.30",
     "htmlparser2": "^8.0.2",
     "postcss": "^8.5.6",
+    "postcss-selector-parser": "^6.0.9",
     "domhandler": "^5.0.3",
     "dom-serializer": "^2.0.0"
   },

@@ -1,8 +1,8 @@
 import { SmartComponent } from '../common/component';
 import { themeVars } from '../lynx-runtime/palette';
-import { circleSvg, resolveColor, svgSource } from '../lynx-runtime/model';
+import { circleSvg, resolveColor } from '../lynx-runtime/model';
+import { svgSource } from '../lynx-runtime/icon-visual';
 
-declare const ty: any;
 SmartComponent({
   props: {
     className: String,
@@ -19,20 +19,12 @@ SmartComponent({
     round: { type: Boolean, value: true },
   },
   watch: {
-    'percent,mode,angleOffset,trackWidth,trackColor,fillColor,maskColor,fillColorStops,round'() {
+    'size,percent,mode,angleOffset,trackWidth,trackColor,fillColor,maskColor,fillColorStops,round'() {
       this.refresh();
     },
   },
-  created() {
-    this.refresh();
-    this.themeListener = () => this.refresh();
-    if (typeof ty !== 'undefined') ty.onThemeChange?.(this.themeListener);
-  },
-  destroyed() {
-    if (typeof ty !== 'undefined') ty.offThemeChange?.(this.themeListener);
-  },
   methods: {
-    refresh() {
+    getLynxCircleData() {
       const vars = themeVars(this);
       const data = { ...this.data };
       ['trackColor', 'fillColor', 'maskColor'].forEach(key => {
@@ -46,7 +38,7 @@ SmartComponent({
           ])
         );
       const uri = circleSvg(data);
-      this.setData({ lynxCircleSrc: uri, lynxCircleSvg: svgSource(uri) });
+      return { lynxCircleSvg: svgSource(uri) };
     },
   },
 });

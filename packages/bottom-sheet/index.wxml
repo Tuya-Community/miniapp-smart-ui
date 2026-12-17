@@ -26,14 +26,24 @@
 >
   <block wx:if="{{draggable}}">
     <view
-      id="{{curInstanceId}}"
+      data-instance-id="{{curInstanceId}}"
+      data-current-height="{{currentHeight}}"
       tick="{{ts}}"
-      change:tick="{{computed.init(curInstanceId, currentHeight)}}"
+      change:tick="{{computed.init}}"
     >
-      <view class="smart-bottom-sheet__dragger" 
-        bind:touchstart="{{computed.onDragStart(curInstanceId)}}" 
-        catch:touchmove="{{computed.onDrag(curInstanceId, { maxDragHeight, lockMaxDrag })}}"
-        bind:touchend="{{computed.onDragEnd(curInstanceId, { maxDragHeight, minDragHeight, windowHeight, midDragHeight, closeDragHeight })}}"
+      <view
+        class="smart-bottom-sheet__dragger"
+        data-instance-id="{{curInstanceId}}"
+        data-min-drag-height="{{minDragHeight}}"
+        data-max-drag-height="{{maxDragHeight}}"
+        data-mid-drag-height="{{midDragHeight}}"
+        data-close-drag-height="{{closeDragHeight}}"
+        data-window-height="{{windowHeight}}"
+        data-lock-max-drag="{{lockMaxDrag}}"
+        bind:touchstart="{{computed.onDragStart}}"
+        catch:touchmove="{{computed.onDrag}}"
+        bind:touchcancel="{{computed.onDragCancel}}"
+        bind:touchend="{{computed.onDragEnd}}"
       >
         <view class="smart-bottom-sheet__dragger_node"></view>
       </view>
@@ -42,6 +52,7 @@
         <slot name="title" />
       </view>
       <view
+        id="{{curInstanceId}}-content"
         class="smart-bottom-sheet__content"
       >
         <slot />

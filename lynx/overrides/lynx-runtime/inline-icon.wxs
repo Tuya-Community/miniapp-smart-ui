@@ -1,0 +1,18 @@
+var icon = require('../icon/index.wxs');
+var drawing = require('../icon/visual.wxs');
+
+function check(name, color) {
+  return icon.visual(name, color, '', null, null).svg;
+}
+
+function gridGlyph(name, prefix, dot, info, color, theme, tint) {
+  if (prefix !== 'smart-icon' || dot || (info !== null && info !== undefined)) return {};
+  return icon.visual(name, color, '', theme, tint, true);
+}
+
+function svg(name, color, theme, colors) {
+  var input = drawing.colorInput(color, '');
+  return icon.visual(name, (colors && colors[input]) || input, '', theme, null).svg;
+}
+
+module.exports = { rootStyle: icon.rootStyle, check: check, gridGlyph: gridGlyph, svg: svg };
