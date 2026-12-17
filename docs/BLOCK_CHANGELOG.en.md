@@ -1,5 +1,11 @@
 # Upgrade Notes
 
+## v2.13.9 (2026-12-17)
+
+### Upgrade Guidance
+
+- Picker / DatetimePicker: `2.13.8` includes the October 28 options-cache change ([458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)). Resending identical options while scrolling can cause the wheel to stutter or snap back. Upgrade to `2.13.9` for the fix. Existing props and event handlers require no migration ([PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)).
+
 ## v2.13.5 (2026-9-10)
 
 ### Features ✨

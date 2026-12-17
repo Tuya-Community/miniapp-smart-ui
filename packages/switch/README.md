@@ -22,9 +22,11 @@ category: 反馈
 
 ### 基础用法
 
+Switch 是受控组件，点击时只通过 `bind:change` 上报新值，需要调用 `setData` 更新 `checked`，否则开关状态不会改变。下方同步示例均复用本节的 `checked` 数据和 `onChange` 方法；单独使用时也需要添加对应的页面逻辑。设置 `disabled` 或 `loading` 时，开关不会响应点击。
+
 ```html
 <smart-switch checked="{{ checked }}" bind:change="onChange" />
-<smart-switch checked="{{ !checked }}" bind:change="onChange" />
+<smart-switch checked="{{ !checked }}" bind:change="onInverseChange" />
 ```
 
 ```javascript
@@ -37,6 +39,10 @@ Page({
     // 需要手动对 checked 状态进行更新
     this.setData({ checked: detail });
   },
+
+  onInverseChange({ detail }) {
+    this.setData({ checked: !detail });
+  },
 });
 ```
 
@@ -45,11 +51,15 @@ Page({
 
 ```html
 <smart-switch
+  checked="{{ checked }}"
+  bind:change="onChange"
   active-text="开"
   inactive-text="关"
 />
 <view style="--switch-label-font-size: 10px;">
   <smart-switch
+    checked="{{ checked }}"
+    bind:change="onChange"
     active-text="显示"
     inactive-text="隐藏"
   />
@@ -73,7 +83,7 @@ Page({
 `size` 属性可以设置组件的大小。
 
 ```html
-<smart-switch checked="{{ checked }}" size="24px" />
+<smart-switch checked="{{ checked }}" size="24px" bind:change="onChange" />
 ```
 
 ### 自定义颜色
@@ -85,6 +95,7 @@ Page({
   checked="{{ checked }}"
   active-color="#07c160"
   inactive-color="#ee0a24"
+  bind:change="onChange"
 />
 ```
 
@@ -97,6 +108,7 @@ Page({
   checked="{{ checked }}"
   active-color="linear-gradient(to right, #ff7e5f, #987AFF)"
   inactive-color="linear-gradient(to right, #407e5f, #841AFF)"
+  bind:change="onChange"
 />
 ```
 
@@ -118,7 +130,7 @@ Page({
       content: '是否切换开关？',
       success: (res) => {
         if (res.confirm) {
-          this.setData({ checked2: detail });
+          this.setData({ checked: detail });
         }
       },
     });

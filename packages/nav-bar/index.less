@@ -43,9 +43,8 @@
     transform: translateY(calc(var(--nav-bar-menu-center) - var(--smart-nav-bar-top-inset) - 50%));
   }
 
-  &--duoPortraitMenu &__content:has(> .smart-nav-bar__right:not(:empty)) {
-    box-sizing: border-box;
-    padding-right: var(--nav-bar-menu-reserved-width, calc(0px));
+  &--duoPortraitMenu &__content > &__right:not(:empty) {
+    margin-right: var(--nav-bar-menu-reserved-width, calc(0px));
   }
 
   &--duoPortraitMenu &__right {

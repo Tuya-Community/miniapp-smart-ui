@@ -3,6 +3,9 @@ name: Publish Beta Package
 # 使用 pull_request_target 而非 pull_request：fork 仓库的 PR 在 pull_request 下拿不到 secrets，
 # 合并后无法发 beta。此 workflow 必须位于默认分支 main；pull_request_target 运行时
 # github.ref 指向 main，因此发布步骤必须显式检出 release/2.x（已审核合入的代码）。
+# 公共仓库需在 Actions Policies 中为本文件显式允许 pull_request_target 和 workflow_dispatch。
+# 当前策略仅作用于本文件：https://github.com/Tuya-Community/miniapp-smart-ui/settings/actions/rules/29569
+# 若策略被移除，GitHub 默认事件策略会在任务启动前拦截自动 beta 发布。
 # 注意：禁止在本流程中检出 PR head（head.sha / head.ref），
 # 也禁止把 fork 可控的 head.ref / title / body 拼进脚本，否则会把 secrets 暴露给未审核代码。
 on:

@@ -100,29 +100,64 @@ SmartComponent({
 
   created() {
     this.scrollTop = 0;
+    this.rectVersion = 0;
+    this.rectDestroyed = false;
+  },
+
+  destroyed() {
+    this.rectDestroyed = true;
+    this.rectVersion += 1;
+    clearTimeout(this.timer);
+    this.timer = null;
   },
 
   methods: {
     updateData() {
-      // 列表更新时重置记录的最低滚动节点
-      this.setData({
-        lowestActiveIndex: -1,
-      });
+      const version = ++this.rectVersion;
+      this.rectReady = false;
+      this.rectMeasuring = false;
+      this.rectScheduled = false;
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.setData({ lowestActiveIndex: -1 });
+      this.scheduleRect(version, 0);
+    },
+
+    scheduleRect(version: number, attempt: number) {
+      this.rectScheduled = true;
       wx.nextTick(() => {
-        if (this.timer != null) {
-          clearTimeout(this.timer);
+        if (this.rectDestroyed || version !== this.rectVersion) {
+          return;
         }
-
-        this.timer = setTimeout(() => {
-          this.setData({
-            showSidebar: !!this.children.length,
-          });
-
-          this.setRect().then(() => {
-            this.computeLowestActiveIndex();
-            this.onScroll();
-          });
-        }, 0);
+        this.timer = setTimeout(
+          () => {
+            this.timer = null;
+            this.rectScheduled = false;
+            this.rectMeasuring = true;
+            this.setData({ showSidebar: !!this.children.length });
+            this.setRect()
+              .then(([valid]) => {
+                if (this.rectDestroyed || version !== this.rectVersion) {
+                  return;
+                }
+                this.rectMeasuring = false;
+                if (valid) {
+                  this.rectReady = true;
+                  this.computeLowestActiveIndex();
+                  this.onScroll();
+                } else if (this.children.length && attempt < 10) {
+                  // 父容器可能尚未完成显隐；只在测量无效时有限重试。
+                  this.scheduleRect(version, attempt + 1);
+                }
+              })
+              .catch(() => {
+                if (version === this.rectVersion) {
+                  this.rectMeasuring = false;
+                }
+              });
+          },
+          attempt === 0 ? 0 : 50
+        );
       });
     },
 
@@ -136,16 +171,37 @@ SmartComponent({
     },
 
     setAnchorsRect() {
+      const version = this.rectVersion;
+      const children = this.children.slice();
       return Promise.all(
-        this.children.map(anchor =>
-          getRect(anchor, '.smart-index-anchor-wrapper').then(rect => {
-            Object.assign(anchor, {
-              height: rect.height,
-              top: rect.top + this.scrollTop,
-            });
-          })
-        )
-      );
+        children.map(anchor => getRect(anchor, '.smart-index-anchor-wrapper'))
+      ).then(rects => {
+        if (
+          this.rectDestroyed ||
+          version !== this.rectVersion ||
+          children.length !== this.children.length ||
+          children.some((anchor, index) => anchor !== this.children[index]) ||
+          !children.length ||
+          rects.some(
+            rect =>
+              !rect ||
+              !(rect.width > 0) ||
+              !Number.isFinite(rect.height) ||
+              rect.height < 0 ||
+              !Number.isFinite(rect.top)
+          )
+        ) {
+          return false;
+        }
+        // 整组布局有效后再更新，避免零尺寸或过期查询覆盖已有缓存。
+        rects.forEach((rect, index) => {
+          Object.assign(children[index], {
+            height: rect.height,
+            top: rect.top + this.scrollTop,
+          });
+        });
+        return true;
+      });
     },
 
     getPageHeight() {
@@ -258,7 +314,15 @@ SmartComponent({
     onScroll(controlActiveIndexData?: string) {
       const { children = [], scrollTop } = this;
 
-      if (!children.length) {
+      if (!children.length || this.rectDestroyed) {
+        return;
+      }
+
+      if (this.rectReady === false) {
+        // 重试窗口耗尽后，真实滚动可再次触发测量；不在每帧重复查询。
+        if (this.timer == null && !this.rectScheduled && !this.rectMeasuring) {
+          this.scheduleRect(this.rectVersion, 0);
+        }
         return;
       }
 
