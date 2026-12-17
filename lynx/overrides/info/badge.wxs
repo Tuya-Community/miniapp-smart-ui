@@ -1,0 +1,12 @@
+function width(info, dot, android) {
+  if (dot || info === null || info === '') return '';
+  var label = '' + info;
+  if (label.length < 2) return '';
+  if (android) return 'width:max-content;';
+  var size = 14;
+  for (var index = 1; index < label.length; index++) {
+    size += label.charCodeAt(index) <= 127 ? 7.5 : 11;
+  }
+  return 'width:' + size + 'px;';
+}
+module.exports = { width: width };

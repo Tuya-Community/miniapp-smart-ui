@@ -1,17 +1,30 @@
+import { escapeXml, paintSvg, resolveColor, svgSource } from './icon-visual';
+
+export { resolveColor };
+
 export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function calendarParts(value: number) {
+type CalendarParts = { year: number; month: number; weekday: number; days: number };
+
+export function calendarParts(value: number, previous?: CalendarParts | null) {
   if (value === null || value === undefined) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return {
+  const parts = {
     year: date.getFullYear(),
     month: date.getMonth() + 1,
     weekday: date.getDay(),
     days: new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(),
   };
+  if (
+    previous &&
+    (Object.keys(parts) as (keyof CalendarParts)[]).every(key => parts[key] === previous[key])
+  ) {
+    return previous;
+  }
+  return parts;
 }
 
 export function snap(value: number, min: number, max: number, step: number) {
@@ -60,21 +73,6 @@ export function selectIndex(options: any[], wanted: number, loop: boolean) {
   for (let i = start - 1; i >= 0; i--)
     if (options[i] !== undefined && !options[i]?.disabled) return i;
   return -1;
-}
-
-export function resolveColor(
-  value: string,
-  vars: Record<string, string> = {},
-  fallback = '#323233',
-  depth = 0
-): string {
-  if (!value || value === 'currentColor' || depth > 10) return fallback;
-  if (!value.startsWith('var(')) return value;
-  const body = value.slice(4, -1);
-  const split = body.indexOf(',');
-  const key = (split < 0 ? body : body.slice(0, split)).trim();
-  const next = vars[key] || (split < 0 ? fallback : body.slice(split + 1).trim());
-  return resolveColor(next, vars, fallback, depth + 1);
 }
 
 export function pickerTextColor(data: any, vars: Record<string, string>, selected: boolean) {
@@ -129,7 +127,6 @@ export function pickerEdges(vars: Record<string, string>, datetime: boolean) {
 }
 
 export function pickerRows(data: any) {
-  const itemHeight = Math.max(1, data.itemHeight || 44);
   const visible = Math.max(1, data.visibleItemCount || 5);
   const count = data.options.length;
   const center = Math.round(data.animationIndex || 0);
@@ -140,8 +137,6 @@ export function pickerRows(data: any) {
     text: any;
     disabled: boolean;
     selected: boolean;
-    top: number;
-    opacity: number;
   }> = [];
   Array.from({ length: half * 2 + 1 }, (_, i) => i - half).forEach(offset => {
     const virtual = center + offset;
@@ -159,36 +154,13 @@ export function pickerRows(data: any) {
       text: label ?? '',
       disabled: !!option?.disabled,
       selected: index === data.currentIndex,
-      top: (virtual - (data.animationIndex || 0) + (visible - 1) / 2) * itemHeight,
-      opacity: Math.max(
-        0.15,
-        1 - Math.abs(virtual - (data.animationIndex || 0)) / (visible / 2 + 1)
-      ),
     });
   });
   return rows;
 }
 
-export function xml(value: unknown) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 export function svgUri(svg: string) {
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
-}
-
-export function svgSource(uri: string) {
-  if (!uri?.startsWith('data:image/svg+xml,')) return '';
-  try {
-    const body = decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
-    return body.match(/<svg\b[\s\S]*<\/svg>/)?.[0] || '';
-  } catch {
-    return '';
-  }
 }
 
 export function nativeHsl(input: string) {
@@ -220,47 +192,12 @@ export function thumbPattern(template: string, value: number, options: any) {
   return nativeHsl(String(template).replace(/\{\{\s*text\s*\}\}|\$?value/g, String(scaled)));
 }
 
-export function iconSource(name: string, color: string) {
-  if (!name) return '';
-  if (name.startsWith('data:image/svg+xml')) {
-    const comma = name.indexOf(',');
-    if (name.slice(0, comma).includes(';base64')) return name;
-    let svg: string;
-    try {
-      svg = decodeURIComponent(name.slice(comma + 1));
-    } catch {
-      return '';
-    }
-    const paints: string[] = [];
-    svg.replace(/\b(?:fill|stroke)=["']([^"']+)["']/g, (whole, paint) => {
-      if (paint !== 'none' && paint !== 'transparent' && !paint.startsWith('url('))
-        paints.push(paint);
-      return whole;
-    });
-    const palette = new Set(paints);
-    if (palette.size === 1)
-      svg = svg.replace(/\b(fill|stroke)=["']([^"']+)["']/g, (whole, key, value) =>
-        palette.has(value) ? `${key}="${xml(color)}"` : whole
-      );
-    const fill = /<svg\b[^>]*\bfill=/.test(svg) ? '' : ` fill="${xml(color)}"`;
-    return svgUri(svg.replace(/<svg\b/, '<svg' + fill).replace(/currentColor/g, xml(color)));
-  }
-  if (/^\s*[Mm][-\d\s.,]/.test(name)) {
-    return svgUri(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="${xml(
-        name
-      )}" fill="${xml(color)}" fill-rule="evenodd"/></svg>`
-    );
-  }
-  return name;
-}
-
 // Native tint applies to bitmaps. SVG XML keeps its separate rendering path;
 // remote/base64 SVG must not be passed to native bitmap tinting.
 export function imageVisual(src: string, tint: string) {
-  const svg = tint ? svgSource(src) : '';
+  const svg = svgSource(src);
   if (svg) {
-    return { svg: svgSource(iconSource(src, tint)), tint: '' };
+    return { svg: tint ? paintSvg(svg, tint) : svg, tint: '' };
   }
   if (!src || !tint || /^data:image\/svg\+xml/i.test(src) || /\.svg(?:[?#]|$)/i.test(src)) {
     // Remote/base64 SVG remains an ordinary Image. It needs SVG XML (or a
@@ -305,20 +242,20 @@ export function circleSvg(data: any) {
     ? `<defs><linearGradient id="fill" gradientUnits="userSpaceOnUse" x1="0" x2="${width}" y1="0" y2="0">${stops
         .map(
           ([at, color]) =>
-            `<stop offset="${xml(at.includes('%') ? at : at + '%')}" stop-color="${xml(color)}"/>`
+            `<stop offset="${escapeXml(at.includes('%') ? at : at + '%')}" stop-color="${escapeXml(color)}"/>`
         )
         .join('')}</linearGradient></defs>`
     : '';
   const cap = data.round ? 'round' : 'butt';
   return svgUri(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${width}">${defs}<path d="${arc(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width}" viewBox="0 0 ${width} ${width}">${defs}<path d="${arc(
       1
-    )}${basic ? 'Z' : ''}" fill="${xml(data.maskColor || 'transparent')}" stroke="${xml(
+    )}${basic ? 'Z' : ''}" fill="${escapeXml(!data.maskColor || data.maskColor === 'transparent' ? 'none' : data.maskColor)}" stroke="${escapeXml(
       data.trackColor
     )}" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>${
       percent > 0
         ? `<path d="${arc(percent)}" fill="none" stroke="${
-            stops.length ? 'url(#fill)' : xml(data.fillColor)
+            stops.length ? 'url(#fill)' : escapeXml(data.fillColor)
           }" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>`
         : ''
     }</svg>`

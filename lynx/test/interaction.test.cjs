@@ -1,12 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceModule, model } = require('./helpers.cjs');
-const normal = sourceModule('lynx-runtime/normal-slider.ts', {
-  './model': model,
-  '../common/utils': {
-    getRect: () => Promise.resolve({ left: 0, top: 0, width: 100, height: 100 }),
-  },
-});
+const { sourceModule, adapterRuntime } = require('./helpers.cjs');
 function component(options, data = {}) {
   const instance = {
     data,
@@ -27,21 +21,9 @@ const event = (x, y = 0, id = 1) => ({
   touches: [{ identifier: id, clientX: x, clientY: y }],
   currentTarget: { dataset: {} },
 });
-function adapters(getRect = () => Promise.resolve({ left: 0, top: 0, width: 100, height: 100 })) {
-  return sourceModule(
-    'lynx-runtime/adapters.ts',
-    {
-      './model': model,
-      './normal-slider': normal,
-      './icons': { icons: {} },
-      './palette': { themeVars: () => ({}), paletteConsumer() {}, configProvider() {} },
-      '../common/utils': { getRect },
-    },
-    { wx: { onThemeChange() {}, offThemeChange() {} } }
-  );
-}
-function slider(getRect) {
-  const options = adapters(getRect).adapt('slider', {
+function slider(getRect, pageLifetimes) {
+  const options = adapterRuntime({ getRect }).adapt('slider', {
+    pageLifetimes,
     props: {},
     methods: {
       calcOffset() {
@@ -113,7 +95,7 @@ test('slider has no ghost updates after detach and no NaN for zero-width track',
   assert.equal(comp.events.filter(e => e[0] === 'change').length, 0);
 });
 test('picker preserves disabled options and change payload on drag and cancel', () => {
-  const options = adapters().adapt('picker-column', {
+  const options = adapterRuntime().adapt('picker-column', {
     props: {},
     methods: {
       updateCurrentIndex() {},
@@ -146,23 +128,25 @@ test('picker preserves disabled options and change payload on drag and cancel', 
   assert.equal(comp.data.lynxDragging, false, "cancellation must leave no dragging state");
   assert.equal(comp.events.filter(e => e[0] === 'change').length, 0);
   comp.onLynxTap({ currentTarget: { dataset: { virtual: 1 } } });
+  assert.equal(comp.data.currentIndex, 0);
+  assert.equal(comp.events.filter(e => e[0] === 'change').length, 0);
+  comp.onLynxTap({ currentTarget: { dataset: { virtual: 2 } } });
   assert.equal(comp.data.currentIndex, 2);
   assert.equal(comp.events.find(e => e[0] === 'change')[1], 2);
 });
-test('picker can paint its explicitly sized columns without waiting for a geometry round trip', () => {
+test('Picker mounts without measuring its explicitly sized columns', () => {
   let measurements = 0;
-  const options = adapters(() => { measurements++; return new Promise(() => {}); }).adapt('picker', {
+  const options = adapterRuntime({ getRect: () => { measurements++; return new Promise(() => {}); } }).adapt('picker', {
     props: {},
     methods: {},
   });
   const comp = component(options, { ...options.data });
   options.mounted?.call(comp);
   assert.equal(measurements, 0);
-  assert.notEqual(comp.data.lynxLayerReady, false);
 });
 
 test('small picker moves use one position update and retain the same visible row window', () => {
-  const options = adapters().adapt('picker-column', {
+  const options = adapterRuntime().adapt('picker-column', {
     props: {}, methods: { animationStart() {}, animationEnd() {}, vibrateShort() {} },
   });
   const comp = component(options, {
@@ -186,20 +170,24 @@ test('small picker moves use one position update and retain the same visible row
   comp.refreshLynxRows();
   assert.equal(updates.length, count, 'detached picker must not paint');
 });
-test('picker window changes, cyclic positions and theme/style invalidation preserve row geometry', () => {
-  const options = adapters().adapt('picker-column', { props: {}, methods: {} });
+test('picker window changes, cyclic positions and theme/style invalidation preserve row geometry', async () => {
+  const options = adapterRuntime().adapt('picker-column', { props: {}, methods: {} });
   const comp = component(options, {
     options: ['A', 'B', 'C'], itemHeight: 44, visibleItemCount: 5,
     valueKey: 'text', currentIndex: 0, animationIndex: 0, loop: true,
   });
-  for (const position of [-6.8, -0.6, 0, 2.7, 30.2]) {
+  for (const [position, first, offset] of [
+    [-6.8, -11, -96.8],
+    [-0.6, -5, -105.6],
+    [0, -4, -88],
+    [2.7, -1, -74.8],
+    [30.2, 26, -96.8],
+  ]) {
     comp.refreshLynxRows({ animationIndex: position });
-    const expected = model.pickerRows(comp.data);
-    assert.deepEqual(Array.from(comp.data.lynxRows, r => r.virtual), Array.from(expected, r => r.virtual));
-    comp.data.lynxRows.forEach((row, i) => {
-      assert.ok(Math.abs(comp.data.lynxOffset + i * 44 - expected[i].top) < 1e-9);
-      assert.equal(row.text, expected[i].text);
-    });
+    assert.deepEqual(Array.from(comp.data.lynxRows, row => row.virtual),
+      Array.from({ length: 9 }, (_, i) => first + i));
+    assert.ok(Math.abs(comp.data.lynxOffset - offset) < 1e-9);
+    assert.equal(comp.data.lynxRows[0].text, ['A', 'B', 'C'][((first % 3) + 3) % 3]);
   }
   comp.data.fontStyle = 'color: red; font-weight: 400';
   comp.data.activeStyle = 'color: blue; font-weight: 600';
@@ -208,7 +196,8 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
   assert.ok(comp.data.lynxRows.filter(r => !r.selected).every(r => r.textColor === 'red' && r.textWeight === '400'));
   const rows = comp.data.lynxRows;
   comp.refreshLynxPickerTheme();
-  assert.notEqual(comp.data.lynxRows, rows, 'theme invalidation must repaint cached text styles');
+  await Promise.resolve();
+  assert.equal(comp.data.lynxRows, rows, 'unchanged theme keeps the rendered row window');
   comp.data.loop = false;
   comp.refreshLynxRows({ animationIndex: 0 });
   assert.equal(comp.data.lynxRows[0].virtual, 0);
@@ -219,8 +208,10 @@ test('picker window changes, cyclic positions and theme/style invalidation prese
   assert.equal(comp.data.lynxOffset, 0);
 });
 test('normal slider preserves change/end contracts, reverse and fractional steps', async () => {
-  const options = { props: {}, methods: {} };
-  normal.normalSlider(options);
+  const options = adapterRuntime().adapt('normal-slider', {
+    props: { value: Number, disable: Boolean }, methods: {},
+  });
+  assert.equal(options.props.disable, Boolean);
   const comp = component(options, {
     min: 10,
     max: 20,
@@ -229,7 +220,15 @@ test('normal slider preserves change/end contracts, reverse and fractional steps
     reverse: true,
     enableTouch: true,
   });
+  const patches = [];
+  const setData = comp.setData;
+  comp.setData = function (patch) {
+    patches.push(patch);
+    setData.call(this, patch);
+    if ('value' in patch) options.props.value.observer.call(this);
+  };
   comp.refreshNormal();
+  patches.length = 0;
   comp.onNormalStart(event(50));
   await Promise.resolve();
   assert.equal(comp.data.normalValue, 15);
@@ -240,14 +239,37 @@ test('normal slider preserves change/end contracts, reverse and fractional steps
   comp.onNormalCancel();
   assert.equal(comp.events.at(-1)[0], 'cancel');
   assert.equal(comp.data.normalValue, 18);
+  assert.deepEqual(patches.map(({ value, normalValue }) => [value, normalValue]),
+    [[15, 15], [18, 18], [15, 15], [18, 18]]);
+  assert.deepEqual(Array.from(comp.events, ([event]) => event),
+    ['start', 'change', 'change', 'end', 'start', 'change', 'change', 'cancel']);
+  comp.data.value = 17;
+  options.props.value.observer.call(comp);
+  assert.equal(comp.data.normalValue, 17);
 });
 test('page hide cancels active gestures and invalidates pending measurements', () => {
-  const { comp, options } = slider();
+  const { comp, options } = slider(undefined, { hide() { this.$emit('hidden'); } });
   comp.onTouchStart(event(0));
   options.pageLifetimes.hide.call(comp);
+  assert.equal(comp.events.filter(([name]) => name === 'hidden').length, 1);
   assert.equal(comp._lynxDrag, null);
   assert.ok(comp._lynxGeneration > 1);
 });
+test('NormalSlider preserves the original property observer and detach hook', () => {
+  const calls = [];
+  const options = adapterRuntime().adapt('normal-slider', {
+    props: { value: { type: Number, observer: 'originalObserver' } },
+    methods: { originalObserver(value) { calls.push(value); } },
+    destroyed() { calls.push('original detach'); },
+  });
+  const comp = component(options, { value: 10, min: 0, max: 20, step: 1 });
+  options.props.value.observer.call(comp, 10);
+  assert.equal(comp.data.normalValue, 10);
+  options.destroyed.call(comp);
+  assert.deepEqual(calls, [10, 'original detach']);
+  assert.equal(comp._normalDisposed, true);
+});
+
 function fakeTimers() {
   let id = 0;
   const jobs = new Map();

@@ -1,5 +1,5 @@
 // Pure visual calculation: no timers, bridge calls or DOM mutation.
 function opacity(virtual, position, visible) {
-  return Math.max(0.15, 1 - Math.abs(virtual - position) / ((visible || 5) / 2 + 1));
+  return Math.max(0, 1 - 2 * Math.abs(virtual - position) / (visible || 5));
 }
 module.exports = { opacity: opacity };
