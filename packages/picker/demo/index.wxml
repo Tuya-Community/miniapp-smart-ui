@@ -1,3 +1,16 @@
+<demo-block title="{{I18n.t('pickerReplaceOptions')}}">
+  <view class="reuse-tip">{{I18n.t('pickerReplaceInstructions')}}</view>
+  <view id="select-last" class="reuse-btn" bind:tap="selectReplacementLast">{{I18n.t('pickerSelectLast')}}</view>
+  <view id="replace-options" class="reuse-btn" bind:tap="switchReplacementOptions">{{I18n.t('switchDataSource')}}</view>
+  <view class="reuse-tip">{{I18n.t('pickerResetEnabled')}}</view>
+  <smart-picker id="replace-controlled" active-index="{{0}}" columns="{{replacementColumns}}" />
+  <view class="reuse-tip">{{I18n.t('pickerResetDisabled')}}</view>
+  <smart-picker id="replace-preserved" active-index="{{0}}" auto-reset="{{false}}" columns="{{replacementColumns}}" />
+  <view id="read-selections" class="reuse-btn" bind:tap="readReplacementSelections">{{I18n.t('pickerReadSelections')}}</view>
+  <view id="controlled-selection" class="reuse-tip">{{I18n.t('pickerResetEnabled')}}: {{replacementSelection}}</view>
+  <view id="preserved-selection" class="reuse-tip">{{I18n.t('pickerResetDisabled')}}: {{preservedSelection}}</view>
+</demo-block>
+
 <demo-block title="{{I18n.t('basicUsage')}}">
   <smart-picker
     item-height="{{ isA11y ? 52 : 44 }}"

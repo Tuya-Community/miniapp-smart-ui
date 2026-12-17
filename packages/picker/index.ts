@@ -58,19 +58,18 @@ SmartComponent({
     columns: {
       type: Array,
       value: [],
-      observer(columns = []) {
+      observer(columns = [], previousColumns?: any[]) {
         this.simple = columns.length && !columns[0].values;
         this.buildRenderColumns();
 
         if (Array.isArray(this.children) && this.children.length) {
-          this.setColumns().catch(() => {});
+          this.setColumns(previousColumns).catch(() => {});
         }
       },
     },
     /**
-     * 列数据（columns）变化时，是否把发生变化的列重置回第 0 项。默认 true 保持历史行为。
-     * 传 false 后定位由各列 activeIndex 驱动——安卓容器上库内重置（setIndex(0)）会
-     * 异步覆盖 activeIndex 定位，跨数据源复用滚轮时初始档位丢失，此场景建议传 false。
+     * 列数据（columns）变化时，是否把未指定 activeIndex 的变化列重置回第 0 项。
+     * 默认 true；显式传入列级或全局 activeIndex 时始终由该索引定位。
      */
     autoReset: {
       type: Boolean,
@@ -218,16 +217,41 @@ SmartComponent({
       return win && win.windowed ? win.start + localIndex : localIndex;
     },
 
-    setColumns() {
+    setColumns(previousColumns?: any[]) {
       const columns = this.normalizedColumns();
+      const previous =
+        previousColumns?.length && !previousColumns[0].values
+          ? [{ values: previousColumns }]
+          : previousColumns;
       const stack = columns.map((column: Column, index: number) => {
         // 窗口化列由 renderColumns（wxml）响应式驱动，不走命令式全量下发
         if (this._windows[index] && this._windows[index].windowed) {
           return Promise.resolve();
         }
-        // autoReset=false 时定位由各列 activeIndex 驱动：安卓容器上库内重置
-        // （setIndex(0)）会异步覆盖 activeIndex 定位，跨数据源复用滚轮时档位丢失
-        return this.setColumnValues(index, column.values, this.data.autoReset);
+        // 受控列由 activeIndex 定位，避免异步 setIndex(0) 覆盖同批下发的新索引。
+        const activeIndex = column.activeIndex ?? this.data.activeIndex;
+        const needReset =
+          this.data.autoReset && (activeIndex === null || activeIndex === undefined);
+        const child = this.getColumn(index);
+        const previousOptions = previous
+          ? previous[index]?.values || []
+          : child?.data.options || [];
+        const optionsChanged =
+          this.data.autoReset &&
+          (previousOptions.length !== column.values.length ||
+            JSON.stringify(previousOptions) !== JSON.stringify(column.values));
+        return this.setColumnValues(index, column.values, needReset).then(() => {
+          if (!optionsChanged || !this.data.autoReset) return;
+          // Read the latest index after the async options update, rather than
+          // overwriting an index delivered later in the same render batch.
+          const current = this.normalizedColumns()[index];
+          const currentIndex = current?.activeIndex ?? this.data.activeIndex;
+          const currentChild = this.getColumn(index);
+          if (currentIndex === null || currentIndex === undefined || !currentChild) return;
+          // Match the activeIndex observer's clamping, disabled-item and loop handling.
+          currentChild.updateCurrentIndex(currentIndex);
+          currentChild.updateVisibleOptions();
+        });
       });
       return Promise.all(stack);
     },

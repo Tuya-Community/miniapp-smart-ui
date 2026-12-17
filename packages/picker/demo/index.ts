@@ -19,6 +19,10 @@ const durationColumns = () => [
 SmartComponent({
   data: {
     isA11y: false,
+    replacementColumns: ['A', 'B', 'C'],
+    replacementAlternate: false,
+    replacementSelection: '0 / A',
+    preservedSelection: '0 / A',
     activeIndex: 3,
     column1: [
       I18n.t('hangzhou'),
@@ -126,6 +130,25 @@ SmartComponent({
   },
 
   methods: {
+    selectReplacementLast() {
+      this.selectComponent('#replace-controlled').setColumnIndex(0, 2);
+      this.selectComponent('#replace-preserved').setColumnIndex(0, 2);
+    },
+    switchReplacementOptions() {
+      const replacementAlternate = !this.data.replacementAlternate;
+      this.setData({
+        replacementAlternate,
+        replacementColumns: replacementAlternate ? ['X', 'Y', 'Z'] : ['A', 'B', 'C'],
+      });
+    },
+    readReplacementSelections() {
+      const controlled = this.selectComponent('#replace-controlled');
+      const preserved = this.selectComponent('#replace-preserved');
+      this.setData({
+        replacementSelection: `${controlled.getColumnIndex(0)} / ${controlled.getColumnValue(0)}`,
+        preservedSelection: `${preserved.getColumnIndex(0)} / ${preserved.getColumnValue(0)}`,
+      });
+    },
     onChange1(event) {
       const { value, index } = event.detail;
       console.log(`Value: ${value}, Index：${index}`);
