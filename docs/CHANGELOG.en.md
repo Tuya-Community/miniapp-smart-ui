@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.13.10 (Unreleased)
+
+### Features ✨
+
+- Introduce Lynx support for its first official release, with isolated component artifacts while the default entry remains WebView. Earlier experimental packages are not part of the official release history ([PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)).
+- Provide an isolated renderer entry, layout-property and slot manifests for the paired Ray wrapper to select WebView / Lynx implementations by page configuration, without generating a React bridge in application projects.
+- Integrate Lynx builds, WebView isolation checks and npm archive validation into the build process. WebView components retain the v2.13.9 implementation and fixes.
+
+> These changes are planned for the next official release. This section does not indicate that a release has occurred or that all Lynx functionality has been accepted.
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛

@@ -1,5 +1,25 @@
 # 更新日志
 
+## v2.13.10（未发布）
+
+### Features ✨
+
+- 首次正式接入 Lynx：提供独立的 Lynx 组件产物，默认入口继续使用 WebView；此前实验包不计入正式发布历史（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
+- 提供独立渲染入口、布局属性和槽位清单，供配套 Ray 包装层按页面配置选择 WebView / Lynx 实现，不再由业务本地生成 React bridge。
+- 将 Lynx 构建、WebView 隔离检查和 npm 归档校验接入构建流程；WebView 组件沿用 v2.13.9 的逻辑和修复。
+
+> 本节为下一个正式版本的待发布内容，不代表已经发布或完成全部 Lynx 功能验收。
+
+<details>
+<summary>开发验证记录（实验包，非正式发布历史）</summary>
+
+- 2026-10-27：独立 Lynx 构建、逻辑与挂载测试，MiniPack 编译和归档检查。见 [门禁记录](lynx/evidence/validation-2026-10-27.json)。
+- 2026-10-28：早期 Slider 包装层及 Picker 适配。见 [Slider 记录](lynx/evidence/smart-ui-slider-wrapper-2026-10-28.md)及 [Picker 记录](lynx/evidence/picker-time-color-2026-10-27.md)。
+- 2026-10-29：Lynx 生成目录与 WebView 哈希隔离检查。见 [提交校验记录](lynx/evidence/precommit-2026-10-29.md)。
+- 2026-11-12：构建、包入口和归档验证。见 [构建与归档记录](lynx/evidence/publish-build-2026-11-12.md)。
+
+</details>
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛
@@ -10,18 +30,6 @@
 - picker-column：修复 2026 年 10 月 28 日的选项缓存改动（[458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)）引入的滚轮卡顿。重复下发相同选项时跳过重绘，避免打断惯性滚动；同时修复首次拖动失效及选项变化后停到失效位置的问题（[PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)）。短拖松手吸附时，仅更新选项文案会保留吸附动画。
 - switch：修正文档中的受控状态示例（[PR #248](https://github.com/Tuya-Community/miniapp-smart-ui/pull/248)）。
 - bottom-sheet：修复拖拽后关闭再打开时仍停留在上次吸附高度的问题。重开时恢复配置的初始档位，未配置时恢复内容的自然高度（[PR #253](https://github.com/Tuya-Community/miniapp-smart-ui/pull/253)）。
-
-## Lynx 预览版变更
-
-- 退役业务本地生成的 React bridge。Ray 包装层通过页面配置和 Context 选择组件实现。原生入口继续提供独立的 Lynx 产物。
-- 组件清单改为本地构建产物。Picker 列的稳定类名 `smart-lynx-picker-columns` 可用于隔离 WebView 遮罩重置。
-
-### 早期适配记录
-
-- 2026-10-27：引入独立 Lynx 构建、逻辑与挂载测试，并记录 MiniPack 组件树编译和归档检查。见 [门禁记录](lynx/evidence/validation-2026-10-27.json)。
-- 2026-10-28：早期 Ray Slider 包装层透传 Lynx 模式并解析默认圆角，保留公开属性和事件。另登记 Picker 首帧文案延迟。见 [Slider 记录](lynx/evidence/smart-ui-slider-wrapper-2026-10-28.md)及 [Picker 记录](lynx/evidence/picker-time-color-2026-10-27.md)。
-- 2026-10-29：核对 Lynx 生成目录与 WebView 哈希隔离。见 [提交校验记录](lynx/evidence/precommit-2026-10-29.md)。
-- 2026-11-12：将 Lynx 构建和归档验证接入默认构建，检查包入口、组件闭包和原 WebView 文件。见 [构建与归档记录](lynx/evidence/publish-build-2026-11-12.md)。
 
 ## v2.13.8 (2026-12-8)
 
