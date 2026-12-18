@@ -1,0 +1,56 @@
+/* eslint-disable */
+var style = require('../wxs/style.wxs');
+
+function popupStyle(data) {
+  var insetBase = 'env(safe-area-inset-bottom) + 16px';
+  var minimum = data.safeAreaInsetBottomMin;
+  var offset = minimum > 16 ? (data.lynxSafeBottomOffset || minimum) + 'px' : null;
+  var safeBottom = data.safeAreaInsetBottom ? offset || 'calc(' + insetBase + ')' : null;
+
+  var transformStyle = null;
+  if (data.position === 'bottom') {
+    // Move the box past its margin when leaving the viewport.
+    transformStyle = safeBottom
+      ? 'transform: translate3d(0, calc(100% + ' + (offset || insetBase) + '), 0)'
+      : 'transform: translate3d(0, 100%, 0)';
+  }
+
+  return style([
+    {
+      'margin-bottom': safeBottom,
+      'z-index': data.zIndex,
+      '-webkit-transition-duration': data.currentDuration + 'ms',
+      'transition-duration': data.currentDuration + 'ms',
+    },
+    data.status === 'enter' ? null : transformStyle,
+    data.display ? null : 'display: none',
+    data.customStyle,
+  ]);
+}
+
+function maskStyle(data) {
+  var isTargetFrame = data.classes.indexOf(' ' + data.status + '-to-class') !== -1;
+  var visible = data.status === 'enter' ? isTargetFrame : !isTargetFrame;
+
+  return style([
+    {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      width: '100%',
+      height: '100%',
+      'background-color': 'var(--overlay-background-color, var(--smart-ui-overlay, rgba(0, 0, 0, 0.7)))',
+      'z-index': data.zIndex,
+      opacity: visible ? '1' : '0',
+      'transition-property': 'opacity',
+      'transition-duration': data.currentDuration + 'ms',
+      'transition-timing-function': 'ease',
+    },
+    data.overlayStyle,
+  ]);
+}
+
+module.exports = {
+  popupStyle: popupStyle,
+  maskStyle: maskStyle,
+};

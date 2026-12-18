@@ -1,5 +1,11 @@
 # 更新日志
 
+## v2.14.0（未发布）
+
+### Features ✨
+
+- 新增 Lynx 渲染支持，提供独立组件产物及配套 Ray 接入能力，保持现有 WebView 入口和组件行为不变（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛

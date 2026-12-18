@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.14.0 (Unreleased)
+
+### Features ✨
+
+- Add Lynx rendering support with isolated component artifacts and integration for the paired Ray wrapper, preserving the existing WebView entry and component behavior ([PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)).
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛
