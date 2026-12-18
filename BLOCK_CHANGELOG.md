@@ -1,5 +1,11 @@
 # 升级注意事项
 
+## v2.13.9 (2026-12-17)
+
+### 升级提示
+
+- Picker / DatetimePicker：`2.13.8` 包含 10 月 28 日的选项缓存改动（[458e90c](https://github.com/Tuya-Community/miniapp-smart-ui/commit/458e90c122e2bd87ce4d5dcc073aad963a761f91)）。如果业务在滚动过程中重复下发同一组选项，滚轮可能卡顿或跳回旧位置。升级至 `2.13.9` 即可获得修复，现有属性及事件用法无需迁移（[PR #255](https://github.com/Tuya-Community/miniapp-smart-ui/pull/255)）。
+
 ## v2.13.5 (2026-9-10)
 
 ### Features ✨

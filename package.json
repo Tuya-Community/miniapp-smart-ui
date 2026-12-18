@@ -1,6 +1,6 @@
 {
   "name": "@tuya/miniapp-smart-ui",
-  "version": "2.13.7",
+  "version": "2.14.0-beta-0",
   "author": "MiniApp Team",
   "license": "MIT",
   "miniprogram": "lib",
@@ -13,7 +13,7 @@
     "prepare": "husky install",
     "release": "sh build/release.sh",
     "build:icon": "yarn && node build/generate-icon/index.js",
-    "build": "yarn && MODE=build npx gulp -f build/compiler.js --series buildEs buildLib buildExample && yarn run build:lynx && yarn run verify:package",
+    "build": "yarn && MODE=build NODE_OPTIONS=--no-experimental-fetch npx gulp -f build/compiler.js --series buildEs buildLib buildExample && yarn run build:lynx && yarn run verify:package",
     "build:wx": "node build/wx.mjs",
     "test": "TZ=Asia/Shanghai jest",
     "test:watch": "jest --watch",
