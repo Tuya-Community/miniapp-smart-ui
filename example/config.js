@@ -147,7 +147,7 @@ export default [
       },
       {
         path: '/count-down',
-        title: I18n.t('countDown'),
+        title: I18n.t('homeCountDownTitle'),
       },
       {
         path: '/divider',
