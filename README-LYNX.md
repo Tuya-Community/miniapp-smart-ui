@@ -1,6 +1,6 @@
-# Smart UI Lynx 适配
+# Smart UI Nova（Lynx）适配
 
-Ray 项目接入见 [接入指南](GUIDE-LYNX-WEBVIEW.md)。
+> 原生小程序快速上手见 [快速开始（Nova）](./docs/quickstart-nova.md)（[English](./docs/quickstart-nova.en.md)）；Ray 项目接入见 [Ray 双渲染接入概览](./GUIDE-LYNX-WEBVIEW.md)。
 
 在 Lynx 下，通过 `custom-class`、`icon-class` 等属性透传 Smart UI 内部类名来复用其伪元素装饰不受支持。
 
