@@ -23,7 +23,7 @@
 
 ## 使用之前
 
-项目需要接入 Nova 渲染或同时支持 Nova 与 WebView 时，请先阅读 [快速开始（Nova）](./docs/quickstart-nova.md)；Ray 项目可参见 [双渲染接入概览](./GUIDE-LYNX-WEBVIEW.md)，详细适配与构建说明见 [Nova（Lynx）适配说明](./README-LYNX.md)。
+项目需要接入 Nova 渲染或同时支持 Nova 与 WebView 时，请先阅读 [快速开始（Nova）](./docs/quickstart-nova.md)；Ray 项目可参见 [双渲染接入概览](./GUIDE-LYNX-WEBVIEW.md)，详细适配与构建说明见 [Nova 适配说明](./README-LYNX.md)。
 
 使用 Smart UI 前，请确保你已经学习过智能小程序官方的 [快速开始](https://developer.tuya.com/cn/miniapp/develop/miniapp/guide/start/smart) 和 [小程序组件介绍](https://developer.tuya.com/cn/miniapp/develop/miniapp/framework/component/intro)。
 

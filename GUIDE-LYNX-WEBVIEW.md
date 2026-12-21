@@ -1,4 +1,4 @@
-# Ray 项目接入 Smart UI Nova（Lynx）
+# Ray 项目接入 Smart UI Nova
 
 React/Ray 业务优先安装配套的 `@ray-js/smart-ui`（`2.14.0-beta-1` 及以上），由包装层精确依赖本底层库；不再要求每个业务复制适配器或访问组件库源码。原生小程序接入见 [快速开始（Nova）](./docs/quickstart-nova.md)。
 

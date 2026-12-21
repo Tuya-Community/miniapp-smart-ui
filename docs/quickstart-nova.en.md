@@ -46,10 +46,10 @@ Component props and events remain the same as documented for WebView:
 
 ### Slot Metadata (Optional)
 
-When referencing `/lynx/lib` directly, you can pass `lynx-has-default-slot` and `lynx-slot-names` on components with default or named slots so empty-content checks work accurately. Omitting them keeps slot content rendered to avoid accidental removal:
+When referencing `/lynx/lib` directly, you can pass the boolean `lynx-has-default-slot` and comma-separated string `lynx-slot-names` (for example, `"title,right-icon"`) on components with default or named slots so empty-content checks work accurately. Omitting them keeps slot content rendered to avoid accidental removal:
 
 ```html
-<smart-cell title="Title" lynx-slot-names="{{ ['right-icon'] }}">
+<smart-cell title="Title" lynx-slot-names="right-icon">
   <smart-icon slot="right-icon" name="arrow" />
 </smart-cell>
 ```
@@ -67,4 +67,4 @@ When referencing `/lynx/lib` directly, you can pass `lynx-has-default-slot` and 
 - **`IndexBar` container height**: Under Nova, `IndexBar` uses an internal vertical `ScrollView`; prefer a fixed-height parent container.
 - **No internal pseudo-element class forwarding**: Forwarding internal Smart UI class names via `custom-class` or `icon-class` to reuse pseudo-element decorations is not supported under Nova.
 
-For per-component adaptation details and local verification commands, see [Smart UI Nova (Lynx) Adaptation Guide (Chinese)](../README-LYNX.md).
+For per-component adaptation details and local verification commands, see [Smart UI Nova Adaptation Guide (Chinese)](../README-LYNX.md).

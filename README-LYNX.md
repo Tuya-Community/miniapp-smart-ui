@@ -1,4 +1,4 @@
-# Smart UI Nova（Lynx）适配
+# Smart UI Nova 适配
 
 > 原生小程序快速上手见 [快速开始（Nova）](./docs/quickstart-nova.md)（[English](./docs/quickstart-nova.en.md)）；Ray 项目接入见 [Ray 双渲染接入概览](./GUIDE-LYNX-WEBVIEW.md)。
 

@@ -46,10 +46,10 @@ npm i @tuya/miniapp-smart-ui@2.14.0-beta-0
 
 ### 插槽元数据（可选）
 
-直接引用 `/lynx/lib` 入口时，若组件包含默认插槽或具名插槽，可传入 `lynx-has-default-slot`、`lynx-slot-names` 帮助组件判断空内容；不传时会保留内容以避免误删：
+直接引用 `/lynx/lib` 入口时，若组件包含默认插槽或具名插槽，可传入布尔值 `lynx-has-default-slot` 与英文逗号分隔的字符串 `lynx-slot-names`（如 `"title,right-icon"`）帮助组件判断空内容；不传时会保留内容以避免误删：
 
 ```html
-<smart-cell title="标题" lynx-slot-names="{{ ['right-icon'] }}">
+<smart-cell title="标题" lynx-slot-names="right-icon">
   <smart-icon slot="right-icon" name="arrow" />
 </smart-cell>
 ```
@@ -67,4 +67,4 @@ npm i @tuya/miniapp-smart-ui@2.14.0-beta-0
 - **`IndexBar` 容器高度**：在 Nova 下使用内部竖向 `ScrollView`，推荐为父容器设置固定高度。
 - **不支持伪元素类透传**：通过 `custom-class`、`icon-class` 透传 Smart UI 内部类名以复用其伪元素装饰在 Nova 下不受支持。
 
-更多组件适配细节与构建验证说明见 [Smart UI Nova（Lynx）适配说明](../README-LYNX.md)。
+更多组件适配细节与构建验证说明见 [Smart UI Nova 适配说明](../README-LYNX.md)。
