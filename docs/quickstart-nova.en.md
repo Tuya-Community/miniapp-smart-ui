@@ -4,7 +4,7 @@ category: Guide
 
 # Quick Start (Nova)
 
-Nova (formerly codenamed Lynx) is Tuya MiniApp's native rendering engine. Starting from `2.14.0-beta-0`, `@tuya/miniapp-smart-ui` ships isolated Nova build artifacts (`lynx/lib` and `lynx/dist`) alongside the existing WebView artifacts so pages in the same project can adopt Nova incrementally.
+Nova is Tuya MiniApp's native rendering engine. Starting from `2.14.0-beta-0`, `@tuya/miniapp-smart-ui` ships isolated Nova build artifacts (`lynx/lib` and `lynx/dist`) alongside the existing WebView artifacts so pages in the same project can adopt Nova incrementally.
 
 > **Using Ray / React?** Install `@ray-js/smart-ui` instead. The Ray wrapper pins the matching `@tuya/miniapp-smart-ui` version and provides `withSmartUI`, `SmartUIPage`, and automatic per-page renderer routing without manual `/lynx/lib` imports. See [`@ray-js/smart-ui` Quick Start (Nova)](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.en.md) or the [Ray dual-renderer overview (Chinese)](../GUIDE-LYNX-WEBVIEW.md).
 

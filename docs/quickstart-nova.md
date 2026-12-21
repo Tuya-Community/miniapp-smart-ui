@@ -4,7 +4,7 @@ category: 开发指南
 
 # 快速开始（Nova）
 
-Nova（原内部代号 Lynx）是涂鸦小程序的原生渲染引擎。`@tuya/miniapp-smart-ui` 从 `2.14.0-beta-0` 起提供与 WebView 完全隔离的 Nova 组件产物（`lynx/lib`、`lynx/dist`），支持同一项目中按页面分别使用 Nova 与 WebView 渲染。
+Nova 是涂鸦小程序的原生渲染引擎。`@tuya/miniapp-smart-ui` 从 `2.14.0-beta-0` 起提供与 WebView 完全隔离的 Nova 组件产物（`lynx/lib`、`lynx/dist`），支持同一项目中按页面分别使用 Nova 与 WebView 渲染。
 
 > **Ray / React 项目请直接使用 `@ray-js/smart-ui`**：React 包装层已精确锁定底层 `@tuya/miniapp-smart-ui` 版本，并提供 `withSmartUI`、`SmartUIPage` 与自动分流能力，业务无需直接引用 `/lynx/lib` 路径。Ray 接入步骤见 [`@ray-js/smart-ui` 快速开始（Nova）](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.md) 或本仓 [Ray 双渲染接入概览](../GUIDE-LYNX-WEBVIEW.md)。
 
