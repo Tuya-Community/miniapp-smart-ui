@@ -1,4 +1,4 @@
-# Smart UI Lynx 提交前验证（2026-10-29）
+# Smart UI Nova 提交前验证（2026-10-29）
 
 分支：`codex/lynx-smart-ui`。原版基线：`45e7e1e30529f79f86f4876f1af42523286c76a1`。
 负责人：用户委托 Codex 检查、提交和推送当前适配；本轮新增代码变更仅为
@@ -14,7 +14,7 @@
 | `yarn test:lynx:render` | 11 项全部通过 |
 | `yarn test --runInBand` | 117 套件、1094 项测试、51 个快照全部通过 |
 | `eslint lynx/overrides --ext .ts` | 通过，无新增错误 |
-| `node --check`：三个 Lynx 构建脚本及 Jest 配置 | 通过 |
+| `node --check`：三个 Nova 构建脚本及 Jest 配置 | 通过 |
 | `npm pack --dry-run --json --ignore-scripts` | 2341 项文件；归档预估 911613 字节；70 组件两种产物入口完整，排除 overrides/test/evidence/ray/.generated |
 | `git diff --check` / 暂存区检查 | 通过 |
 

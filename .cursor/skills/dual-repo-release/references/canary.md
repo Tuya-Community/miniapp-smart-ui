@@ -6,7 +6,7 @@
 
 1. 记录两个仓库的 `git status --short`、当前分支、HEAD、远端地址。保留其他人的改动；远端 Actions 不包含本地未提交的内容。需要提交/推送任务改动时按用户授权和仓库规则处理。
 2. miniapp 默认选用户所说的当前分支；Ray 优先使用已包含对应封装/API 改动的同名远端分支。不存在时检查 Ray 当前分支是否包含所需封装，不能直接把 miniapp 分支名当作 Ray 分支，更不能静默回退到 `release/2.x`。无法判断时询问 Ray 的目标分支。
-3. 查看所选 ref 上工作流内容，核对发布包名。**miniapp 的 `codex/lynx` 分支在 `publish-canary.yml` 中转发到 `publish-lynx-beta.yml`，发布的是独立 Lynx 包，不能用于主包 canary。** 用户明确要 Lynx 时转用独立 Lynx 工作流；主包预览需先选定包含所需代码且不走此转发的分支，不得自动删改分流。
+3. 查看所选 ref 上工作流内容，核对发布包名。**miniapp 的 `codex/lynx` 分支在 `publish-canary.yml` 中转发到 `publish-lynx-beta.yml`，发布的是独立 Nova 包，不能用于主包 canary。** 用户明确要 Nova 时转用独立 Nova 工作流；主包预览需先选定包含所需代码且不走此转发的分支，不得自动删改分流。
 4. 两个仓库目标 ref 都必须包含 `publish-canary.yml`。Ray 新工作流首次需合入默认分支才可手动触发，并同步到目标分支；遇到未注册/404/422 先检查工作流是否就绪，不通过触发其他发布工作流绕过。
 5. `gh auth status` 可用，两个仓库已配置 `NPM_TOKEN`（只查 secret 名称，不读取值）。默认 `dist_tag=canary`；多人同时验证可用 `canary-<用途>`。禁止 `latest`、`beta`。安装时优先提供完整版本，因为可变 tag 会被后续发布覆盖。
 

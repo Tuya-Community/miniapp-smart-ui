@@ -1,12 +1,12 @@
 # Picker 时间列真机空白排查与修正
 
-2026-10-27，xiaose / Codex；植物 TV 灯光循环开始时间，iOS Lynx。
+2026-10-27，xiaose / Codex；植物 TV 灯光循环开始时间，iOS Nova。
 
 - 小时/分钟数据、行/文字及尺寸齐全，颜色变量却读回透明；普通行/选中行还存在未解析的字重 var 表达式。
 - 第一版仅给 Text 传具体颜色，计算色正常，但实际仍空白，用户确认失败；不将该轮标记通过。
 - 组合样式的临时对照曾恢复时间列，但第二版新包中即使颜色/字重读回正确，用户仍确认空白。第三轮严格命中 `.smart-picker__columns` 设置 z-index:2 后整列真实绘制恢复；因此最终还需明确列区域的绘制层级，不能把前两版标记为修复完成。
-- 因此在 Lynx 独立 Picker 列的数据刷新中解析主题、fontStyle、activeStyle 的颜色与字重，将具体值传入列根/行/Text/单位；ConfigProvider 和系统主题变化重新刷新。
-- 原版 packages、dist、lib 不变，不改业务时间/DP 逻辑，不替换成系统时间选择器。业务联编前先执行本仓库 build:lynx，再 prepare-smart-ui-local；后者仅消费现有 Lynx 构建目录。
+- 因此在 Nova 独立 Picker 列的数据刷新中解析主题、fontStyle、activeStyle 的颜色与字重，将具体值传入列根/行/Text/单位；ConfigProvider 和系统主题变化重新刷新。
+- 原版 packages、dist、lib 不变，不改业务时间/DP 逻辑，不替换成系统时间选择器。业务联编前先执行本仓库 build:lynx，再 prepare-smart-ui-local；后者仅消费现有 Nova 构建目录。
 - 同时处理追加的分割线差异：移除原生转换后遗留的黑色上下边框，DateTimePicker 通过内部私有标记选择原版 alpha 0.3 的 0.5px 渐变细线；普通 Picker 继续使用实线 token。颜色/渐变在主题刷新时解析为具体值。
 - 第三版实际用户仍报告“全白”；静态层级读回正确但未绘制。临时样式编辑后的恢复只能算诊断现象，不能当成持久修复。
 - 第四版改为纵向正常流 track，有限行整体 translateY 位移；细线使用 frame 内正常流节点，避免多层绝对定位的子节点。保留原触摸/索引/事件合同。
@@ -16,7 +16,7 @@
 
 第四版重推后仍空白，正常流节点/尺寸已验证生效。临时修改标题字号触发整个弹层重排后，真实时间列和浅色细线一起出现。此前临时编辑某些层级或颜色后的恢复不能证明对应样式就是根因。
 
-第五版在 build/lynx-ray.cjs 生成的 Lynx Picker/DateTimePicker 分流入口中增加预留高度容器，等公开 selector query 的原生布局回调后再挂载内部组件。保留值、事件、ref，卸载后忽略晚到回调；不更改 WebView、不改为系统 Picker、不使用定时轮询。新增测试验证挂载边界和清理后，test:lynx 为 31 项通过。业务包已推送，实际验收待回填。
+第五版在 build/lynx-ray.cjs 生成的 Nova Picker/DateTimePicker 分流入口中增加预留高度容器，等公开 selector query 的原生布局回调后再挂载内部组件。保留值、事件、ref，卸载后忽略晚到回调；不更改 WebView、不改为系统 Picker、不使用定时轮询。新增测试验证挂载边界和清理后，test:lynx 为 31 项通过。业务包已推送，实际验收待回填。
 
 业务证据与开发记录位于 IPC 面板仓库 docs/ai-devlog/smart-ui-lynx-picker-time-color-2026-10-27.md。
 

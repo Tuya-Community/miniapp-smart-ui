@@ -6,7 +6,7 @@
 
 Android 15 / OnePlus PJD110 / TEST-涂鸦 7.13.0 / Lynx 4.0.2，IPC 移动摄像机“路径→创建路径→设置名称”的 Field 传 `maxlength=-1`。原生输入节点有尺寸、可命中且已聚焦，但键盘输入没有文字；临时只将原生 maxlength 改为 500 后立即能输入，Field change 和业务值正常更新。同机 WebView 原实现可输入、取消后页面正常。
 
-- `build/lynx.cjs` 仅对 Lynx Field 的 input/textarea 生成模板，将 -1 映射为 `1000000000`。公开 props/JS 仍为 -1，显式 0/正数不变，业务 50 Unicode 码点校验继续生效。
+- `build/lynx.cjs` 仅对 Nova Field 的 input/textarea 生成模板，将 -1 映射为 `1000000000`。公开 props/JS 仍为 -1，显式 0/正数不变，业务 50 Unicode 码点校验继续生效。
 - INT_MAX 数字及十进制字符串经当前桥接后均不可作为安全替代；使用经过真机验证的十亿原生上限，理论上限属于组件兼容限制，不宣称数学意义的无限字符。没有将业务限制偷偷改为 50 个 UTF-16 单元。
 - 原版 `packages/`、WebView `dist/`、`lib/` 不变，没有修改 node_modules 或底座。
 - 另发现调用方直接卸载整个 Dialog 后，安卓原生遮罩仍命中旧节点，逻辑树已经没有对应 Dialog。改 Popup 为直属遮罩、加 flatten=false 的探针均未解决，已全部撤回，不保留无效通用改动。IPC 调用方最终由跨子场景存活的 PathManager 持有唯一受控 NameInputDialog，通过 show=false 执行既有清理；只在 PathList 内保留挂载仍会在保存切页时提前卸载。

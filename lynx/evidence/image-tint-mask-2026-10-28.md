@@ -16,10 +16,10 @@ https://lynx-dev.fast-daily.tuya-inc.cn/development/migration/image.html
 
 深色原生截图已确认两个PNG图标均白色，动态Mask/背景有效；但Mask层实测12.576×25.152px，被横向压缩。根因是styles()仍保留早期禁用Mask时删除smart-image__tint-color整段规则的逻辑，导致原absolute/100%以及追加z-index全丢失。已移除该过滤，恢复全尺寸绝对定位；新增编译后CSS的position/top/left/width/height/父子z-index断言。36项逻辑/产物测试、10项模板挂载通过，原版SHA不变。新包实际尺寸仍待真机重进确认，不能只凭颜色有效标Image全部通过。
 
-真机补修后结果：iOS业务首页消息统计两个远程PNG，深色白色；同一Lynx会话切浅色后均黑色。两态实际25.152×25.152px，绝对定位和z1保持，截图图形比例正常。当前入口场景已验证；Android/大屏、加载失败回退、SVG扩展未验收。
+真机补修后结果：iOS业务首页消息统计两个远程PNG，深色白色；同一Nova会话切浅色后均黑色。两态实际25.152×25.152px，绝对定位和z1保持，截图图形比例正常。当前入口场景已验证；Android/大屏、加载失败回退、SVG扩展未验收。
 
 ## SUI-13 灯的同源 SVG 内容回接
 
-宝宝看护器Lynx灯面板原来用PNG绕过。业务原nightOpen.svg包含fill-opacity=0的灰色占位rect和黑色可见path，旧颜色统计将其误判多色，切白色时不重着色。独立Lynx模型改为统计直接可见的fill/stroke，忽略对应零透明属性，真正多色图仍保留；新增透明占位回归。业务仅该灯入口把原SVG逐字节内容编码为data URI交Image/svg-render，WebView仍原资源路径；文件URL/远程SVG、其它灯/喂奶绕过仍不算修完。37项逻辑/产物与10项模板挂载、70组件原版SHA隔离检查通过。真实SVG绘制、尺寸与两主题待新包验收，不以旧PNG截图作证。
+宝宝看护器Nova灯面板原来用PNG绕过。业务原nightOpen.svg包含fill-opacity=0的灰色占位rect和黑色可见path，旧颜色统计将其误判多色，切白色时不重着色。独立Nova模型改为统计直接可见的fill/stroke，忽略对应零透明属性，真正多色图仍保留；新增透明占位回归。业务仅该灯入口把原SVG逐字节内容编码为data URI交Image/svg-render，WebView仍原资源路径；文件URL/远程SVG、其它灯/喂奶绕过仍不算修完。37项逻辑/产物与10项模板挂载、70组件原版SHA隔离检查通过。真实SVG绘制、尺寸与两主题待新包验收，不以旧PNG截图作证。
 
 SUI-13真机回接失败：用户反馈图标异常，原生截图/节点出现Image错误占位层；SVG绘制与Image加载/error链路未独立归因。按用户要求撤回本轮SVG内容回接、透明占位颜色改动及新增测试，业务恢复原PNG，SUI-12位图Mask与尺寸修复保留。SUI-13继续业务绕过库待修，不把37项本地测试当作客户端通过；恢复后36项检查通过。

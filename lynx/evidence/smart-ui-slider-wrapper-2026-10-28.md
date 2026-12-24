@@ -1,12 +1,12 @@
-# Smart UI Slider 独立 Lynx 包装层
+# Smart UI Slider 独立 Nova 包装层
 
-2026-10-28，xiaose / Codex。用户要求 Slider 相关能力兼容 Lynx，业务引用和独立业务组件结构保持。
+2026-10-28，xiaose / Codex。用户要求 Slider 相关能力兼容 Nova，业务引用和独立业务组件结构保持。
 
 单值包装原已透传 renderMode 并选线上 TySlider beta.3；本轮把默认圆角 inherit 的解析收口至 ty-slider-props.ts。显式 radius=0、trackStyle 半径、barStyle 覆盖、事件和回调身份保留。WebView 不执行助手，原 packages/dist/lib 基线不变。ESM/CJS 包装分别引用对应产物。
 
-两项断言改前失败（默认半径 undefined，inherit 未解析），改后 44 项逻辑/产物、11 项模板挂载和 70 组件原版 SHA 校验通过。调用链仍为 Smart UI Slider 到独立 TySlider；不复制其源码，不修改 node_modules。RangeSlider 保持 Smart UI 数组/事件格式和既有 Lynx 手势适配；normal-slider 保持独立小程序入口。
+两项断言改前失败（默认半径 undefined，inherit 未解析），改后 44 项逻辑/产物、11 项模板挂载和 70 组件原版 SHA 校验通过。调用链仍为 Smart UI Slider 到独立 TySlider；不复制其源码，不修改 node_modules。RangeSlider 保持 Smart UI 数组/事件格式和既有 Nova 手势适配；normal-slider 保持独立小程序入口。
 
-IPC 只移除喂奶提醒先前显式 4px 临时参数，保留原 Slider import/JSX、onChange 数字显示及保存时序。项目接入按首页上下文选 Lynx，保留 WebView 页继续选原实现；不要求消费方换引用或逐个传 renderMode。新增上下文测试覆盖该行为。
+IPC 只移除喂奶提醒先前显式 4px 临时参数，保留原 Slider import/JSX、onChange 数字显示及保存时序。项目接入按首页上下文选 Nova，保留 WebView 页继续选原实现；不要求消费方换引用或逐个传 renderMode。新增上下文测试覆盖该行为。
 
 业务联编及真机回接待回填；未扩展为所有变体、Android/大屏全量真机通过。
 

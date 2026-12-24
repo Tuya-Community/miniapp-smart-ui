@@ -17,11 +17,11 @@ Android 15 / OnePlus PJD110 / TEST-涂鸦 7.13.0 / Lynx SDK 4.0.2，IPC 宝宝�
 - 改前新增合同测试在旧 mask 实现上失败（native tint 为 undefined），改后通过。
 - `yarn build:lynx` / `yarn verify:package`：70 个独立组件、WebView SHA 和归档闭包检查通过（1139 必需文件、2342 总文件）。
 - `yarn test:lynx`：52 项通过；含主题回调注册/清理、ConfigProvider 色值、资源格式和颜色状态切换。
-- `yarn test:lynx:render`：11 项通过；保留 load/error API。WeChat 模拟 Image 会丢弃 Lynx 专有属性，native 属性绑定由生成产物检查与真机共同验证，模拟挂载不冒充原生绘制。
+- `yarn test:lynx:render`：11 项通过；保留 load/error API。WeChat 模拟 Image 会丢弃 Nova 专有属性，native 属性绑定由生成产物检查与真机共同验证，模拟挂载不冒充原生绘制。
 - 原版 `yarn test --runInBand`：117 suites / 1094 tests / 51 snapshots 通过；变更 TS 文件 ESLint 通过。
 - IPC 使用显式 `IPC_SMART_UI_DEBUG_SOURCE` 指向本仓，保持官方 React 包装层、未修改 node_modules；新构建后业务统一调用 Smart UI Image/tintColor，安卓深色铃铛和人形图标恢复白色，原生 Image 节点收到 `tint-color="white"`，原 URL 不变。
 - 用户切换 App 至浅色并回到同一宝宝设备后，现场确认铃铛/人形为黑色，顶部与功能区原图正常。逻辑层确认首页和原设备一致、theme=light；两个原生 Image 均收到 `tint-color="black"`。深浅主题证据来自本地 Smart UI 新包，不沿用此前 Ray Image 临时组件的截图。
-- 同当前安装的 SDK 对比，Lynx dist 差异仅 `image/index.wxml`、`lynx-runtime/{adapters.js,model.js,model.d.ts}` 四个文件，未将其他本地组件改动带入联调。
+- 同当前安装的 SDK 对比，Nova dist 差异仅 `image/index.wxml`、`lynx-runtime/{adapters.js,model.js,model.d.ts}` 四个文件，未将其他本地组件改动带入联调。
 
 当前真机记录：安卓宝宝设备深浅主题通过；SVG 扩展、iOS、大屏未做新增真机验收。没有提交、推送或 npm 发布；IPC 正式依赖仍是旧发布包，去掉本地调试环境变量不会自动消费本次修复。
 

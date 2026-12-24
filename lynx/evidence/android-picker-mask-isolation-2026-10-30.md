@@ -1,10 +1,10 @@
 # Android Picker 遮罩隔离（2026-10-30，Codex）
 
-植物 TV 水位的开始时间在 Android Lynx 空白。当前设备为 OnePlus PJD110 / Android 15，宿主 Lynx SDK 4.0.2。原生树包含时间数据、选中值和非零文字布局；空白并非数据缺失。
+植物 TV 水位的开始时间在 Android Nova 空白。当前设备为 OnePlus PJD110 / Android 15，宿主 Lynx SDK 4.0.2。原生树包含时间数据、选中值和非零文字布局；空白并非数据缺失。
 
-业务全局 `.smart-picker__columns` 原有 `-webkit-mask-image:none !important` / `mask-image:none !important`，用于重置 WebView 渐变。该声明串入 Lynx 后，当前安卓原生树出现 `mask-image:[0]`。仅去掉 mask 数字出现，补回又空白，再移除又出现，已完成双向对照。DevTool 重写整段 style 会连带清除 mask，不能把显示恢复归因于单一 z-index 或绘制时序。
+业务全局 `.smart-picker__columns` 原有 `-webkit-mask-image:none !important` / `mask-image:none !important`，用于重置 WebView 渐变。该声明串入 Nova 后，当前安卓原生树出现 `mask-image:[0]`。仅去掉 mask 数字出现，补回又空白，再移除又出现，已完成双向对照。DevTool 重写整段 style 会连带清除 mask，不能把显示恢复归因于单一 z-index 或绘制时序。
 
-本库仅在独立 Lynx 模板生成时给 Picker 列增加 `smart-lynx-picker-columns`。业务重置选择器改为 `.smart-picker__columns:not(.smart-lynx-picker-columns)`；原 WebView 模板、样式及包保持不变。该标记需要消费者同步隔离旧的全局 mask reset，并非仅升级组件就能移除消费者样式。两个失败的时序/强制容器候选已撤回，无额外延迟和重绘轮询。
+本库仅在独立 Nova 模板生成时给 Picker 列增加 `smart-lynx-picker-columns`。业务重置选择器改为 `.smart-picker__columns:not(.smart-lynx-picker-columns)`；原 WebView 模板、样式及包保持不变。该标记需要消费者同步隔离旧的全局 mask reset，并非仅升级组件就能移除消费者样式。两个失败的时序/强制容器候选已撤回，无额外延迟和重绘轮询。
 
 本地 build:lynx、44 项逻辑/产物测试、11 项渲染测试及 70 组件 WebView 隔离校验通过。npm pack 私有快照 `2.13.3-lynx.local.20261030.3` 集成业务 src；未发布 npm。
 

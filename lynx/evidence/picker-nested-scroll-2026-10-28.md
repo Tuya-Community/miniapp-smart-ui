@@ -3,7 +3,7 @@
 用户在宝宝看护器喂奶提醒时间列拖动时，外层内容也滚动。数字显示已恢复。
 当前层级为 ScrollView → DateTimePicker → Picker → PickerColumn，JS catch:touchmove不能直接等同于拦截平台层pan。
 
-独立Lynx列根节点声明 consume-slide-event：纵向角区间 [-135,-45] 和 [45,135]，取自官方角度规则；disabled/空列为[]，不消费，flatten:false保证原生节点。列自身Lynx touch仍工作；不设全局锁，不改业务scrollY，不扩大到横向。
+独立Nova列根节点声明 consume-slide-event：纵向角区间 [-135,-45] 和 [45,135]，取自官方角度规则；disabled/空列为[]，不消费，flatten:false保证原生节点。列自身Nova touch仍工作；不设全局锁，不改业务scrollY，不扩大到横向。
 依据：https://lynxjs.org/zh/api/elements/built-in/view.html#consume-slide-event 。实际MiniApp透传及iOS拖动待新包验收，不能仅以模板属性存在判定成功。
 取消触摸补清lynxDragging，原回退值/change合同保持。
 
