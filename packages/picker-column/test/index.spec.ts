@@ -96,6 +96,56 @@ describe('picker-column', () => {
     expect(wrapper?.data.currentIndex).toBe(0);
   });
 
+  test('keeps a rolling position when the same options are sent again', async () => {
+    const options = ['11', '12', '13', '14'];
+    const comp = simulate.render(
+      simulate.load({
+        usingComponents: { 'smart-picker-column': SmartPickerColumn },
+        template: `<smart-picker-column id="wrapper" options="{{ options }}" active-index="{{ 1 }}" visible-item-count="{{ 5 }}" />`,
+        data: { options },
+      })
+    );
+    comp.attach(document.createElement('parent-wrapper'));
+    await simulate.sleep(10);
+
+    const column = comp.querySelector('#wrapper')!.instance;
+    column.animationStart();
+    column.animationIndexChange(2.7);
+
+    comp.setData({ options: options.slice() });
+    await simulate.sleep(10);
+    expect(column.data.animationIndex).toBe(2.7);
+    expect(column.data.currentIndex).toBe(1);
+
+    // A dependent date column can shrink. It still has to reapply a valid index.
+    comp.setData({ options: ['11'] });
+    await simulate.sleep(10);
+    expect(column.data.animationIndex).toBe(0);
+    expect(column.data.currentIndex).toBe(0);
+  });
+
+  test('restores the rendered position after an interrupted scroll delivers queued frames', async () => {
+    const comp = simulate.render(SmartPickerColumn, {
+      options: Array.from({ length: 31 }, (_, index) => String(index + 1)),
+      activeIndex: 14,
+      visibleItemCount: 5,
+      loop: true,
+    });
+    comp.attach(document.createElement('parent-wrapper'));
+    await simulate.sleep(10);
+
+    const column = comp.instance;
+    column.animationStart();
+    // The renderer has already positioned the wheel at day 15 while the logic
+    // layer is still receiving frames produced by the old 28-day list.
+    column.animationIndexChange(584.73);
+    column.animationEnd(572);
+
+    expect(column.data.currentIndex).toBe(14);
+    expect(column.data.animationIndex).toBe(572);
+    expect(column.data.optionsVIndexList).toEqual(column.getVisibleOptions(572));
+  });
+
   test('should initialize with activeIndex', async () => {
     const comp = simulate.render(
       simulate.load({

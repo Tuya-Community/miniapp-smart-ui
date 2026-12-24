@@ -6,6 +6,10 @@
 
 - 新增 Nova 渲染支持，提供独立组件产物及配套 Ray 接入能力，保持现有 WebView 入口和组件行为不变（[PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)）。
 
+### Bug Fixes 🐛
+
+- datetime-picker：修复双列滚动时旧值回写导致的高亮闪烁。月份变化使日期列重新定位时，将高亮同步到新的停靠位置，避免迟到的滚动回调导致高亮卡住（[PR #260](https://github.com/Tuya-Community/miniapp-smart-ui/pull/260)）。
+
 ## v2.13.9 (2026-12-17)
 
 ### Bug Fixes 🐛
