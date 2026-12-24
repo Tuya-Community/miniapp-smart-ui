@@ -1,10 +1,14 @@
 # Changelog
 
-## v2.13.10 (Unreleased)
+## v2.14.0 (Unreleased)
+
+### Features ✨
+
+- Add Nova rendering support with isolated component artifacts and integration for the paired Ray wrapper, preserving the existing WebView entry and component behavior ([PR #252](https://github.com/Tuya-Community/miniapp-smart-ui/pull/252)).
 
 ### Bug Fixes 🐛
 
-- datetime-picker: Keep the highlight in sync when another column settles during a multi-column scroll. When a month change repositions the day column, use the new wheel position for the highlight so late scroll callbacks cannot leave it stuck.
+- datetime-picker: Fix highlight flicker when one column settles while another is still scrolling. When a month change repositions the day column, synchronize its highlight with the new wheel position so late scroll callbacks cannot leave it stuck ([PR #260](https://github.com/Tuya-Community/miniapp-smart-ui/pull/260)).
 
 ## v2.13.9 (2026-12-17)
 
