@@ -21,7 +21,7 @@ description: >-
 | 基于当前分支发布临时版本、测试包、预览包，或当前分支 beta | 使用 **canary**，读取 [references/canary.md](references/canary.md)，先发 miniapp，再发精确依赖它的 Ray 包 |
 | 已合入 `release/2.x` 后发布官方 beta / 补发 beta | 使用现有 `publish-beta.yml`；miniapp 入口会通过 `publish-manual.yml` 同步 Ray。这条链路会写回版本、可能同步代码，不适用于未合并分支的临时包 |
 
-用户只说「发 beta」且上下文无法确定是当前分支预览还是合并后的官方 beta 时，先确认通道。临时版本默认 tag 为 `canary`，不占用官方 `beta` 或 `latest`。本 skill 的主包为 `@tuya/miniapp-smart-ui` 与 `@ray-js/smart-ui`；Lynx 独立包不套用此流程。
+用户只说「发 beta」且上下文无法确定是当前分支预览还是合并后的官方 beta 时，先确认通道。临时版本默认 tag 为 `canary`，不占用官方 `beta` 或 `latest`。本 skill 的主包为 `@tuya/miniapp-smart-ui` 与 `@ray-js/smart-ui`；Nova 独立包不套用此流程。
 
 请求修改 skill / 工作流本身不代表请求实际发包。执行发布请求时沿用会话已有授权，遵守仓库点名提交规则；远端只能构建已提交且已推送的代码，先检查并说明本地未提交改动。
 

@@ -1,0 +1,263 @@
+import { escapeXml, paintSvg, resolveColor, svgSource } from './icon-visual';
+
+export { resolveColor };
+
+export function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+type CalendarParts = { year: number; month: number; weekday: number; days: number };
+
+export function calendarParts(value: number, previous?: CalendarParts | null) {
+  if (value === null || value === undefined) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = {
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    weekday: date.getDay(),
+    days: new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(),
+  };
+  if (
+    previous &&
+    (Object.keys(parts) as (keyof CalendarParts)[]).every(key => parts[key] === previous[key])
+  ) {
+    return previous;
+  }
+  return parts;
+}
+
+export function snap(value: number, min: number, max: number, step: number) {
+  const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
+  if (max <= min) return min;
+  return clamp(
+    Number((min + Math.round((clamp(value, min, max) - min) / safeStep) * safeStep).toFixed(10)),
+    min,
+    max
+  );
+}
+
+export function point(event: any, axis: 'x' | 'y', identifier?: number) {
+  const touches = event.touches?.length ? event.touches : event.changedTouches;
+  const touch =
+    touches &&
+    (identifier == null
+      ? touches[0]
+      : Array.from(touches).find((t: any) => t.identifier === identifier));
+  if (!touch) return null;
+  const key = axis === 'x' ? 'clientX' : 'clientY';
+  const pageKey = axis === 'x' ? 'pageX' : 'pageY';
+  return {
+    value: touch[key] ?? touch[pageKey],
+    identifier: touch.identifier,
+    space: touch[key] == null ? 'page' : 'client',
+  };
+}
+
+export function endsTouch(event: any, identifier?: number) {
+  return (
+    !event?.changedTouches ||
+    identifier == null ||
+    Array.from(event.changedTouches).some((t: any) => t.identifier === identifier)
+  );
+}
+
+export function selectIndex(options: any[], wanted: number, loop: boolean) {
+  const count = options.length;
+  if (!count) return -1;
+  const start = loop
+    ? ((Math.round(wanted) % count) + count) % count
+    : clamp(Math.round(wanted), 0, count - 1);
+  for (let i = start; i < count; i++)
+    if (options[i] !== undefined && !options[i]?.disabled) return i;
+  for (let i = start - 1; i >= 0; i--)
+    if (options[i] !== undefined && !options[i]?.disabled) return i;
+  return -1;
+}
+
+export function pickerTextColor(data: any, vars: Record<string, string>, selected: boolean) {
+  const styleColor = (style: string) => {
+    let result = '';
+    String(style || '')
+      .split(';')
+      .forEach(entry => {
+        const match = /^\s*color\s*:\s*(.+?)\s*$/i.exec(entry);
+        if (match) result = match[1].replace(/\s*!important\s*$/i, '');
+      });
+    return result === 'inherit' || result === 'currentColor' ? '' : result;
+  };
+  const normal = styleColor(data.fontStyle);
+  const active = selected ? styleColor(data.activeStyle) : '';
+  const token = selected ? '--picker-option-selected-text-color' : '--picker-option-text-color';
+  // Resolve on the logic side: the current iOS host resolves the equivalent
+  // inherited/nested CSS variables to transparent even though rows have text.
+  return resolveColor(active || normal || `var(${token}, var(--app-B6-N1, #000000))`, vars);
+}
+
+export function pickerTextWeight(data: any, vars: Record<string, string>, selected: boolean) {
+  let explicit = '';
+  const style = `${data.fontStyle || ''};${selected ? data.activeStyle || '' : ''}`;
+  style.split(';').forEach(entry => {
+    const match = /^\s*font-weight\s*:\s*(.+?)\s*$/i.exec(entry);
+    if (match) explicit = match[1].replace(/\s*!important\s*$/i, '');
+  });
+  const fallback = selected ? '700' : '500';
+  const token = selected ? '--picker-option-selected-font-weight-bold' : '--font-weight-bold';
+  return resolveColor(explicit || `var(${token}, ${fallback})`, vars, fallback);
+}
+
+export function pickerEdges(vars: Record<string, string>, datetime: boolean) {
+  if (!datetime)
+    return {
+      color: resolveColor('var(--hairline-color, var(--app-B6-N7, rgba(0,0,0,0.1)))', vars),
+      image: 'none',
+    };
+  const text = resolveColor('var(--app-B6-N1, #000000)', vars);
+  const white = /^(#fff(?:fff)?|rgba?\(\s*255\s*,\s*255\s*,\s*255(?:\s*[,)]))/i.test(text);
+  const rgb = white ? '255,255,255' : '0,0,0';
+  const gradient = `linear-gradient(to right,rgba(${rgb},0),rgba(${rgb},0.3),rgba(${rgb},0))`;
+  return {
+    color: 'transparent',
+    image: resolveColor(
+      `var(--hairline-border-image-color, var(--smart-ui-border-image, ${gradient}))`,
+      vars,
+      gradient
+    ),
+  };
+}
+
+export function pickerRows(data: any) {
+  const visible = Math.max(1, data.visibleItemCount || 5);
+  const count = data.options.length;
+  const center = Math.round(data.animationIndex || 0);
+  const half = Math.ceil(visible / 2) + 1;
+  const rows: Array<{
+    index: number;
+    virtual: number;
+    text: any;
+    disabled: boolean;
+    selected: boolean;
+  }> = [];
+  Array.from({ length: half * 2 + 1 }, (_, i) => i - half).forEach(offset => {
+    const virtual = center + offset;
+    if (!data.loop && (virtual < 0 || virtual >= count)) return;
+    if (!count) return;
+    const index = ((virtual % count) + count) % count;
+    const option = data.options[index];
+    const label =
+      option && typeof option === 'object' && data.valueKey in option
+        ? option[data.valueKey]
+        : option;
+    rows.push({
+      index,
+      virtual,
+      text: label ?? '',
+      disabled: !!option?.disabled,
+      selected: index === data.currentIndex,
+    });
+  });
+  return rows;
+}
+
+export function svgUri(svg: string) {
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+
+export function nativeHsl(input: string) {
+  return input.replace(
+    /hsla?\(\s*(-?[\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*,\s*([\d.]+))?\s*\)/g,
+    (_, h, s, l, a) => {
+      const hue = (((Number(h) % 360) + 360) % 360) / 360;
+      const sat = clamp(Number(s) / 100, 0, 1);
+      const light = clamp(Number(l) / 100, 0, 1);
+      const channel = (offset: number) => {
+        const k = (offset + hue * 12) % 12;
+        return Math.round(
+          255 * (light - sat * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))
+        );
+      };
+      const rgb = [channel(0), channel(8), channel(4)].join(',');
+      return a == null ? `rgb(${rgb})` : `rgba(${rgb},${clamp(Number(a), 0, 1)})`;
+    }
+  );
+}
+
+export function thumbPattern(template: string, value: number, options: any) {
+  const input = options.thumbStyleRenderValueReverse
+    ? Number(options.max ?? 100) + Number(options.min ?? 0) - value
+    : value;
+  const scaled = Math.trunc(
+    input * (options.thumbStyleRenderValueScale ?? 1) + (options.thumbStyleRenderValueStart ?? 0)
+  );
+  return nativeHsl(String(template).replace(/\{\{\s*text\s*\}\}|\$?value/g, String(scaled)));
+}
+
+// Native tint applies to bitmaps. SVG XML keeps its separate rendering path;
+// remote/base64 SVG must not be passed to native bitmap tinting.
+export function imageVisual(src: string, tint: string) {
+  const svg = svgSource(src);
+  if (svg) {
+    return { svg: tint ? paintSvg(svg, tint) : svg, tint: '' };
+  }
+  if (!src || !tint || /^data:image\/svg\+xml/i.test(src) || /\.svg(?:[?#]|$)/i.test(src)) {
+    // Remote/base64 SVG remains an ordinary Image. It needs SVG XML (or a
+    // bitmap resource) before it can be safely recolored by svg-render.
+    return { svg: '', tint: '' };
+  }
+  return { svg: '', tint };
+}
+
+export function circleSvg(data: any) {
+  const width = Math.max(1, Number(data.drawingSize) || parseFloat(data.size) || 100);
+  const lineWidth = clamp(+data.trackWidth || 0, 0, width);
+  const radius = (width - lineWidth) / 2;
+  const percent = clamp(+data.percent || 0, 0, 100) / 100;
+  const basic = data.mode === 'basic';
+  const offset =
+    data.angleOffset === -1 || data.angleOffset == null
+      ? data.mode === 'angle2'
+        ? 36
+        : 1
+      : Math.max(+data.angleOffset, 1);
+  const start = basic ? 180 : 180 - offset;
+  const sweep = basic ? 360 : 180 + offset * 2;
+  const coord = (deg: number) =>
+    `${width / 2 + radius * Math.cos((deg * Math.PI) / 180)} ${
+      width / 2 + radius * Math.sin((deg * Math.PI) / 180)
+    }`;
+  const arc = (fraction: number) => {
+    const angle = sweep * fraction;
+    if (angle >= 359.999)
+      return `M${coord(start)} A${radius} ${radius} 0 1 1 ${coord(
+        start + 180
+      )} A${radius} ${radius} 0 1 1 ${coord(start + 360)}`;
+    return `M${coord(start)} A${radius} ${radius} 0 ${angle > 180 ? 1 : 0} 1 ${coord(
+      start + angle
+    )}`;
+  };
+  const stops = Object.entries(data.fillColorStops || {}).sort(
+    ([a], [b]) => parseFloat(a) - parseFloat(b)
+  );
+  const defs = stops.length
+    ? `<defs><linearGradient id="fill" gradientUnits="userSpaceOnUse" x1="0" x2="${width}" y1="0" y2="0">${stops
+        .map(
+          ([at, color]) =>
+            `<stop offset="${escapeXml(at.includes('%') ? at : at + '%')}" stop-color="${escapeXml(color)}"/>`
+        )
+        .join('')}</linearGradient></defs>`
+    : '';
+  const cap = data.round ? 'round' : 'butt';
+  return svgUri(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width}" viewBox="0 0 ${width} ${width}">${defs}<path d="${arc(
+      1
+    )}${basic ? 'Z' : ''}" fill="${escapeXml(!data.maskColor || data.maskColor === 'transparent' ? 'none' : data.maskColor)}" stroke="${escapeXml(
+      data.trackColor
+    )}" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>${
+      percent > 0
+        ? `<path d="${arc(percent)}" fill="none" stroke="${
+            stops.length ? 'url(#fill)' : escapeXml(data.fillColor)
+          }" stroke-width="${lineWidth}" stroke-linecap="${cap}"/>`
+        : ''
+    }</svg>`
+  );
+}

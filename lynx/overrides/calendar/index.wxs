@@ -1,0 +1,22 @@
+// All calendar date construction is performed in the logic layer.
+function getVisible(visibleIndex, curIndex) { return visibleIndex === curIndex; }
+// Filter before the native loop: a wide date range must not create hundreds of empty fragments.
+function getVisibleMonths(months, visibleIndex) {
+  if (!months || months[visibleIndex] == null) return [];
+  return [months[visibleIndex]];
+}
+function getButtonDisabled(type, currentDate, minRange) {
+  if (currentDate == null) return true;
+  if (type === 'range') return !currentDate[0] || !currentDate[1];
+  if (type === 'multiple') return currentDate.length < minRange;
+  return !currentDate;
+}
+function formatMonthTitle(date, formatter) {
+  if (!date) return '';
+  return (formatter || 'YYYY-MM').replace('YYYY', date.year + '').replace('MM', date.month < 10 ? '0' + date.month : date.month + '');
+}
+function formatYearTitle(date, offset, formatter) {
+  if (!date) return '';
+  return (formatter || 'YYYY').replace('YYYY', date.year + '');
+}
+module.exports = { getVisible: getVisible, getVisibleMonths: getVisibleMonths, getButtonDisabled: getButtonDisabled, formatMonthTitle: formatMonthTitle, formatYearTitle: formatYearTitle };

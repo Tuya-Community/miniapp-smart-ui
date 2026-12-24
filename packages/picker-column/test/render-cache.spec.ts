@@ -113,7 +113,7 @@ describe('picker-column render cache', () => {
     try {
       const { computed, touch, owner, update, setStyle } = mountColumn();
       computed.touchStart(touch(100), owner);
-      for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
+      [80, 60, 40, 20].forEach(y => computed.touchMove(touch(y), owner));
       setStyle.mockClear();
       update('options', values(58, 2));
       expect(setStyle).not.toHaveBeenCalled();
@@ -138,10 +138,10 @@ describe('picker-column render cache', () => {
     try {
       const { computed, touch, owner, update, setStyle } = mountColumn();
       computed.touchStart(touch(100), owner);
-      for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
+      [80, 60, 40, 20].forEach(y => computed.touchMove(touch(y), owner));
       computed.touchEnd(touch(20), owner);
       jest.advanceTimersByTime(100);
-      const transform = setStyle.mock.calls[setStyle.mock.calls.length - 1][0].transform;
+      const { transform } = setStyle.mock.calls[setStyle.mock.calls.length - 1][0];
       expect(transform).not.toBe('rotateX(0deg)');
       const next = values(58, 2);
       next[40] = 'updated';
@@ -169,49 +169,51 @@ describe('picker-column render cache', () => {
       options[index] = 'updated';
       update('options', options);
       expect(setStyle).toHaveBeenLastCalledWith(expect.objectContaining({ transition, transform }));
-      if (index === 1) {
-        expect(setStyle).toHaveBeenLastCalledWith(
-          expect.objectContaining({ '--picker-item-content_1': '"updated"' })
-        );
-      }
+      const labelWrites = setStyle.mock.calls.filter(
+        ([style]) => style['--picker-item-content_1'] === '"updated"'
+      );
+      expect(labelWrites.length > 0).toBe(index === 1);
 
       jest.advanceTimersByTime(200);
-      expect(owner.callMethod.mock.calls.filter(([method]) => method === 'activeIndexChange')).toEqual([
-        ['activeIndexChange', 1, true],
-      ]);
+      expect(
+        owner.callMethod.mock.calls.filter(([method]) => method === 'activeIndexChange')
+      ).toEqual([['activeIndexChange', 1, true]]);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  test.each(['shorter', 'disabled'])('cancels the old fling target when options become %s', change => {
-    jest.useFakeTimers();
-    try {
-      const { computed, touch, owner, update, setStyle } = mountColumn();
-      computed.touchStart(touch(100), owner);
-      for (const y of [80, 60, 40, 20]) computed.touchMove(touch(y), owner);
-      computed.touchEnd(touch(20), owner);
-      jest.advanceTimersByTime(100);
-      const next = values(change === 'shorter' ? 2 : 58, 2).map((text, index) => ({
-        text,
-        disabled: change === 'disabled' && index === 6,
-      }));
-      owner.callMethod.mockClear();
-      update('options', next);
-      const frames = setStyle.mock.calls.length;
-      jest.advanceTimersByTime(400);
-      expect(setStyle).toHaveBeenCalledTimes(frames);
-      expect(owner.callMethod.mock.calls).toEqual([['animationEnd']]);
+  test.each(['shorter', 'disabled'])(
+    'cancels the old fling target when options become %s',
+    change => {
+      jest.useFakeTimers();
+      try {
+        const { computed, touch, owner, update, setStyle } = mountColumn();
+        computed.touchStart(touch(100), owner);
+        [80, 60, 40, 20].forEach(y => computed.touchMove(touch(y), owner));
+        computed.touchEnd(touch(20), owner);
+        jest.advanceTimersByTime(100);
+        const next = values(change === 'shorter' ? 2 : 58, 2).map((text, index) => ({
+          text,
+          disabled: change === 'disabled' && index === 6,
+        }));
+        owner.callMethod.mockClear();
+        update('options', next);
+        const frames = setStyle.mock.calls.length;
+        jest.advanceTimersByTime(400);
+        expect(setStyle).toHaveBeenCalledTimes(frames);
+        expect(owner.callMethod.mock.calls).toEqual([['animationEnd', 0]]);
 
-      computed.touchStart(touch(100), owner);
-      computed.touchMove(touch(56), owner);
-      computed.touchEnd(touch(56), owner);
-      jest.advanceTimersByTime(400);
-      expect(owner.callMethod).toHaveBeenCalledWith('activeIndexChange', 1, true);
-    } finally {
-      jest.useRealTimers();
+        computed.touchStart(touch(100), owner);
+        computed.touchMove(touch(56), owner);
+        computed.touchEnd(touch(56), owner);
+        jest.advanceTimersByTime(400);
+        expect(owner.callMethod).toHaveBeenCalledWith('activeIndexChange', 1, true);
+      } finally {
+        jest.useRealTimers();
+      }
     }
-  });
+  );
 
   test('new gestures and removal invalidate pending release callbacks', () => {
     jest.useFakeTimers();

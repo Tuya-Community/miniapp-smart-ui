@@ -1,0 +1,6 @@
+function color(colors, theme, disabled, plus) {
+  if (theme === 'round') return plus ? colors.roundPlus : colors.roundMinus;
+  return disabled ? colors.disabled : colors.normal;
+}
+
+module.exports = { color: color };
