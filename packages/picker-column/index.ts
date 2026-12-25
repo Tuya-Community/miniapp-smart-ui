@@ -357,11 +357,13 @@ SmartComponent({
         currentIndex += this.data.options.length;
       }
       const isSame = currentIndex === this.data.activeIndex;
-      this.setData({
-        currentIndex,
-        animationIndex: index,
-      });
-      !isSame && this.$emit('change', index);
+      this.setData(
+        { currentIndex, animationIndex: index },
+        () => {
+          // The parent reads the selected values synchronously during change.
+          if (!isSame) this.$emit('change', index);
+        }
+      );
     },
 
     animationIndexChange(index: number) {
