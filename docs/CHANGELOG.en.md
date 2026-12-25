@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.14.1 (Unreleased)
+
+### Bug Fixes 🐛
+
+- picker: Emit `change` after the wheel selection is committed so linked columns, such as countdown minutes, update using the latest value.
+
 ## v2.14.0 (2026-12-24)
 
 ### Features ✨
