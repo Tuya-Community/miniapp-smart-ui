@@ -62,7 +62,7 @@ describe('picker', () => {
       // Mock children for simple mode
       const mockChild = {
         getValue: jest.fn(() => '选项2'),
-        data: { currentIndex: 1 },
+        getCurrentIndex: () => 1,
       };
       // Mock selectAllComponents to return mock children
       instance.selectAllComponents = jest.fn(() => [mockChild]);
@@ -111,7 +111,7 @@ describe('picker', () => {
     if (instance) {
       const mockChild = {
         getValue: jest.fn(() => '选项2'),
-        data: { currentIndex: 1 },
+        getCurrentIndex: () => 1,
       };
       instance.selectAllComponents = jest.fn(() => [mockChild]);
 
@@ -162,8 +162,8 @@ describe('picker', () => {
 
     if (instance) {
       const mockChildren = [
-        { getValue: jest.fn(() => '选项2'), data: { currentIndex: 1 } },
-        { getValue: jest.fn(() => '选项A'), data: { currentIndex: 0 } },
+        { getValue: jest.fn(() => '选项2'), getCurrentIndex: () => 1 },
+        { getValue: jest.fn(() => '选项A'), getCurrentIndex: () => 0 },
       ];
       instance.selectAllComponents = jest.fn(() => mockChildren);
 
@@ -213,8 +213,8 @@ describe('picker', () => {
 
     if (instance) {
       const mockChildren = [
-        { getValue: jest.fn(() => '选项2'), data: { currentIndex: 1 } },
-        { getValue: jest.fn(() => '选项A'), data: { currentIndex: 0 } },
+        { getValue: jest.fn(() => '选项2'), getCurrentIndex: () => 1 },
+        { getValue: jest.fn(() => '选项A'), getCurrentIndex: () => 0 },
       ];
       instance.selectAllComponents = jest.fn(() => mockChildren);
 
@@ -316,7 +316,7 @@ describe('picker', () => {
     if (instance) {
       const mockChild = {
         getValue: jest.fn(),
-        data: { currentIndex: 2 },
+        getCurrentIndex: () => 2,
       };
       instance.selectAllComponents = jest.fn(() => [mockChild]);
 
@@ -414,8 +414,8 @@ describe('picker', () => {
 
     if (instance) {
       const mockChildren = [
-        { getValue: jest.fn(), data: { currentIndex: 1 } },
-        { getValue: jest.fn(), data: { currentIndex: 0 } },
+        { getCurrentIndex: () => 1 },
+        { getCurrentIndex: () => 0 },
       ];
       // Mock selectAllComponents instead of redefining children
       instance.selectAllComponents = jest.fn(() => mockChildren);

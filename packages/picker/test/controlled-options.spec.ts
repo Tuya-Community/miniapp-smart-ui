@@ -178,7 +178,7 @@ test('an index arriving during an async options update takes priority', async ()
   }
 });
 
-test('a linked minute column reads the committed hour from change and getValues', async () => {
+test('change reports the new hour before setData completes and updates linked minutes', async () => {
   const hours = Array.from({ length: 13 }, (_, hour) => String(hour).padStart(2, '0'));
   const minutes = Array.from({ length: 59 }, (_, minute) => String(minute + 1).padStart(2, '0'));
   const changes = jest.fn();
@@ -193,7 +193,14 @@ test('a linked minute column reads the committed hour from change and getValues'
         onChange(event: any) {
           const { picker, value, index } = event.detail;
           const selected = picker.getValues();
-          changes(value, selected, index);
+          changes({
+            value,
+            selected,
+            index,
+            indexes: picker.getIndexes(),
+            hourIndex: picker.getColumnIndex(0),
+            uncommittedHourIndex: picker.children[0].data.currentIndex,
+          });
           this.setData({
             columns: [
               { values: hours, activeIndex: hours.indexOf(value[0]) },
@@ -216,14 +223,20 @@ test('a linked minute column reads the committed hour from change and getValues'
 
   try {
     hour.activeIndexChange(12);
-    expect(changes).not.toHaveBeenCalled();
-    expect(picker.getValues()).toEqual(['00', '01']);
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(changes).toHaveBeenCalledWith({
+      value: ['12', '01'],
+      selected: ['12', '01'],
+      index: 0,
+      indexes: [12, 0],
+      hourIndex: 12,
+      uncommittedHourIndex: 0,
+    });
 
     expect(commitHourUpdate).toBeDefined();
     commitHourUpdate?.();
     await simulate.sleep(30);
     expect(changes).toHaveBeenCalledTimes(1);
-    expect(changes).toHaveBeenCalledWith(['12', '01'], ['12', '01'], 0);
     expect(picker.getColumnValues(1)).toEqual(['00']);
     expect(picker.getValues()).toEqual(['12', '00']);
   } finally {
