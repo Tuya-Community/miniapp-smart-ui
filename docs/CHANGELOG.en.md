@@ -4,7 +4,7 @@
 
 ### Bug Fixes 🐛
 
-- picker: Emit `change` after the wheel selection is committed so linked columns, such as countdown minutes, update using the latest value.
+- picker: Preserve `change` timing and report the latest wheel selection on Android so linked columns, such as countdown minutes, update correctly.
 
 ## v2.14.0 (2026-12-24)
 

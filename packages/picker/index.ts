@@ -185,7 +185,7 @@ SmartComponent({
       const column = this.getColumn(columnIndex);
       if (!column) return;
 
-      const localIndex = column.data.currentIndex;
+      const localIndex = column.getCurrentIndex();
       const globalIndex = win.start + localIndex;
       const { size } = win;
       const newStart = clamp(
@@ -327,7 +327,7 @@ SmartComponent({
 
     // get column option index by column index
     getColumnIndex(columnIndex: number) {
-      const local = (this.getColumn(columnIndex) || {}).data?.currentIndex ?? 0;
+      const local = this.getColumn(columnIndex)?.getCurrentIndex() ?? 0;
       return this.toGlobalIndex(columnIndex, local);
     },
 
@@ -426,7 +426,7 @@ SmartComponent({
     // get indexes of all columns
     getIndexes() {
       return this.children.map((child, index) =>
-        this.toGlobalIndex(index, child.data.currentIndex)
+        this.toGlobalIndex(index, child.getCurrentIndex())
       );
     },
 

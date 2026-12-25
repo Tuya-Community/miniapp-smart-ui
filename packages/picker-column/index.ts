@@ -346,9 +346,14 @@ SmartComponent({
         animationIndex: index,
       });
     },
+    getCurrentIndex() {
+      const { currentIndex } = this.data;
+      const selection = this._changeSelection;
+      return selection && currentIndex === selection.previousIndex ? selection.index : currentIndex;
+    },
+
     getValue() {
-      const { data } = this;
-      return data.options[data.currentIndex];
+      return this.data.options[this.getCurrentIndex()];
     },
 
     activeIndexChange(index: number) {
@@ -357,13 +362,21 @@ SmartComponent({
         currentIndex += this.data.options.length;
       }
       const isSame = currentIndex === this.data.activeIndex;
-      this.setData(
-        { currentIndex, animationIndex: index },
-        () => {
-          // The parent reads the selected values synchronously during change.
-          if (!isSame) this.$emit('change', index);
-        }
-      );
+      const previousIndex = this.data.currentIndex;
+      this.setData({ currentIndex, animationIndex: index });
+      if (isSame) return;
+
+      // On hosts with deferred setData, expose the settled index during the synchronous change.
+      const previousSelection = this._changeSelection;
+      this._changeSelection =
+        this.data.currentIndex === previousIndex && currentIndex !== previousIndex
+          ? { previousIndex, index: currentIndex }
+          : undefined;
+      try {
+        this.$emit('change', index);
+      } finally {
+        this._changeSelection = previousSelection;
+      }
     },
 
     animationIndexChange(index: number) {
