@@ -4,6 +4,7 @@
 
 ### Bug Fixes 🐛
 
+- datetime-picker: Show the initial options and selection highlight in the first wheel frame to avoid empty columns when opening the picker.
 - picker: Preserve `change` timing and report the latest wheel selection on Android so linked columns, such as countdown minutes, update correctly.
 
 ## v2.14.0 (2026-12-24)

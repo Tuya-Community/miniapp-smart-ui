@@ -96,6 +96,36 @@ describe('picker-column', () => {
     expect(wrapper?.data.currentIndex).toBe(0);
   });
 
+  test('publishes the selected position and option slots in the first initialized update', () => {
+    const column = simulate.render(SmartPickerColumn, {
+      options: ['10', '11', '12', '13'],
+      activeIndex: 2,
+      unit: 'h',
+      itemHeight: 44,
+      visibleItemCount: 5,
+    });
+    const instance = column.instance as unknown as {
+      setData(data: Record<string, unknown>): void;
+    };
+    const setData = jest.spyOn(instance, 'setData');
+    column.attach(document.createElement('parent-wrapper'));
+
+    const initialUpdates = setData.mock.calls
+      .map(([data]) => data)
+      .filter(data => data.instanceId || data.currentIndex !== undefined || data.optionsVIndexList);
+    expect(initialUpdates).toEqual([
+      expect.objectContaining({
+        instanceId: expect.stringMatching(/^smart-picker-column-/),
+        isInit: true,
+        currentIndex: 2,
+        animationIndex: 2,
+        maxText: '10',
+        optionsVIndexList: expect.arrayContaining([0, 1, 2, 3]),
+      }),
+    ]);
+    expect(column.instance.data.optionsVIndexList[2]).toBe(2);
+  });
+
   test('keeps a rolling position when the same options are sent again', async () => {
     const options = ['11', '12', '13', '14'];
     const comp = simulate.render(

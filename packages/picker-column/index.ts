@@ -110,15 +110,15 @@ SmartComponent({
   },
 
   created() {
+    const { activeIndex, defaultIndex, options, unit } = this.data;
+    const currIndex = activeIndex !== null ? activeIndex : defaultIndex;
+    const { currentIndex, animationIndex } = this.resolveIndex(currIndex);
     this.setData({
       instanceId: getId(),
-    });
-    this.updateUint(this.data.options);
-    const { activeIndex, defaultIndex } = this.data;
-    const currIndex = activeIndex !== null ? activeIndex : defaultIndex;
-    this.updateCurrentIndex(currIndex);
-    this.updateVisibleOptions();
-    this.setData({
+      currentIndex,
+      animationIndex,
+      optionsVIndexList: this.getVisibleOptions(animationIndex),
+      maxText: unit ? this.getMaxText(options) : '',
       isInit: true,
     });
   },
@@ -129,7 +129,7 @@ SmartComponent({
   },
 
   methods: {
-    updateCurrentIndex(currIndex) {
+    resolveIndex(currIndex: number) {
       const count = this.data.options.length;
       let animationIndex = this.getAnimationIndex(currIndex);
       animationIndex = this.adjustIndex(animationIndex);
@@ -138,10 +138,10 @@ SmartComponent({
       if (currActiveIndex < 0) {
         currActiveIndex += count;
       }
-      this.setData({
-        currentIndex: currActiveIndex,
-        animationIndex: animationIndex,
-      });
+      return { currentIndex: currActiveIndex, animationIndex };
+    },
+    updateCurrentIndex(currIndex) {
+      this.setData(this.resolveIndex(currIndex));
     },
     updateVisibleOptions() {
       const optionsVIndexList = this.getVisibleOptions(this.data.animationIndex);
@@ -193,17 +193,17 @@ SmartComponent({
     },
 
     updateUint(options: any[]) {
-      const { unit, valueKey } = this.data;
-      if (unit) {
-        let maxText = '';
-        options.forEach(option => {
-          const value = isObj(option) ? option[valueKey]?.toString() : option?.toString();
-          if (maxText.length < value.length) {
-            maxText = value;
-          }
-        });
-        this.setData({ maxText });
+      if (this.data.unit) {
+        this.setData({ maxText: this.getMaxText(options) });
       }
+    },
+
+    getMaxText(options: any[]) {
+      const { valueKey } = this.data;
+      return options.reduce((longest, option) => {
+        const value = (isObj(option) ? option[valueKey] : option)?.toString() ?? '';
+        return value.length > longest.length ? value : longest;
+      }, '');
     },
 
     getVisibleOptions(currentIndex?: number) {
