@@ -5,6 +5,7 @@
 ### Bug Fixes 🐛
 
 - picker: Preserve `change` timing and report the latest wheel selection on Android so linked columns, such as countdown minutes, update correctly.
+- picker: Fix highlight flicker in the previous wheel when scrolling across columns by rendering the wheel position, option labels, and highlight from the same frame.
 
 ## v2.14.0 (2026-12-24)
 

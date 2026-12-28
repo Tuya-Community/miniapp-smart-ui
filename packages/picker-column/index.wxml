@@ -13,7 +13,7 @@
   bind:touchend="{{computed.touchEnd}}"
   bind:touchcancel="{{computed.touchEnd}}"
 >
-  <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
+  <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ instanceId, animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
     <view
       wx:for="{{ optionsVIndexList }}"
       wx:for-item="optionIndex"
@@ -21,7 +21,7 @@
       data-instance-id="{{instanceId}}"
       data-index="{{index}}"
       style="{{computed.wrapperItemStyle({ itemHeight, index, visibleItemCount, fontStyle, activeStyle, instanceId, optionsVIndexList, animationIndex, options })}}"
-      class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, animationIndex, optionsVIndexList, instanceId, options, valueKey })}}"
+      class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, visibleItemCount, animationIndex, optionsVIndexList, instanceId, options, valueKey })}}"
       bind:tap="{{computed.tapItem}}"
     >
     </view>

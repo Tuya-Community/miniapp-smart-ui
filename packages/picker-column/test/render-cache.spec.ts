@@ -51,6 +51,26 @@ describe('picker-column render cache', () => {
     return { dataset, setStyle, update, computed, owner, touch };
   };
 
+  test('uses the painted wheel frame when an older animation update reaches the template', () => {
+    const { computed, dataset, touch, owner, setStyle } = mountColumn();
+    const oldFrame = {
+      ...dataset,
+      animationIndex: 0,
+      optionsVIndexList: [0, 1, 2, 3],
+    };
+    computed.touchStart(touch(100), owner);
+    computed.touchMove(touch(12), owner);
+
+    expect(setStyle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ transform: 'rotateX(40deg)', '--picker-item-content_2': '"04"' })
+    );
+    expect(computed.wrapperStyle(oldFrame)).toEqual(
+      expect.objectContaining({ transform: 'rotateX(40deg)', '--picker-item-content_2': '"04"' })
+    );
+    expect(computed.wrapperItemClass({ ...oldFrame, index: 2 })).toContain('active-class');
+    expect(computed.wrapperItemClass({ ...oldFrame, index: 0 })).not.toContain('active-class');
+  });
+
   test('refreshes 08 to 06 when activeIndex arrives before the new seconds options', () => {
     const { setStyle, update } = mountColumn();
 

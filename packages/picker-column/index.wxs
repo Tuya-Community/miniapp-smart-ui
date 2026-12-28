@@ -51,23 +51,23 @@ function getCurrState(instanceId) {
   return state[instanceId]
 }
 
-function wrapperStyle(data) {
-  var perAngle = 360 / (data.visibleItemCount * 4 - 2)
-  var rotate = perAngle * data.animationIndex;
-  var optionsVIndexList = data.optionsVIndexList;
-  var cssVar = optionsVIndexList.reduce(function(previousValue, currentValue, currentIndex) {
-    if (currentValue === '' || currentValue === undefined) return previousValue;
-    var index = data.loop ? Math.abs(currentValue % data.options.length) : currentValue;
-    var text = optionText(data.options, index, data.valueKey);
-    if(text === undefined) return previousValue;
-    previousValue['--picker-item-content_' + currentIndex] = '"' + text + '"';
-    return previousValue;
-  }, {});
+// Template updates can arrive after WXS has already painted a newer gesture frame.
+function renderFrame(data) {
+  var frame = getCurrState(data.instanceId);
+  return frame && frame.optionsVIndexList &&
+    (data.visibleItemCount === undefined || frame.visibleItemCount === data.visibleItemCount)
+    ? frame : data;
+}
 
+function wrapperStyle(data) {
+  var frame = renderFrame(data);
+  var cssVar = getFrameLabels(frame, frame === data);
+  var perAngle = 360 / (data.visibleItemCount * 4 - 2);
   cssVar['text-indent'] = data.unit ? '-4px' : '0';
-  cssVar.transition = !data.changeAnimation ? 'none' : 'transform ' + data.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)';
+  cssVar.transition = frame.renderTransition ||
+    (!data.changeAnimation ? 'none' : 'transform ' + data.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)');
   cssVar['line-height'] = addUnit(data.itemHeight);
-  cssVar.transform = 'rotateX(' + rotate + 'deg)';
+  cssVar.transform = 'rotateX(' + (perAngle * frame.animationIndex) + 'deg)';
   return style(cssVar);
 }
 
@@ -151,39 +151,31 @@ function wrapperItemStyle(data) {
   return transformStyleStr.replace(';;', ';') + ';' + heightStyleStr + textStyle;
 }
 
+function isHighlighted(frame, optionIndex) {
+  if (typeof optionIndex !== 'number' || !frame.options.length) return false;
+  var position = frame.highlightIndex === undefined ? frame.animationIndex : frame.highlightIndex;
+  var length = frame.options.length;
+  var activeIndex = ((Math.round(position) % length) + length) % length;
+  return activeIndex === optionIndex;
+}
+
 function wrapperItemClass(data) {
-  var optionsVIndexList = getVisibleOptions(data.animationIndex, data.instanceId, data.options) || data.optionsVIndexList;
-  var animationIndex = data.animationIndex;
-  var intAnimationIndex = Math.round(animationIndex);
-  var activeIndex = (intAnimationIndex + 1) % data.options.length - 1;
-  if(activeIndex < 0) {
-    activeIndex += data.options.length;
-  }
-  var optionIndex = optionsVIndexList[data.index];
-  var option = data.options[optionIndex];
-  var isActive = typeof optionIndex === 'number' && activeIndex === optionIndex;
-  var text = optionText(data.options, optionIndex, data.valueKey);
-  // 判断 text 是否全是数字（使用自定义函数，因为 WXS 不支持正则）
+  var frame = renderFrame(data);
+  var optionIndex = frame.optionsVIndexList[data.index];
+  var option = frame.options[optionIndex];
+  var isActive = isHighlighted(frame, optionIndex);
+  var text = optionText(frame.options, optionIndex, frame.valueKey);
   var isAllNumbersVal = wxUtils.isAllNumbers(text);
-  var activeClass = 'active-class';
-  var manropeClass = 'smart-manrope';
-  var mainClass = wxUtils.bem('picker-column__item', { disabled: wxUtils.isObj(option) && option.disabled, selected: isActive })
-  return (isAllNumbersVal ? manropeClass + ' ' : '') + mainClass + ' ' + (isActive ? activeClass : '');
+  var mainClass = wxUtils.bem('picker-column__item', { disabled: wxUtils.isObj(option) && option.disabled, selected: isActive });
+  return (isAllNumbersVal ? 'smart-manrope ' : '') + mainClass + ' ' + (isActive ? 'active-class' : '');
 }
 
 function wrapperItemTextStyle(data) {
-  var optionsVIndexList = getVisibleOptions(data.animationIndex, data.instanceId, data.options) || data.optionsVIndexList;
-  var animationIndex = data.animationIndex;
-  var intAnimationIndex = Math.round(animationIndex);
-  var activeIndex = (intAnimationIndex + 1) % data.options.length - 1;
-  if(activeIndex < 0) {
-    activeIndex += data.options.length;
-  }
-  var optionIndex = optionsVIndexList[data.index];
+  var frame = renderFrame(data);
+  var isActive = isHighlighted(frame, frame.optionsVIndexList[data.index]);
   var fontStyle = data.fontStyle;
   var activeStyle = data.activeStyle;
-  var isActive = typeof optionIndex === 'number' && activeIndex === optionIndex;
-  return (fontStyle ? fontStyle.replace(';;', '') + ';' : '') + (isActive ? activeStyle.replace(';;', ';') + ';' : '')
+  return (fontStyle ? fontStyle.replace(';;', '') + ';' : '') + (isActive ? activeStyle.replace(';;', ';') + ';' : '');
 }
 
 function getNewAnimationIndex(animationIndex, activeIndex, length, loop) {
@@ -328,15 +320,15 @@ function touchMove(event, ownerInstance) {
   var offsetCompare = offsetting - state.preOffsetting;
   var direction =
     offsetCompare < 0 ? 'down' : offsetCompare > 0 ? 'up' : state.movingDirection;
-  updateVisibleOptions(animationIndex, instanceId);
   var isOverOptionsItem = state.loop ? false : animationIndex < 0 || animationIndex > state.options.length - 1;
   var activeIndex = Math.round(animationIndex);
   var isDisabled = wxUtils.isObj(state.options[activeIndex]) && state.options[activeIndex].disabled;
-  if (
-    intPreIndex !== intCurIndex
-    && !isOverOptionsItem
-    && !isDisabled
-  ) {
+  var canHighlight = !isOverOptionsItem && !isDisabled;
+  var previousHighlight = state.highlightIndex;
+  updateVisibleOptions(animationIndex, instanceId);
+  updateState(instanceId, 'animationIndex', animationIndex);
+  if (!canHighlight) state.highlightIndex = previousHighlight;
+  if (intPreIndex !== intCurIndex && canHighlight) {
     ownerInstance.callMethod('animationIndexChange', animationIndex);
     ownerInstance.callMethod('vibrateShort');
   }
@@ -345,7 +337,6 @@ function touchMove(event, ownerInstance) {
     ownerInstance.callMethod('animationStart');
   }
   updateState(instanceId, 'moving', true);
-  updateState(instanceId, 'animationIndex', animationIndex);
   updateState(instanceId, 'preOffsetting', offsetting);
   updateState(instanceId, 'preOffsetList', newOffsetList);
   updateState(instanceId, 'movingDirection', direction);
@@ -504,6 +495,7 @@ function touchEnd(event, ownerInstance) {
 function updateVisibleOptions(currentIndex, instanceId) {
   var newArr = getVisibleOptions(currentIndex, instanceId);
   updateState(instanceId, 'optionsVIndexList', newArr);
+  updateState(instanceId, 'highlightIndex', currentIndex);
   return newArr
 }
 
@@ -592,18 +584,15 @@ function getVisibleOptions(currentIndex, instanceId, options) {
   return newArr
 }
 
-function getWrapperCSSVar(instanceId) {
-  var state = getCurrState(instanceId);
-  var optionsVIndexList = state.optionsVIndexList;
-  return optionsVIndexList.reduce(function(previousValue, currentValue, currentIndex) {
-    if (currentValue === '' || currentValue === undefined) {
-      previousValue['--picker-item-content_' + currentIndex] = '""';
-    } else {
-      var index = currentValue;
-      var text = optionText(state.options, index, state.valueKey);
-      previousValue['--picker-item-content_' + currentIndex] = '"' + (text === undefined ? '' : text) + '"';
+function getFrameLabels(frame, initial) {
+  return frame.optionsVIndexList.reduce(function(labels, optionIndex, slot) {
+    var text = typeof optionIndex === 'number'
+      ? optionText(frame.options, optionIndex, frame.valueKey)
+      : undefined;
+    if (!initial || text !== undefined) {
+      labels['--picker-item-content_' + slot] = '"' + (text === undefined ? '' : text) + '"';
     }
-    return previousValue;
+    return labels;
   }, {});
 }
 
@@ -612,8 +601,9 @@ function updateWrapperStyle(instanceId, ownerInstance, style) {
   var state = getCurrState(instanceId);
   var perAngle = 360 / (state.visibleItemCount * 4 - 2)
   var rotate = perAngle * state.animationIndex;
-  var cssVar = getWrapperCSSVar(instanceId);
-  cssVar.transition = style.transition || (state.moving ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)');
+  var cssVar = getFrameLabels(state);
+  state.renderTransition = style.transition || (state.moving ? 'none' : 'transform ' + state.animationTime + 'ms cubic-bezier(0.2, 0.9, 0.25, 1)');
+  cssVar.transition = state.renderTransition;
   cssVar.transform = 'rotateX(' + rotate + 'deg)';
   setStyle(ownerInstance, cssVar, '.smart-picker-column__offset');
 }
