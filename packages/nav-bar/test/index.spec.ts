@@ -1,7 +1,19 @@
 import path from 'path';
 import simulate from 'miniprogram-simulate';
+import * as device from '../../common/iphone-duo';
 
 describe('nav-bar', () => {
+  // Each case simulates a separate device with its own model cache.
+  beforeEach(() => {
+    jest.isolateModules(() => {
+      jest.spyOn(device, 'isIPhoneDuo').mockImplementation(require('../../common/iphone-duo').isIPhoneDuo);
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   const SmartNavBar = simulate.load(
     path.resolve(__dirname, '../index'),
     'smart-nav-bar',
@@ -38,6 +50,31 @@ describe('nav-bar', () => {
       comp.detach();
       host.getSystemInfoSync = originalSystemInfo;
       host.getMenuButtonBoundingClientRectSync = originalMenuRect;
+    }
+  });
+
+  test('refreshes Duo layout after folding and rotating with a cached model', async () => {
+    const host = (global as typeof global & { ty: Record<string, unknown> }).ty;
+    const original = host.getSystemInfoSync;
+    const info = { model: 'iPhone Duo', deviceOrientation: 'portrait', windowWidth: 669 };
+    host.getSystemInfoSync = () => ({ ...info });
+    const comp = simulate.render(SmartNavBar, { fixed: true, leftTextType: 'back' });
+    try {
+      comp.attach(document.createElement('parent-wrapper'));
+      const bar = comp.instance;
+      expect(bar.data.duoCenteredTitle).toBe(true);
+      info.windowWidth = 466;
+      await bar.updateMenuLayout();
+      expect(bar.data.duoCenteredTitle).toBe(false);
+      info.windowWidth = 669;
+      await bar.updateMenuLayout();
+      expect(bar.data.duoCenteredTitle).toBe(true);
+      info.deviceOrientation = 'landscape';
+      await bar.updateMenuLayout();
+      expect(bar.data.duoCenteredTitle).toBe(false);
+    } finally {
+      comp.detach();
+      host.getSystemInfoSync = original;
     }
   });
 
