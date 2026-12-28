@@ -51,21 +51,6 @@ function getCurrState(instanceId) {
   return state[instanceId]
 }
 
-function renderFrame(data) {
-  if (data.isInit || !data.options.length || !data.visibleItemCount) {
-    return { key: 'wheel', animationIndex: data.animationIndex, optionsVIndexList: data.optionsVIndexList };
-  }
-  var count = data.options.length;
-  var index = data.activeIndex == null ? data.defaultIndex : data.activeIndex;
-  var animationIndex = adjustIndex(getNewAnimationIndex(0, index, count, data.loop), data.options, data.loop) || 0;
-  // Render the first wheel from its props while attached initializes gesture state.
-  return {
-    key: 'wheel',
-    animationIndex: animationIndex,
-    optionsVIndexList: buildVisibleOptions(animationIndex, data.visibleItemCount, count, data.loop)
-  };
-}
-
 function wrapperStyle(data) {
   var perAngle = 360 / (data.visibleItemCount * 4 - 2)
   var rotate = perAngle * data.animationIndex;
@@ -546,20 +531,14 @@ function getVisibleOptions(currentIndex, instanceId, options) {
     return Cache[instanceId].result;
   }
   Cache[instanceId].check = JSON.stringify(newCheckData);
-  var newArr = buildVisibleOptions(animationIndex, state.visibleItemCount, options.length, state.loop);
-  Cache[instanceId].result = newArr;
-  return newArr;
-}
-
-function buildVisibleOptions(animationIndex, visibleItemCount, optionsLength, loop) {
-  animationIndex = Math.round(animationIndex);
-  var vOptionLength = visibleItemCount * 4 - 2;
+  var vOptionLength = state.visibleItemCount * 4 - 2;
   var rotateAngle = 360 / vOptionLength;
   var newArr = wxUtils.createArray(vOptionLength, '');
-  var partCount = Math.floor(visibleItemCount / 2) + 3;
+  var partCount = Math.floor(state.visibleItemCount / 2) + 3;
   var newValueArr = wxUtils.createArray(partCount * 2 + 1, '');
-  if (loop) {
+  if (state.loop) {
     // 循环模式：根据 options 首尾填充 newValueArr 数组
+    var optionsLength = options.length;
     if (optionsLength === 0) {
       // 如果没有选项，填充空值
       wxUtils.fillArray(newValueArr, '');
@@ -581,8 +560,8 @@ function buildVisibleOptions(animationIndex, visibleItemCount, optionsLength, lo
     if (animationIndex < 0) {
       animationIndex = 0;
     }
-    if (animationIndex > optionsLength - 1) {
-      animationIndex = optionsLength - 1;
+    if (animationIndex > options.length - 1) {
+      animationIndex = options.length - 1;
     }
     newValueArr.forEach(function(item, index) {
       var valueIndex =
@@ -609,6 +588,7 @@ function buildVisibleOptions(animationIndex, visibleItemCount, optionsLength, lo
     newArr[targetIndex] = newValueArr[i];
   }
 
+  Cache[instanceId].result = newArr;
   return newArr
 }
 
@@ -686,7 +666,6 @@ function unitFontStyle(fontStyle) {
 module.exports = {
   optionText: optionText,
   rootStyle: rootStyle,
-  renderFrame: renderFrame,
   wrapperStyle: wrapperStyle,
   wrapperItemStyle: wrapperItemStyle,
   wrapperItemClass: wrapperItemClass,

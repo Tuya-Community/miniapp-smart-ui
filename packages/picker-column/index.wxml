@@ -13,21 +13,19 @@
   bind:touchend="{{computed.touchEnd}}"
   bind:touchcancel="{{computed.touchEnd}}"
 >
-  <block wx:for="{{ [computed.renderFrame({ isInit, activeIndex, defaultIndex, animationIndex, optionsVIndexList, options, visibleItemCount, loop: loop && options.length > 1 })] }}" wx:for-item="frame" wx:for-index="frameIndex" wx:key="key">
-    <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ animationIndex: frame.animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList: frame.optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
-      <view
-        wx:for="{{ frame.optionsVIndexList }}"
-        wx:for-item="optionIndex"
-        wx:key="index"
-        data-instance-id="{{instanceId}}"
-        data-index="{{index}}"
-        style="{{computed.wrapperItemStyle({ itemHeight, index, visibleItemCount, fontStyle, activeStyle, instanceId, optionsVIndexList: frame.optionsVIndexList, animationIndex: frame.animationIndex, options })}}"
-        class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, animationIndex: frame.animationIndex, optionsVIndexList: frame.optionsVIndexList, instanceId, options, valueKey })}}"
-        bind:tap="{{computed.tapItem}}"
-      >
-      </view>
+  <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
+    <view
+      wx:for="{{ optionsVIndexList }}"
+      wx:for-item="optionIndex"
+      wx:key="index"
+      data-instance-id="{{instanceId}}"
+      data-index="{{index}}"
+      style="{{computed.wrapperItemStyle({ itemHeight, index, visibleItemCount, fontStyle, activeStyle, instanceId, optionsVIndexList, animationIndex, options })}}"
+      class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, animationIndex, optionsVIndexList, instanceId, options, valueKey })}}"
+      bind:tap="{{computed.tapItem}}"
+    >
     </view>
-  </block>
+  </view>
   <view wx:if="{{unit}}" class="smart-picker-column__unit" style="height: {{ itemHeight }}px">
     <view class="smart-picker-column__max-text" style="{{computed.unitFontStyle(fontStyle)}}">
       {{ maxText }}

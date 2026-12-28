@@ -3,15 +3,13 @@ import path from 'path';
 import vm from 'vm';
 
 // Execute the real WXS module: miniprogram-simulate does not run change:* bindings.
-const loadWxs = (filename: string, renderStyles = false): any => {
+const loadWxs = (filename: string): any => {
   const module = { exports: {} };
-  // style.wxs identifies WXS objects by their string constructor name.
-  const constructors = renderStyles ? "Object.prototype.constructor = 'Object';\n" : '';
-  vm.runInNewContext(constructors + fs.readFileSync(filename, 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     module,
     getDate: () => new Date(),
     getRegExp: (pattern: string, flags: string) => new RegExp(pattern, flags),
-    require: (request: string) => loadWxs(path.resolve(path.dirname(filename), request), renderStyles),
+    require: (request: string) => loadWxs(path.resolve(path.dirname(filename), request)),
   });
   return module.exports;
 };
@@ -52,44 +50,6 @@ describe('picker-column render cache', () => {
     setStyle.mockClear();
     return { dataset, setStyle, update, computed, owner, touch };
   };
-
-  test.each([
-    [false, 2, 2],
-    [true, 4, -1],
-  ])(
-    'renders selected text and styling before the column ID arrives (loop=%s)',
-    (loop, activeIndex, animationIndex) => {
-      const computed = loadWxs(path.resolve(__dirname, '../index.wxs'), true);
-      const options = values(5, 10);
-      const frame = computed.renderFrame({
-        isInit: false,
-        options,
-        activeIndex,
-        visibleItemCount: 5,
-        loop,
-      });
-      expect(frame.animationIndex).toBe(animationIndex);
-      const slot = ((animationIndex % 18) + 18) % 18;
-      const view = {
-        ...frame,
-        instanceId: '',
-        options,
-        index: slot,
-        visibleItemCount: 5,
-        itemHeight: 44,
-        animationTime: 300,
-        fontStyle: '',
-        activeStyle: 'color: red',
-        loop,
-      };
-      expect(computed.wrapperStyle(view)).toContain(
-        `--picker-item-content_${slot}:"${options[activeIndex]}"`
-      );
-      expect(computed.wrapperItemClass(view)).toContain('smart-picker-column__item--selected');
-      expect(computed.wrapperItemStyle(view)).toContain('color: red');
-      expect(computed.renderFrame({ ...view, isInit: true })).toEqual(frame);
-    }
-  );
 
   test('refreshes 08 to 06 when activeIndex arrives before the new seconds options', () => {
     const { setStyle, update } = mountColumn();

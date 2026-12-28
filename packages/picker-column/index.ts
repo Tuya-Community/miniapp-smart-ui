@@ -72,8 +72,11 @@ SmartComponent({
       type: null,
       observer(activeIndex) {
         if (!this.data.isInit) return;
-        this.updateCurrentIndex(activeIndex);
-        this.updateVisibleOptions();
+        const position = this.resolveIndex(activeIndex);
+        this.setData({
+          ...position,
+          optionsVIndexList: this.getVisibleOptions(position.animationIndex),
+        });
       },
     },
     unit: {
