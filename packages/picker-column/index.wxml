@@ -13,15 +13,15 @@
   bind:touchend="{{computed.touchEnd}}"
   bind:touchcancel="{{computed.touchEnd}}"
 >
-  <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ instanceId, animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
+  <view class="smart-picker-column__offset" style="{{ computed.wrapperStyle({ instanceId, currentIndex, animationIndex, itemHeight, animationTime, unit, moving, optionsVIndexList, options, valueKey, visibleItemCount, loop: loop && options.length > 1, changeAnimation }) }}" id="options">
     <view
       wx:for="{{ optionsVIndexList }}"
       wx:for-item="optionIndex"
       wx:key="index"
       data-instance-id="{{instanceId}}"
       data-index="{{index}}"
-      style="{{computed.wrapperItemStyle({ itemHeight, index, visibleItemCount, fontStyle, activeStyle, instanceId, optionsVIndexList, animationIndex, options })}}"
-      class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, visibleItemCount, animationIndex, optionsVIndexList, instanceId, options, valueKey })}}"
+      style="{{computed.wrapperItemStyle({ itemHeight, index, visibleItemCount, fontStyle, activeStyle, instanceId, optionsVIndexList, currentIndex, animationIndex, options, loop: loop && options.length > 1 })}}"
+      class="smart-picker-column__item_{{index}} {{ computed.wrapperItemClass({ index, visibleItemCount, currentIndex, animationIndex, optionsVIndexList, instanceId, options, valueKey, loop: loop && options.length > 1 })}}"
       bind:tap="{{computed.tapItem}}"
     >
     </view>

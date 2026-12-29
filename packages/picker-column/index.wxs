@@ -54,9 +54,20 @@ function getCurrState(instanceId) {
 // Template updates can arrive after WXS has already painted a newer gesture frame.
 function renderFrame(data) {
   var frame = getCurrState(data.instanceId);
-  return frame && frame.optionsVIndexList &&
-    (data.visibleItemCount === undefined || frame.visibleItemCount === data.visibleItemCount)
-    ? frame : data;
+  if (!frame || !frame.optionsVIndexList ||
+      frame.visibleItemCount !== data.visibleItemCount ||
+      frame.options.length !== data.options.length || frame.loop !== data.loop) {
+    return data;
+  }
+  // A new committed index can render before change:column updates the WXS state.
+  // Animation-only callbacks leave currentIndex unchanged and use the painted frame.
+  if (frame.activeIndex === data.currentIndex) return frame;
+  return {
+    animationIndex: data.animationIndex,
+    optionsVIndexList: getVisibleOptions(data.animationIndex, data.instanceId, data.options),
+    options: data.options,
+    valueKey: data.valueKey,
+  };
 }
 
 function wrapperStyle(data) {
