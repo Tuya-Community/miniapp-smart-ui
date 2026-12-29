@@ -1,9 +1,10 @@
 import { getSystemInfoSync } from './version';
-const systemInfo = getSystemInfoSync();
-const isIOS = systemInfo.platform === 'ios';
+
+const isIOS = () => getSystemInfoSync().platform === 'ios';
+
 const tyApi = {
   vibrateShort: (v: any) => {
-    if (!isIOS) return;
+    if (!isIOS()) return;
     // @ts-ignore
     if (typeof ty !== 'undefined') {
       // @ts-ignore
@@ -13,7 +14,7 @@ const tyApi = {
     }
   },
   selectionVibrate: () => {
-    if (!isIOS) return;
+    if (!isIOS()) return;
     // @ts-ignore
     if (typeof ty !== 'undefined') {
       // @ts-ignore
@@ -21,7 +22,7 @@ const tyApi = {
     }
   },
   notificationVibrate: (v: any) => {
-    if (!isIOS) return;
+    if (!isIOS()) return;
     // @ts-ignore
     if (typeof ty !== 'undefined') {
       // @ts-ignore

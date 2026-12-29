@@ -100,10 +100,10 @@ export function getCurrentPage<T>() {
   return pages[pages.length - 1] as T & WechatMiniprogram.Page.TrivialInstance;
 }
 
-export const isPC = ['mac', 'windows'].includes(getSystemInfoSync().platform);
+export const isPC = () => ['mac', 'windows'].includes(getSystemInfoSync().platform);
 
 // 是否企业微信
-export const isWxWork = getSystemInfoSync().environment === 'wxwork';
+export const isWxWork = () => getSystemInfoSync().environment === 'wxwork';
 
 export function replacePlaceholders(template, values) {
   // 使用正则表达式匹配占位符
