@@ -3,7 +3,7 @@ function patch({ change }) {
     s
       .replace(/const compIdList: string\[\] = \[\];\nconst getId = \(\) => \{[\s\S]+?^\};\n\n/m, '')
       .replace('    isDestroy: false,\n', '')
-      .replace('    this.setData({\n      instanceId: getId(),\n    });\n', '')
+      .replace('      instanceId: getId(),\n', '')
       .replace('  destroyed() {\n    this.setData({\n      isDestroy: true,\n    });\n  },\n', '')
   );
 }

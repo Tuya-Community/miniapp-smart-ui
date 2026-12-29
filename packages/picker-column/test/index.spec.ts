@@ -96,6 +96,67 @@ describe('picker-column', () => {
     expect(wrapper?.data.currentIndex).toBe(0);
   });
 
+  test('publishes the selected position and option slots in the first initialized update', () => {
+    const column = simulate.render(SmartPickerColumn, {
+      options: ['10', '11', '12', '13'],
+      activeIndex: 0,
+      unit: 'h',
+      itemHeight: 44,
+      visibleItemCount: 5,
+    });
+    const instance = column.instance as unknown as {
+      setData(data: Record<string, unknown>): void;
+    };
+    column.setData({ activeIndex: 2 });
+    const setData = jest.spyOn(instance, 'setData');
+    column.attach(document.createElement('parent-wrapper'));
+
+    const initialUpdates = setData.mock.calls
+      .map(([data]) => data)
+      .filter(data => data.instanceId || data.currentIndex !== undefined || data.optionsVIndexList);
+    expect(initialUpdates).toEqual([
+      expect.objectContaining({
+        instanceId: expect.stringMatching(/^smart-picker-column-/),
+        isInit: true,
+        currentIndex: 2,
+        animationIndex: 2,
+        maxText: '10',
+        optionsVIndexList: expect.arrayContaining([0, 1, 2, 3]),
+      }),
+    ]);
+    expect(column.instance.data.optionsVIndexList[2]).toBe(2);
+  });
+
+  test('renders a controlled index and its option slots in the same update', async () => {
+    const picker = simulate.render(
+      simulate.load({
+        usingComponents: { 'smart-picker-column': SmartPickerColumn },
+        template: `<smart-picker-column id="wrapper" options="{{ options }}" active-index="{{ activeIndex }}" visible-item-count="{{ 5 }}" />`,
+        data: { options: ['10', '11', '12', '13'], activeIndex: 0 },
+      })
+    );
+    picker.attach(document.createElement('parent-wrapper'));
+    await simulate.sleep(10);
+    const column = picker.querySelector('#wrapper')!.instance as unknown as {
+      setData(data: Record<string, unknown>): void;
+    };
+    const setData = jest.spyOn(column, 'setData');
+
+    picker.setData({ activeIndex: 2 });
+    await simulate.sleep(10);
+
+    const selectedUpdates = setData.mock.calls
+      .map(([data]) => data)
+      .filter(data => data.currentIndex === 2);
+    expect(selectedUpdates).toEqual([
+      expect.objectContaining({
+        currentIndex: 2,
+        animationIndex: 2,
+        optionsVIndexList: expect.arrayContaining([0, 1, 2, 3]),
+      }),
+    ]);
+  });
+
   test('keeps a rolling position when the same options are sent again', async () => {
     const options = ['11', '12', '13', '14'];
     const comp = simulate.render(
