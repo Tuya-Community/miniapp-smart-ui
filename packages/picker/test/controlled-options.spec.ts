@@ -177,3 +177,69 @@ test('an index arriving during an async options update takes priority', async ()
     comp.detach();
   }
 });
+
+test('change reports the new hour before setData completes and updates linked minutes', async () => {
+  const hours = Array.from({ length: 13 }, (_, hour) => String(hour).padStart(2, '0'));
+  const minutes = Array.from({ length: 59 }, (_, minute) => String(minute + 1).padStart(2, '0'));
+  const changes = jest.fn();
+  const comp = simulate.render(
+    simulate.load({
+      usingComponents: { 'smart-picker': SmartPicker },
+      template: '<smart-picker id="picker" columns="{{ columns }}" bind:change="onChange" />',
+      data: {
+        columns: [{ values: hours, activeIndex: 0 }, { values: minutes, activeIndex: 0 }],
+      },
+      methods: {
+        onChange(event: any) {
+          const { picker, value, index } = event.detail;
+          const selected = picker.getValues();
+          changes({
+            value,
+            selected,
+            index,
+            indexes: picker.getIndexes(),
+            hourIndex: picker.getColumnIndex(0),
+            uncommittedHourIndex: picker.children[0].data.currentIndex,
+          });
+          this.setData({
+            columns: [
+              { values: hours, activeIndex: hours.indexOf(value[0]) },
+              { values: value[0] === '12' ? ['00'] : minutes, activeIndex: 0 },
+            ],
+          });
+        },
+      },
+    })
+  );
+  comp.attach(document.createElement('parent-wrapper'));
+  await simulate.sleep(20);
+  const picker = comp.querySelector('#picker')!.instance;
+  const hour = picker.children[0];
+  const setData = hour.setData.bind(hour);
+  let commitHourUpdate: (() => void) | undefined;
+  jest.spyOn(hour, 'setData').mockImplementationOnce((data, callback) => {
+    commitHourUpdate = () => setData(data, callback);
+  });
+
+  try {
+    hour.activeIndexChange(12);
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(changes).toHaveBeenCalledWith({
+      value: ['12', '01'],
+      selected: ['12', '01'],
+      index: 0,
+      indexes: [12, 0],
+      hourIndex: 12,
+      uncommittedHourIndex: 0,
+    });
+
+    expect(commitHourUpdate).toBeDefined();
+    commitHourUpdate?.();
+    await simulate.sleep(30);
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(picker.getColumnValues(1)).toEqual(['00']);
+    expect(picker.getValues()).toEqual(['12', '00']);
+  } finally {
+    comp.detach();
+  }
+});

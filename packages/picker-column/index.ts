@@ -72,8 +72,11 @@ SmartComponent({
       type: null,
       observer(activeIndex) {
         if (!this.data.isInit) return;
-        this.updateCurrentIndex(activeIndex);
-        this.updateVisibleOptions();
+        const position = this.resolveIndex(activeIndex);
+        this.setData({
+          ...position,
+          optionsVIndexList: this.getVisibleOptions(position.animationIndex),
+        });
       },
     },
     unit: {
@@ -110,15 +113,15 @@ SmartComponent({
   },
 
   created() {
+    const { activeIndex, defaultIndex, options, unit } = this.data;
+    const currIndex = activeIndex !== null ? activeIndex : defaultIndex;
+    const { currentIndex, animationIndex } = this.resolveIndex(currIndex);
     this.setData({
       instanceId: getId(),
-    });
-    this.updateUint(this.data.options);
-    const { activeIndex, defaultIndex } = this.data;
-    const currIndex = activeIndex !== null ? activeIndex : defaultIndex;
-    this.updateCurrentIndex(currIndex);
-    this.updateVisibleOptions();
-    this.setData({
+      currentIndex,
+      animationIndex,
+      optionsVIndexList: this.getVisibleOptions(animationIndex),
+      maxText: unit ? this.getMaxText(options) : '',
       isInit: true,
     });
   },
@@ -129,7 +132,7 @@ SmartComponent({
   },
 
   methods: {
-    updateCurrentIndex(currIndex) {
+    resolveIndex(currIndex: number) {
       const count = this.data.options.length;
       let animationIndex = this.getAnimationIndex(currIndex);
       animationIndex = this.adjustIndex(animationIndex);
@@ -138,10 +141,10 @@ SmartComponent({
       if (currActiveIndex < 0) {
         currActiveIndex += count;
       }
-      this.setData({
-        currentIndex: currActiveIndex,
-        animationIndex: animationIndex,
-      });
+      return { currentIndex: currActiveIndex, animationIndex };
+    },
+    updateCurrentIndex(currIndex) {
+      this.setData(this.resolveIndex(currIndex));
     },
     updateVisibleOptions() {
       const optionsVIndexList = this.getVisibleOptions(this.data.animationIndex);
@@ -193,17 +196,17 @@ SmartComponent({
     },
 
     updateUint(options: any[]) {
-      const { unit, valueKey } = this.data;
-      if (unit) {
-        let maxText = '';
-        options.forEach(option => {
-          const value = isObj(option) ? option[valueKey]?.toString() : option?.toString();
-          if (maxText.length < value.length) {
-            maxText = value;
-          }
-        });
-        this.setData({ maxText });
+      if (this.data.unit) {
+        this.setData({ maxText: this.getMaxText(options) });
       }
+    },
+
+    getMaxText(options: any[]) {
+      const { valueKey } = this.data;
+      return options.reduce((longest, option) => {
+        const value = (isObj(option) ? option[valueKey] : option)?.toString() ?? '';
+        return value.length > longest.length ? value : longest;
+      }, '');
     },
 
     getVisibleOptions(currentIndex?: number) {
@@ -346,9 +349,14 @@ SmartComponent({
         animationIndex: index,
       });
     },
+    getCurrentIndex() {
+      const { currentIndex } = this.data;
+      const selection = this._changeSelection;
+      return selection && currentIndex === selection.previousIndex ? selection.index : currentIndex;
+    },
+
     getValue() {
-      const { data } = this;
-      return data.options[data.currentIndex];
+      return this.data.options[this.getCurrentIndex()];
     },
 
     activeIndexChange(index: number) {
@@ -357,11 +365,21 @@ SmartComponent({
         currentIndex += this.data.options.length;
       }
       const isSame = currentIndex === this.data.activeIndex;
-      this.setData({
-        currentIndex,
-        animationIndex: index,
-      });
-      !isSame && this.$emit('change', index);
+      const previousIndex = this.data.currentIndex;
+      this.setData({ currentIndex, animationIndex: index });
+      if (isSame) return;
+
+      // On hosts with deferred setData, expose the settled index during the synchronous change.
+      const previousSelection = this._changeSelection;
+      this._changeSelection =
+        this.data.currentIndex === previousIndex && currentIndex !== previousIndex
+          ? { previousIndex, index: currentIndex }
+          : undefined;
+      try {
+        this.$emit('change', index);
+      } finally {
+        this._changeSelection = previousSelection;
+      }
     },
 
     animationIndexChange(index: number) {

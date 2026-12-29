@@ -51,6 +51,56 @@ describe('picker-column render cache', () => {
     return { dataset, setStyle, update, computed, owner, touch };
   };
 
+  test('uses the painted wheel frame when an older animation update reaches the template', () => {
+    const { computed, dataset, touch, owner, setStyle } = mountColumn();
+    const oldFrame = {
+      ...dataset,
+      currentIndex: 0,
+      animationIndex: 0,
+      optionsVIndexList: [0, 1, 2, 3],
+    };
+    computed.touchStart(touch(100), owner);
+    computed.touchMove(touch(12), owner);
+
+    expect(setStyle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ transform: 'rotateX(40deg)', '--picker-item-content_2': '"04"' })
+    );
+    expect(computed.wrapperStyle(oldFrame)).toEqual(
+      expect.objectContaining({ transform: 'rotateX(40deg)', '--picker-item-content_2': '"04"' })
+    );
+    expect(computed.wrapperItemClass({ ...oldFrame, index: 2 })).toContain('active-class');
+    expect(computed.wrapperItemClass({ ...oldFrame, index: 0 })).not.toContain('active-class');
+  });
+
+  test('renders a new controlled index before change:column updates the painted frame', () => {
+    const { computed, dataset, update, setStyle } = mountColumn();
+    update('options', values(24));
+    update('loop', true);
+    update('activeIndex', 11);
+
+    const incomingFrame = {
+      ...dataset,
+      currentIndex: 12,
+      animationIndex: 12,
+      optionsVIndexList: [],
+    };
+    expect(computed.wrapperStyle(incomingFrame)).toEqual(
+      expect.objectContaining({
+        transform: 'rotateX(240deg)',
+        '--picker-item-content_12': '"12"',
+        transition: 'none',
+      })
+    );
+    expect(computed.wrapperItemClass({ ...incomingFrame, index: 12 })).toContain('active-class');
+    expect(computed.wrapperItemClass({ ...incomingFrame, index: 11 })).not.toContain('active-class');
+
+    update('activeIndex', 12);
+    expect(computed.wrapperItemClass({ ...incomingFrame, index: 12 })).toContain('active-class');
+    expect(setStyle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ transform: 'rotateX(240deg)', transition: 'none' })
+    );
+  });
+
   test('refreshes 08 to 06 when activeIndex arrives before the new seconds options', () => {
     const { setStyle, update } = mountColumn();
 
