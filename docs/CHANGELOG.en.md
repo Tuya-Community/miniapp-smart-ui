@@ -7,6 +7,8 @@
 - datetime-picker: Initialize wheel options and the selected position in one update to reduce the time empty columns are visible on open.
 - picker: Preserve `change` timing and report the latest wheel selection on Android so linked columns, such as countdown minutes, update correctly.
 - picker: Fix highlight flicker in the previous wheel when scrolling across columns by rendering the wheel position, option labels, and highlight from the same frame.
+- picker: Fix the highlight remaining on the previous option when a controlled value updates the wheel position.
+- iPhone Duo: Cache model detection to reduce repeated synchronous system information calls. Continue to measure the layout on fold and rotation ([PR #268](https://github.com/Tuya-Community/miniapp-smart-ui/pull/268)).
 
 ## v2.14.0 (2026-12-24)
 
