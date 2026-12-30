@@ -8,7 +8,7 @@ category: 开发指南
 
 `@tuya/miniapp-smart-ui` 从 `2.14.0-beta-0` 起提供与 WebView 隔离的 Nova 组件产物（`lynx/lib`、`lynx/dist`）。WebView 页面继续沿用原有 `/lib/<组件>/index` 路径，不受影响。
 
-> **Ray / React 项目请直接使用 `@ray-js/smart-ui`**：包装层已锁定底层版本并提供 `withSmartUI`、`SmartUIPage` 与自动分流，无需手动引用 `/lynx/lib`。参见 [`@ray-js/smart-ui` 快速开始（Nova）](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.md) 或本仓 [Ray 双渲染接入概览](../GUIDE-LYNX-WEBVIEW.md)。
+> **Ray / React 项目请直接使用 `@ray-js/smart-ui`**：包装层已锁定底层版本并提供 `withSmartUI`、`SmartUIPage` 与自动分流，无需手动引用 `/lynx/lib`。参见 [`@ray-js/smart-ui` 快速开始（Nova）](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.md) 或本仓 [Ray 双渲染接入概览](../GUIDE-NOVA-WEBVIEW.md)。
 
 ## 第一步：安装
 
@@ -67,4 +67,4 @@ npm i @tuya/miniapp-smart-ui@2.14.0-beta-0
 - **`IndexBar` 容器高度**：在 Nova 下使用内部竖向 `ScrollView`，推荐为父容器设置固定高度。
 - **不支持伪元素类透传**：通过 `custom-class`、`icon-class` 透传 Smart UI 内部类名以复用其伪元素装饰在 Nova 下不受支持。
 
-更多组件适配细节与构建验证说明见 [Smart UI Nova 适配说明](../README-LYNX.md)。
+更多组件适配细节与构建验证说明见 [Smart UI Nova 适配说明](../README-NOVA.md)。

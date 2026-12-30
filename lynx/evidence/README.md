@@ -14,7 +14,7 @@
 
 2026-10-27 的记录中，组件统一标记为 `IMPLEMENTED_RUNTIME_PENDING`。SvgRender 真机绘制、图片 tint、
 Picker 手势/联动、嵌套弹层、播放器及地图命中、双端深浅主题/大屏应逐项采证。
-编译器过滤的 justify / pre-wrap / break-word 和扩展 SVG 用法见仓库根 `README-LYNX.md`。
+编译器过滤的 justify / pre-wrap / break-word 和扩展 SVG 用法见仓库根 [Nova 适配说明](../../README-NOVA.md)。
 
 - [Popup动画与首帧时序，2026-11-02](popup-animation-2026-11-02.md)：安卓与iOS灯光模式进出、重开、关闭后操作验收通过；其他入口、主题及大屏待回归。
 
