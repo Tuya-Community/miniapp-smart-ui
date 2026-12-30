@@ -16,7 +16,7 @@ Scan the MiniApp QR code below to experience the component library examples.
 
 ## Before Using
 
-For projects adopting Nova rendering or using both Nova and WebView, start with [Quick Start (Nova)](./docs/quickstart-nova.en.md). For Ray projects, see the [dual-renderer overview (Chinese)](./GUIDE-LYNX-WEBVIEW.md); for build and adaptation details, see the [Nova Adaptation Guide (Chinese)](./README-LYNX.md).
+For projects adopting Nova rendering or using both Nova and WebView, start with [Quick Start (Nova)](./docs/quickstart-nova.en.md). For Ray projects, see the [dual-renderer overview (Chinese)](https://github.com/Tuya-Community/miniapp-smart-ui/blob/release/2.x/GUIDE-NOVA-WEBVIEW.md); for build and adaptation details, see the [Nova Adaptation Guide (Chinese)](https://github.com/Tuya-Community/miniapp-smart-ui/blob/release/2.x/README-NOVA.md).
 
 Before using Smart UI, make sure you have studied the official [Quick Start](https://developer.tuya.com/cn/miniapp/develop/miniapp/guide/start/smart) and [MiniApp Component Introduction](https://developer.tuya.com/cn/miniapp/develop/miniapp/framework/component/intro).
 

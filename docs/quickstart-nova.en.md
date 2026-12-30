@@ -8,7 +8,7 @@ This guide covers integrating and using `@tuya/miniapp-smart-ui` in native MiniA
 
 Starting from `2.14.0-beta-0`, `@tuya/miniapp-smart-ui` ships isolated Nova build artifacts (`lynx/lib` and `lynx/dist`). Existing WebView pages keep using `/lib/<component>/index` without changes.
 
-> **Using Ray / React?** Install `@ray-js/smart-ui` instead. The wrapper pins the matching version and provides `withSmartUI`, `SmartUIPage`, and automatic renderer routing without manual `/lynx/lib` paths. See [`@ray-js/smart-ui` Quick Start (Nova)](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.en.md) or the [Ray dual-renderer overview (Chinese)](../GUIDE-LYNX-WEBVIEW.md).
+> **Using Ray / React?** Install `@ray-js/smart-ui` instead. The wrapper pins the matching version and provides `withSmartUI`, `SmartUIPage`, and automatic renderer routing without manual `/lynx/lib` paths. See [`@ray-js/smart-ui` Quick Start (Nova)](https://github.com/Tuya-Community/ray-smart-ui/blob/release/2.x/docs/quickstart-nova.en.md) or the [Ray dual-renderer overview (Chinese)](../GUIDE-NOVA-WEBVIEW.md).
 
 ## Step 1: Install
 
@@ -67,4 +67,4 @@ When referencing `/lynx/lib` directly, you can pass the boolean `lynx-has-defaul
 - **`IndexBar` container height**: Under Nova, `IndexBar` uses an internal vertical `ScrollView`; prefer a fixed-height parent container.
 - **No internal pseudo-element class forwarding**: Forwarding internal Smart UI class names via `custom-class` or `icon-class` to reuse pseudo-element decorations is not supported under Nova.
 
-For per-component adaptation details and local verification commands, see [Smart UI Nova Adaptation Guide (Chinese)](../README-LYNX.md).
+For per-component adaptation details and local verification commands, see [Smart UI Nova Adaptation Guide (Chinese)](../README-NOVA.md).
